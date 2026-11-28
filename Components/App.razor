@@ -29,7 +29,7 @@
     </script>
     <!-- ?v= verhogen na een stijlwijziging: dwingt browsers de nieuwe CSS op te halen -->
     <link rel="icon" type="image/svg+xml" href="favicon.svg" />
-    <link rel="stylesheet" href="app.css?v=523" />
+    <link rel="stylesheet" href="app.css?v=529" />
     <title>MDE</title>
     <HeadOutlet @rendermode="InteractiveServer" />
 </head>
@@ -314,8 +314,58 @@
         window.mdePlan = {
             doel: null,
             koppel: function (dotnet) { window.mdePlan.doel = dotnet; },
-            los: function () { window.mdePlan.doel = null; }
+            los: function () { window.mdePlan.doel = null; },
+            // waar staat deze x in de tijdbalk van het menu Planning: 0 = links, 1 = rechts, -1 = geen tijdbalk
+            plek: function (x) {
+                const k = document.querySelector('.plb-kop .plb-tijd');
+                if (!k) return -1;
+                const r = k.getBoundingClientRect();
+                return r.width > 0 ? (x - r.left) / r.width : -1;
+            },
+            // De afhankelijkheden in het menu Planning (28-11-2026): per paar [van, naar] een lijn met pijltjes van het
+            // einde van de ene balk naar het begin van de andere (of naar het einde, als die ervoor ligt). Alleen
+            // tussen balken die in beeld staan. Blazor geeft de paren na elke keer tekenen; bij een andere
+            // vensterbreedte tekent de browser ze zelf opnieuw.
+            paren: [],
+            lijnen: function (paren) {
+                if (paren) window.mdePlan.paren = paren;
+                const bord = document.querySelector('.plb-bord');
+                const svg = bord && bord.querySelector('.plb-lijnen');
+                const kop = bord && bord.querySelector('.plb-kop .plb-tijd');
+                if (!svg || !kop) return;
+                const b = bord.getBoundingClientRect(), t = kop.getBoundingClientRect();
+                const kleur = '#e8770e', n = function (v) { return Math.round(v * 10) / 10; };
+                let uit = '<defs><marker id="plb-pijl" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto">'
+                        + '<path d="M0,0 L8,4 L0,8 z" fill="' + kleur + '"/></marker>'
+                        + '<clipPath id="plb-knip"><rect x="' + n(t.left - b.left) + '" y="0" width="' + n(t.width) + '" height="' + n(b.height) + '"/></clipPath></defs>'
+                        + '<g clip-path="url(#plb-knip)" fill="none" stroke="' + kleur + '" stroke-width="1.6">';
+                for (const paar of window.mdePlan.paren) {
+                    const a = bord.querySelector('[data-item="' + paar[0] + '"]'), z = bord.querySelector('[data-item="' + paar[1] + '"]');
+                    if (!a || !z) continue;
+                    let ra = a.getBoundingClientRect(), rz = z.getBoundingClientRect();
+                    // Altijd van de vroegste naar de latere, pijltjes naar rechts (wens gebruiker 28-11-2026); ook als
+                    // de balken na het leggen zo verschoven zijn dat de volgorde omdraaide.
+                    if (rz.left < ra.left) { const w = ra; ra = rz; rz = w; }
+                    const y1 = ra.top + ra.height / 2 - b.top, y2 = rz.top + rz.height / 2 - b.top;
+                    const x2 = rz.left - b.left, zelfdeRij = Math.abs(y2 - y1) < 1;
+                    let x1, xk;
+                    if (rz.left >= ra.right - 1) {
+                        // de tweede begint na het einde van de eerste: een klein stukje voorbij het einde, dan omlaag
+                        // of omhoog, dan naar het begin van de tweede
+                        x1 = ra.right - b.left; xk = zelfdeRij ? x1 : Math.min(x1 + 6, Math.max(x1, x2 - 8));
+                    } else {
+                        // de twee overlappen: de lijn gaat vlak voor het begin van de tweede omlaag of omhoog, zodat
+                        // het pijltje toch naar rechts wijst
+                        xk = x2 - 10; x1 = Math.max(ra.left - b.left, xk);
+                    }
+                    if (!zelfdeRij) uit += '<path d="M' + n(x1) + ',' + n(y1) + ' H' + n(xk) + ' V' + n(y2) + '"/>';
+                    uit += '<polyline points="' + n(xk) + ',' + n(y2) + ' ' + n((xk + x2) / 2) + ',' + n(y2) + ' ' + n(x2) + ',' + n(y2) + '"'
+                         + ' marker-end="url(#plb-pijl)"' + (Math.abs(x2 - xk) > 40 ? ' marker-mid="url(#plb-pijl)"' : '') + '/>';
+                }
+                svg.innerHTML = uit + '</g>';
+            }
         };
+        window.addEventListener('resize', function () { window.mdePlan.lijnen(); });
         // In de kop van het menu Planning (maanden, weken, dagen) naar links of rechts slepen = door de tijd schuiven
         // (wens gebruiker 26-11-2026). Per hele week die de muis opschuift gaat er één melding naar Blazor
         // (SchuifWeken), zodat de planning tijdens het slepen meeloopt.
@@ -340,13 +390,66 @@
             function klaar() { if (kop) { kop.classList.remove('sleept'); kop = null; } }
             document.addEventListener('pointerup', klaar);
             document.addEventListener('pointercancel', klaar);
+            // Muiswiel in dezelfde kop = de schaal veranderen (wens gebruiker 28-11-2026): omhoog = minder weken in
+            // beeld, omlaag = meer. Hooguit één stap per 200 ms, anders schiet een touchpad door alle schalen heen.
+            let laatsteWiel = 0;
+            document.addEventListener('wheel', function (e) {
+                if (!window.mdePlan.doel || !e.deltaY) return;
+                const k = e.target.closest ? e.target.closest('.plb-kop .plb-tijd') : null;
+                if (!k) return;
+                e.preventDefault();
+                const nu = Date.now();
+                if (nu - laatsteWiel < 200) return;
+                laatsteWiel = nu;
+                const vak = k.getBoundingClientRect();
+                window.mdePlan.doel.invokeMethodAsync('SchaalStap', e.deltaY > 0 ? 1 : -1, vak.width > 0 ? (e.clientX - vak.left) / vak.width : 0.5);
+            }, { passive: false });
         })();
         (function () {
             let balk = null, id = 0, beginX = 0, beginY = 0;
             let dagBreedte = 1, balkBreedte = 0, bewogen = false, richtRij = null;
             let modus = 0;   // 0 = verplaatsen, 1 = linkerrand trekken, 2 = rechterrand
+            // de andere geselecteerde balken, die meeschuiven als je een geselecteerde balk versleept (28-11-2026)
+            let mee = [];
+
+            // Tijdens het slepen: de begin- en einddag naast de balk (wens gebruiker 28-11-2026). Alleen voor balken
+            // die hun datums meegeven (data-start, data-einde: het menu Planning).
+            let labelA = null, labelZ = null;
+            function dagTekst(iso, erbij) {
+                const d = new Date(iso + 'T00:00:00Z');
+                d.setUTCDate(d.getUTCDate() + erbij);
+                return d.toLocaleDateString('nl-NL', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' });
+            }
+            function maakLabel() { const l = document.createElement('div'); l.className = 'plb-daglabel'; document.body.appendChild(l); return l; }
+            function toonDagen(dagDelta) {
+                const start = balk.dataset.start, einde = balk.dataset.einde;
+                if (!start) return;
+                const duur = einde ? Math.round((Date.parse(einde) - Date.parse(start)) / 86400000) : 0;
+                const dA = modus === 2 ? 0 : modus === 1 ? Math.min(dagDelta, duur) : dagDelta;
+                const dZ = modus === 1 ? 0 : modus === 2 ? Math.max(dagDelta, -duur) : dagDelta;
+                const r = balk.getBoundingClientRect();
+                if (!labelA) labelA = maakLabel();
+                labelA.textContent = dagTekst(start, dA);
+                labelA.style.top = (r.top - 26) + 'px';
+                if (einde) {
+                    labelA.style.left = ''; labelA.style.right = (document.documentElement.clientWidth - r.left + 6) + 'px';
+                    if (!labelZ) labelZ = maakLabel();
+                    labelZ.textContent = dagTekst(einde, dZ);
+                    labelZ.style.top = (r.top - 26) + 'px';
+                    labelZ.style.left = Math.max(0, Math.min(r.right + 6, document.documentElement.clientWidth - labelZ.offsetWidth - 4)) + 'px';
+                } else {
+                    labelA.style.right = ''; labelA.style.left = (r.right + 6) + 'px';
+                }
+            }
+            function wisDagen() {
+                if (labelA) { labelA.remove(); labelA = null; }
+                if (labelZ) { labelZ.remove(); labelZ = null; }
+            }
 
             function herstel(b) {
+                wisDagen();
+                mee.forEach(function (m) { m.style.transform = ''; });
+                mee = [];
                 b.style.transform = '';
                 // de breedte van voor het slepen terug: in het menu Planning staat die in de opmaak van de balk zelf
                 b.style.width = b._mdeBreedte || '';
@@ -390,6 +493,9 @@
                     balk.classList.add('slepend');
                     // De balk mag zijn eigen landingsplek niet afdekken.
                     balk.style.pointerEvents = 'none';
+                    const bord = balk.closest('.plb-bord');
+                    mee = modus === 0 && bord && balk.classList.contains('gekozen')
+                        ? Array.from(bord.querySelectorAll('.gekozen[data-plan]')).filter(function (x) { return x !== balk; }) : [];
                 }
 
                 const stap = Math.round(dx / dagBreedte) * dagBreedte;
@@ -397,6 +503,7 @@
                 if (modus === 2) {
                     // rechterrand: alleen de breedte verandert, minstens één dag
                     balk.style.width = Math.max(dagBreedte * 0.7, balkBreedte + stap) + 'px';
+                    toonDagen(Math.round(dx / dagBreedte));
                     return;
                 }
                 if (modus === 1) {
@@ -404,10 +511,19 @@
                     const begrensd = Math.min(stap, balkBreedte - dagBreedte * 0.7);
                     balk.style.transform = 'translateX(' + begrensd + 'px)';
                     balk.style.width = (balkBreedte - begrensd) + 'px';
+                    toonDagen(Math.round(dx / dagBreedte));
                     return;
                 }
 
+                if (mee.length) {
+                    // samen verschuiven: alleen in de tijd, elke balk blijft in zijn eigen rij
+                    balk.style.transform = 'translateX(' + stap + 'px)';
+                    mee.forEach(function (m) { m.style.transform = 'translateX(' + stap + 'px)'; });
+                    toonDagen(Math.round(dx / dagBreedte));
+                    return;
+                }
                 balk.style.transform = 'translate(' + stap + 'px,' + dy + 'px)';
+                toonDagen(Math.round(dx / dagBreedte));
                 const onder = document.elementFromPoint(e.clientX, e.clientY);
                 const rij = onder && onder.closest ? onder.closest('.g-rij[data-groep], .plb-rij[data-groep]') : null;
                 if (richtRij && richtRij !== rij) richtRij.classList.remove('g-richtrij');
@@ -440,6 +556,78 @@
                 const groep = rij ? parseInt(rij.dataset.groep) : NaN;
                 window.mdePlan.doel.invokeMethodAsync('Versleep', id, dagDelta,
                     isNaN(groep) ? null : groep);
+            });
+
+            // Selectievenster (wens gebruiker 28-11-2026): sleep over een leeg stuk van de tijdbalk. Van links naar
+            // rechts = alleen wat er helemaal in valt; van rechts naar links (gestippeld) = alles wat het venster
+            // raakt. Met Ctrl erbij komt het bij de selectie.
+            let kBord = null, kader = null, kx = 0, ky = 0, kCtrl = false;
+            function kaderWeg() {
+                if (kader) { kader.remove(); kader = null; }
+                document.body.classList.remove('plb-kadert');
+                kBord = null;
+            }
+            document.addEventListener('pointerdown', function (e) {
+                if (e.button !== 0 || !window.mdePlan.doel || !e.target.closest) return;
+                const tijd = e.target.closest('.plb-rij[data-groep] .plb-tijd');
+                if (!tijd || e.target.closest('[data-item]')) return;
+                kBord = tijd.closest('.plb-bord'); kx = e.clientX; ky = e.clientY; kCtrl = e.ctrlKey || e.metaKey;
+            });
+            document.addEventListener('pointermove', function (e) {
+                if (!kBord) return;
+                if (!kader) {
+                    if (Math.abs(e.clientX - kx) < 5 && Math.abs(e.clientY - ky) < 5) return;
+                    kader = document.createElement('div'); kader.className = 'plb-kader';
+                    document.body.appendChild(kader);
+                    document.body.classList.add('plb-kadert');
+                    const s = window.getSelection(); if (s) s.removeAllRanges();
+                }
+                kader.style.left = Math.min(kx, e.clientX) + 'px'; kader.style.top = Math.min(ky, e.clientY) + 'px';
+                kader.style.width = Math.abs(e.clientX - kx) + 'px'; kader.style.height = Math.abs(e.clientY - ky) + 'px';
+                kader.classList.toggle('kruist', e.clientX < kx);
+            });
+            document.addEventListener('pointerup', function (e) {
+                if (!kBord) return;
+                const bord = kBord, getrokken = !!kader;
+                kaderWeg();
+                if (!getrokken) return;
+                window.addEventListener('click', function (ev) { ev.stopPropagation(); ev.preventDefault(); }, { capture: true, once: true });
+                const l = Math.min(kx, e.clientX), r = Math.max(kx, e.clientX), b = Math.min(ky, e.clientY), o = Math.max(ky, e.clientY);
+                const raakt = e.clientX < kx, ids = [];
+                bord.querySelectorAll('[data-plan][data-item]').forEach(function (el) {
+                    const v = el.getBoundingClientRect();
+                    const erin = raakt ? (v.right > l && v.left < r && v.bottom > b && v.top < o)
+                                       : (v.left >= l - 1 && v.right <= r + 1 && v.top >= b - 1 && v.bottom <= o + 1);
+                    if (erin) ids.push(parseInt(el.dataset.item));
+                });
+                if (window.mdePlan.doel) window.mdePlan.doel.invokeMethodAsync('KiesVenster', ids, kCtrl);
+            });
+            document.addEventListener('pointercancel', kaderWeg);
+
+            // Toetsen in het menu Planning (28-11-2026): Ctrl+C = de geselecteerde balken kopiëren, Ctrl+V = plakken
+            // op de rij en de dag waar de muis staat, Esc = niets meer geselecteerd. Niet in een invoerveld of venster.
+            let muisX = 0, muisY = 0;
+            document.addEventListener('pointermove', function (e) { muisX = e.clientX; muisY = e.clientY; }, { passive: true });
+            document.addEventListener('keydown', function (e) {
+                const doel = window.mdePlan.doel;
+                if (!doel || !document.querySelector('.plb-bord')) return;
+                const t = e.target, tag = t && t.tagName;
+                if (t && (t.isContentEditable || tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT')) return;
+                if (document.getElementById('mde-bevestig') || document.querySelector('.factuurvenster-inhoud')) return;
+                if (e.key === 'Escape') { if (document.querySelector('.plb-bord [data-item].gekozen')) doel.invokeMethodAsync('WisKeuze'); return; }
+                if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey) return;
+                if (e.key === 'c' || e.key === 'C') {
+                    // staat er tekst geselecteerd, dan is Ctrl+C gewoon tekst kopiëren
+                    if (String(window.getSelection() || '') || !document.querySelector('.plb-bord [data-item].gekozen')) return;
+                    e.preventDefault();
+                    doel.invokeMethodAsync('KopieerKeuze');
+                } else if (e.key === 'v' || e.key === 'V') {
+                    const onder = document.elementFromPoint(muisX, muisY);
+                    const rij = onder && onder.closest ? onder.closest('.plb-rij[data-groep]') : null;
+                    const plek = rij ? window.mdePlan.plek(muisX) : -1;
+                    if (!(plek >= 0 && plek < 1)) return;
+                    doel.invokeMethodAsync('PlakOp', parseInt(rij.dataset.groep), plek);
+                }
             });
 
             // Onderbroken aanraking: alles terugzetten, niets doorvoeren.
@@ -749,12 +937,16 @@
         // gebruiker 24-11-2026). Niet in een invoerveld waar iets in staat: daar hoort Ctrl+Z bij het typen.
         window.mdeUndo = { ref: null, aan: function (ref) { this.ref = ref; }, uit: function () { this.ref = null; } };
         document.addEventListener('keydown', function (e) {
-            if (!window.mdeUndo.ref || !(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || (e.key !== 'z' && e.key !== 'Z')) return;
+            if (!window.mdeUndo.ref || !(e.ctrlKey || e.metaKey) || e.altKey) return;
+            var isZ = e.key === 'z' || e.key === 'Z', isY = e.key === 'y' || e.key === 'Y';
+            var opnieuw = (isY && !e.shiftKey) || (isZ && e.shiftKey);     // Ctrl+Y of Ctrl+Shift+Z (28-11-2026)
+            if (!opnieuw && !(isZ && !e.shiftKey)) return;
             var t = e.target, tag = t && t.tagName;
             if (t && t.isContentEditable) return;
             if ((tag === 'INPUT' || tag === 'TEXTAREA') && t.value) return;
             if (document.getElementById('mde-bevestig')) return;
             e.preventDefault();
+            if (opnieuw) { window.mdeUndo.ref.invokeMethodAsync('OpnieuwDoen').catch(function () { }); return; }
             window.mdeUndo.ref.invokeMethodAsync('OngedaanMaken');
         });
 

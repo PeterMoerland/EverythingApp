@@ -71,11 +71,14 @@
             @* beide filters in één klik uit (wens gebruiker 26-11-2026) *@
             <button type="button" class="klein" disabled="@(_groepFilter is null && _wieFilter.Length == 0)" title="De filters op groep en persoon uitzetten" @onclick="FilterUit">✕ Filter</button>
             <label class="vink" title="Ook groepen tonen waar de laatste vier weken en daarna niets meer in staat"><input type="checkbox" checked="@_ookVoorbij" @onchange="e => _ookVoorbij = e.Value is true" /> ook wat voorbij is</label>
+            <button type="button" class="klein" title="Alle groepen en alles eronder openklappen" @onclick="AllesOpen">Alles open</button>
             <button type="button" class="klein" @onclick="AllesDicht">Alles dicht</button>
             @if (MagPlannen)
             {
                 <button type="button" class="klein" disabled="@(_terug.Count == 0 || _bezig)" @onclick="OngedaanMaken"
                         title="@(_terug.Count == 0 ? "Ongedaan maken (Ctrl+Z): er is nog niets gewijzigd" : "Ongedaan maken (Ctrl+Z): " + _terug[^1].Wat)">↶</button>
+                <button type="button" class="klein" disabled="@(_opnieuw.Count == 0 || _bezig)" @onclick="OpnieuwDoen"
+                        title="@(_opnieuw.Count == 0 ? "Opnieuw (Ctrl+Y): er is niets ongedaan gemaakt" : "Opnieuw (Ctrl+Y): " + _opnieuw[^1].Wat)">↷</button>
                 <button type="button" class="primair klein" title="Een nieuwe groep, onderaan de planning" @onclick="() => BeginRij(null, null, null)">+ Groep</button>
                 @* de knop "Namen koppelen…" (BeginNamen, het venster _namenVenster) is op verzoek van de gebruiker weg
                    (25-11-2026); het venster en KoppelNamenAsync staan er nog, NIET IN GEBRUIK *@
@@ -122,13 +125,28 @@
         {
             var zichtbaar = Zichtbaar().ToList();
             var dagen = _weken * 7;
-            <div class="plb-bord w@(_weken)" style="@($"--plb-weken:{_weken}")" data-dagen="@dagen"
+            @if (_afhVan is { } av)
+            {
+                <div class="plb-afhkies">
+                    Klik op de balk of het symbool waar de afhankelijkheid naartoe gaat (vanaf <b>@ItemNaam(av)</b>).
+                    <button type="button" class="klein" @onclick="() => _afhVan = null">Stoppen</button>
+                </div>
+            }
+            @if (_afhVan is null && _gekozen.Count > 0 && Gekozen() is { Count: > 0 } gk)
+            {
+                <div class="plb-afhkies">
+                    <span><b>@gk.Count</b> geselecteerd. Sleep er één om ze samen te verschuiven; Ctrl+C kopieert, Ctrl+V plakt op de plek van de muis.</span>
+                    <button type="button" class="klein" @onclick="() => Kopieer(Gekozen())">Kopiëren</button>
+                    <button type="button" class="klein" @onclick="() => _gekozen.Clear()">Selectie opheffen</button>
+                </div>
+            }
+            <div class="plb-bord w@(_weken) @(_afhVan is not null ? "plb-kiest" : "")" style="@($"--plb-weken:{_weken}")" data-dagen="@dagen"
                  ondragstart="event.dataTransfer.setData('text/plain', 'rij'); event.dataTransfer.effectAllowed = 'move';">
                 @* ----- de kop: maanden en weeknummers ----- *@
                 <div class="plb-rij plb-kop">
                     <div class="plb-naam">Activiteit</div>
                     <div class="plb-wie">Wie</div>
-                    <div class="plb-tijd" title="Sleep naar links of rechts om door de tijd te schuiven">
+                    <div class="plb-tijd" title="Sleep naar links of rechts om door de tijd te schuiven; draai aan het muiswiel om meer of minder weken te zien">
                         <div class="plb-maanden">
                             @foreach (var (naam, breedte) in Maanden()) { <span style="@($"width:{Pct(breedte, dagen)}")" title="@naam">@naam</span> }
                         </div>
@@ -214,8 +232,10 @@
                                     {
                                         if (a >= 0 && a <= dagen)
                                         {
-                                            <span class="plb-symbool" style="@($"left:{Pct(a, dagen)}")" title="@Uitleg(it)" data-plan="@(MagPlannen ? it.Id : null)"
-                                                  @onclick="() => OpenItem(it)" @ondblclick:stopPropagation="true">@Teken(it.Legenda)</span>
+                                            <span class="plb-symbool @(_gekozen.Contains(it.Id) ? "gekozen" : "")" style="@($"left:{Pct(a, dagen)}")" title="@Uitleg(it)" data-plan="@(MagPlannen ? it.Id : null)" data-item="@it.Id"
+                                                  data-start="@it.Start.ToString("yyyy-MM-dd")"
+                                                  @onclick="e => KlikItem(e, it)" @ondblclick:stopPropagation="true"
+                                                  @oncontextmenu="e => OpenBalkMenu(e, it)" @oncontextmenu:stopPropagation="true" @oncontextmenu:preventDefault="MagPlannen">@Teken(it.Legenda)</span>
                                         }
                                     }
                                     else
@@ -225,8 +245,10 @@
                                         {
                                             var links = Math.Max(0, a);
                                             var breed = Math.Max(0.15, Math.Min(dagen, b) - links);
-                                            <span class="plb-balkje @(a < 0 ? "loopt-in" : "") @(b > dagen ? "loopt-uit" : "") @(MagPlannen ? "te-slepen" : "")" title="@Uitleg(it)"
-                                                  data-plan="@(MagPlannen ? it.Id : null)" @onclick="() => OpenItem(it)" @ondblclick:stopPropagation="true"
+                                            <span class="plb-balkje @(a < 0 ? "loopt-in" : "") @(b > dagen ? "loopt-uit" : "") @(MagPlannen ? "te-slepen" : "") @(_gekozen.Contains(it.Id) ? "gekozen" : "")" title="@Uitleg(it)"
+                                                  data-plan="@(MagPlannen ? it.Id : null)" data-item="@it.Id" @onclick="e => KlikItem(e, it)" @ondblclick:stopPropagation="true"
+                                                  data-start="@it.Start.ToString("yyyy-MM-dd")" data-einde="@((it.Einde ?? it.Start).ToString("yyyy-MM-dd"))"
+                                                  @oncontextmenu="e => OpenBalkMenu(e, it)" @oncontextmenu:stopPropagation="true" @oncontextmenu:preventDefault="MagPlannen"
                                                   style="@($"left:{Pct(links, dagen)};width:{Pct(breed, dagen)};background:{Kleur(it.Kleur)}")">@it.Label</span>
                                         }
                                     }
@@ -235,6 +257,7 @@
                         </div>
                     </div>
                 }
+                <svg class="plb-lijnen" aria-hidden="true"></svg>
             </div>
 
             @* door de tijd schuiven: staat onder het bord en dus altijd in beeld; een stap = een week *@
@@ -254,6 +277,33 @@
     }
 </div>
 
+@* ----- het menu van de rechtermuisknop op een balk of symbool: wijzigen en afhankelijkheden (28-11-2026) ----- *@
+@if (_balkMenu is { } bm && MagPlannen)
+{
+    <div class="wk-menuscherm" @onclick="() => _balkMenu = null" @oncontextmenu="() => _balkMenu = null" @oncontextmenu:preventDefault="true"></div>
+    <div class="wk-menu" role="menu" style="@($"left:min({bm.X}px, calc(100vw - 350px));top:min({bm.Y}px, calc(100vh - 300px))")">
+        <div class="wk-menukop">@ItemNaam(bm.Item)</div>
+        <button type="button" role="menuitem" @onclick="() => { _balkMenu = null; OpenItem(bm.Item); }">Wijzigen…</button>
+        <button type="button" role="menuitem" @onclick="() => { Kies(bm.Item); _balkMenu = null; }">@(_gekozen.Contains(bm.Item.Id) ? "Niet meer selecteren" : "Selecteren (ook: Ctrl+klik)")</button>
+        <button type="button" role="menuitem" @onclick="() => { var m = bm; _balkMenu = null; Kopieer(_gekozen.Contains(m.Item.Id) ? Gekozen() : new List<PlanItem> { m.Item }); }">Kopiëren@(_gekozen.Contains(bm.Item.Id) && _gekozen.Count > 1 ? " (alles wat geselecteerd is)" : "")</button>
+        <div class="wk-menustreep" role="separator"></div>
+        @if (_metAfh)
+        {
+            <button type="button" role="menuitem" @onclick="() => { _afhVan = bm.Item; _balkMenu = null; }">Afhankelijkheid toevoegen…</button>
+            @foreach (var afh in _afh.Where(x => x.Van == bm.Item.Id || x.Naar == bm.Item.Id))
+            {
+                var deze = afh;
+                var ander = Item(deze.Van == bm.Item.Id ? deze.Naar : deze.Van);
+                <button type="button" role="menuitem" class="gevaar" @onclick="() => WisAfh(deze)">✕ Afhankelijkheid @(deze.Van == bm.Item.Id ? "naar" : "van") @(ander is null ? "een balk die weg is" : ItemNaam(ander))</button>
+            }
+        }
+        else
+        {
+            <div class="wk-menukop">Afhankelijkheden kunnen pas als Planbord_MariaDB.sql opnieuw gedraaid is.</div>
+        }
+    </div>
+}
+
 @* ----- het menu van de rechtermuisknop op een rij ----- *@
 @if (_menu is { } mn && MagPlannen)
 {
@@ -262,6 +312,11 @@
         <div class="wk-menukop">@mn.Rij.Naam</div>
         <button type="button" role="menuitem" @onclick="() => { _menu = null; NieuwItem(mn.Rij, false, null); }">+ Balk…</button>
         <button type="button" role="menuitem" @onclick="() => { _menu = null; NieuwItem(mn.Rij, true, null); }">+ Symbool (mijlpaal, levering…)</button>
+        <button type="button" role="menuitem" @onclick="() => { var m = mn; _menu = null; NieuwCommentaar(m.Rij, m.Dag); }">+ Commentaar@(mn.Dag is DateTime cd ? " op " + cd.ToString("d MMM", Nl) : "")…</button>
+        @if (_klembord.Count > 0 && mn.Dag is DateTime pd)
+        {
+            <button type="button" role="menuitem" @onclick="() => Plak(mn.Rij.Id, pd)">Plakken op @pd.ToString("d MMM", Nl) (@_klembord.Count)</button>
+        }
         <button type="button" role="menuitem" @onclick="() => { _menu = null; BeginRij(null, mn.Rij.Id, null); }">+ Rij eronder (in @mn.Rij.Naam)</button>
         <button type="button" role="menuitem" @onclick="() => { _menu = null; BeginRij(null, mn.Rij.OuderId, mn.Rij.Id); }">+ Rij erna</button>
         <div class="wk-menustreep" role="separator"></div>
@@ -542,7 +597,7 @@
     private void KiesGroep(ChangeEventArgs e)
     {
         _groepFilter = int.TryParse((string?)e.Value, out var g) && _opId.ContainsKey(g) ? g : null;
-        if (_groepFilter is int id) _open.Add(id);      // de gekozen groep meteen open
+        if (_groepFilter is int id) OpenOnder(id);      // de gekozen groep meteen helemaal open (wens 28-11-2026)
     }
 
     /// <summary>Staat deze rij op naam van de gekozen persoon? Een werknemer telt ook als zijn korte naam of voornaam nog als tekst bij Wie staat.</summary>
@@ -635,6 +690,8 @@
                         .Select(g => (g.Key, Kleur(g.First().Kleur))).ToList();
         _symbolen = items.Where(i => i.Symbool && i.Legenda.Length > 0).GroupBy(i => i.Legenda).OrderByDescending(g => g.Count()).Select(g => g.Key).ToList();
         _metKleur = await Bord.KleurAanwezigAsync();
+        _metAfh = await Bord.AfhAanwezigAsync();
+        try { _afh = _metAfh ? await Bord.AfhankelijkhedenAsync() : new(); } catch { _afh = new(); }
         _metWie = await Bord.WieAanwezigAsync();
         try { _personen = _metWie ? await Bord.PersonenAsync() : new(); } catch { _personen = new(); }
         _persoon = _personen.ToDictionary(p => p.Id);
@@ -693,30 +750,51 @@
         _menu = null;
         var oud = r.Kleur;
         if (oud == kleur) return;
-        if (await Doe(() => Bord.KleurAsync(r.Id, kleur))) Onthoud($"kleur van {r.Naam}", () => Bord.KleurAsync(r.Id, oud));
+        if (await Doe(() => Bord.KleurAsync(r.Id, kleur))) Onthoud($"kleur van {r.Naam}", () => Bord.KleurAsync(r.Id, oud), () => Bord.KleurAsync(r.Id, kleur));
     }
 
     // ---- ongedaan maken (Ctrl+Z via mdeUndo in App.razor, of de knop ↶; wens gebruiker 25-11-2026) ----
     // Per open scherm een stapel van hooguit 30 wijzigingen, elk met wat hem terugdraait. Alleen je eigen wijzigingen
-    // van dit scherm; herladen = de stapel leeg. Er is geen "opnieuw".
+    // van dit scherm; herladen = de stapel leeg. Opnieuw (Ctrl+Y, knop ↷; wens gebruiker 28-11-2026): wat ongedaan is
+    // gemaakt komt op een tweede stapel, tot je iets nieuws wijzigt. Terug en Opnieuw werken met vaste nummers (een
+    // teruggezette balk of rij krijgt zijn oude nummer), zodat ze na elkaar blijven kloppen.
 
-    private readonly List<(string Wat, Func<Task> Terug)> _terug = new();
+    private readonly List<(string Wat, Func<Task> Terug, Func<Task>? Opnieuw)> _terug = new();
+    private readonly List<(string Wat, Func<Task> Terug, Func<Task> Opnieuw)> _opnieuw = new();
 
-    private void Onthoud(string wat, Func<Task> terug)
+    private void Onthoud(string wat, Func<Task> terug, Func<Task>? opnieuw = null)
     {
-        _terug.Add((wat, terug));
+        _terug.Add((wat, terug, opnieuw));
         if (_terug.Count > 30) _terug.RemoveAt(0);
+        _opnieuw.Clear();
+    }
+
+    [JSInvokable]
+    public async Task OpnieuwDoen()
+    {
+        if (_opnieuw.Count == 0 || _bezig || !MagPlannen || _rijVenster is not null || _itemVenster is not null || _koppelVenster is not null) return;
+        var stap = _opnieuw[^1];
+        _opnieuw.RemoveAt(_opnieuw.Count - 1);
+        await InvokeAsync(async () =>
+        {
+            if (await Doe(stap.Opnieuw)) { _terug.Add((stap.Wat, stap.Terug, stap.Opnieuw)); Meld("Opnieuw gedaan: " + stap.Wat + "."); }
+            StateHasChanged();
+        });
     }
 
     [JSInvokable]
     public async Task OngedaanMaken()
     {
         if (_terug.Count == 0 || _bezig || !MagPlannen || _rijVenster is not null || _itemVenster is not null || _koppelVenster is not null) return;
-        var (wat, terug) = _terug[^1];
+        var (wat, terug, opnieuw) = _terug[^1];
         _terug.RemoveAt(_terug.Count - 1);
         await InvokeAsync(async () =>
         {
-            if (await Doe(terug)) Meld("Ongedaan gemaakt: " + wat + ".");
+            if (await Doe(terug))
+            {
+                if (opnieuw is not null) _opnieuw.Add((wat, terug, opnieuw)); else _opnieuw.Clear();
+                Meld("Ongedaan gemaakt: " + wat + (opnieuw is not null ? " (Ctrl+Y doet het opnieuw)." : "."));
+            }
             StateHasChanged();
         });
     }
@@ -821,6 +899,16 @@
             if (open) _open.Add(id); else _open.Remove(id);
     }
     private void AllesDicht() { _open.Clear(); _zoek = ""; _doel = null; }
+    /// <summary>Alles openklappen: elke rij waar iets onder hangt (wens 28-11-2026).</summary>
+    private void AllesOpen() { _menu = null; _open.UnionWith(_kinderen.Keys); }
+    /// <summary>Een rij en alles wat eronder hangt openklappen.</summary>
+    private void OpenOnder(int id)
+    {
+        var ids = new List<int> { id };
+        for (var i = 0; i < ids.Count && ids.Count < 100_000; i++)
+            if (_kinderen.TryGetValue(ids[i], out var k)) ids.AddRange(k.Select(x => x.Id));
+        _open.UnionWith(ids.Where(_kinderen.ContainsKey));
+    }
     private DateTime _bereikVan = Maandag(DateTime.Today.AddDays(-28)), _bereikTot = Maandag(DateTime.Today.AddDays(27 * 7));
     /// <summary>De schuifbalk onder het bord, in weken: 0 = de eerste balk van de planning links in beeld, het einde = de laatste rechts.</summary>
     private int SchuifMax => Math.Max(0, (int)(_bereikTot - _bereikVan).TotalDays / 7 - _weken);
@@ -833,6 +921,27 @@
     /// <summary>Uit de browser (mdePlan in App.razor): in de kop is zoveel weken naar links (+) of rechts (−) gesleept.</summary>
     [JSInvokable]
     public Task SchuifWeken(int weken) => InvokeAsync(() => { Schuif(Math.Clamp(weken, -520, 520)); StateHasChanged(); });
+
+    private static readonly int[] Schalen = { 4, 8, 13, 26, 52, 104 };
+
+    /// <summary>
+    /// Uit de browser (mdePlan in App.razor): in de kop is aan het muiswiel gedraaid (wens 28-11-2026). richting -1 =
+    /// inzoomen (minder weken), +1 = uitzoomen. plek = waar de muis in de tijdsbalk staat (0 = links, 1 = rechts): de
+    /// week onder de muis blijft daar staan.
+    /// </summary>
+    [JSInvokable]
+    public Task SchaalStap(int richting, double plek) => InvokeAsync(() =>
+    {
+        var nu = Array.IndexOf(Schalen, _weken);
+        if (nu < 0) nu = 3;
+        var naar = Math.Clamp(nu + Math.Sign(richting), 0, Schalen.Length - 1);
+        if (naar == nu) return;
+        plek = double.IsFinite(plek) ? Math.Clamp(plek, 0, 1) : 0.5;
+        var onderMuis = _van.AddDays(plek * _weken * 7);
+        _weken = Schalen[naar];
+        _van = Maandag(onderMuis.AddDays(-plek * _weken * 7));
+        StateHasChanged();
+    });
 
     // ---- de filters onthouden per gebruiker (wens gebruiker 26-11-2026): in de browser, per account ----
     // Bewaard: het groepfilter, het filter per persoon, het aantal weken in beeld en "ook wat voorbij is". Niet de
@@ -852,7 +961,7 @@
         var delen = (tekst ?? "").Split('|', 4);
         if (delen.Length != 4) return false;
         // alleen wat nog bestaat: een groep die weg is of een naam die nergens meer staat wordt overgeslagen
-        if (int.TryParse(delen[0], out var g) && _top.Any(t => t.Id == g)) { _groepFilter = g; _open.Add(g); }
+        if (int.TryParse(delen[0], out var g) && _top.Any(t => t.Id == g)) { _groepFilter = g; OpenOnder(g); }
         if (int.TryParse(delen[1], out var w) && w is 4 or 8 or 13 or 26 or 52 or 104 && w != _weken) { _weken = w; Vandaag(); }
         _ookVoorbij = delen[2] == "1";
         if (delen[3].Length > 0 && _wieKeuzes.Any(k => k.Code == delen[3])) _wieFilter = delen[3];
@@ -943,6 +1052,7 @@
         "customer dependency" => "🕒",
         "m-pede robotics bestellen" => "📣",
         "m-pede robot benodigd" => "🟢",
+        "commentaar" => "💬",
         _ => "◆",
     };
 
@@ -996,7 +1106,142 @@
     /// <summary>De planning wijzigen: het recht Planner of Directie. In de testversie (alles in het geheugen, geen login) ook.</summary>
     private bool MagPlannen => Ik.MagPlannen || (!Ik.Ingelogd && !Ik.IsWerkplek);
 
-    private record MenuPlek(PlanRij Rij, int X, int Y);
+    private record MenuPlek(PlanRij Rij, int X, int Y, DateTime? Dag = null);
+
+    // ---- afhankelijkheden tussen balken (28-11-2026) ----
+    private List<PlanAfh> _afh = new();
+    private bool _metAfh;
+    /// <summary>Er wordt een afhankelijkheid gelegd: dit is de balk waar hij begint; de volgende klik op een balk is het einde.</summary>
+    private PlanItem? _afhVan;
+    private record BalkMenuPlek(PlanItem Item, int X, int Y);
+    private BalkMenuPlek? _balkMenu;
+
+    private void OpenBalkMenu(MouseEventArgs e, PlanItem it)
+    {
+        if (!MagPlannen) return;
+        _menu = null;
+        _balkMenu = new BalkMenuPlek(it, (int)e.ClientX, (int)e.ClientY);
+    }
+
+    private async Task KlikItem(MouseEventArgs e, PlanItem it)
+    {
+        if (_afhVan is { } van) await MaakAfh(van, it);
+        else if ((e.CtrlKey || e.MetaKey) && MagPlannen) Kies(it);
+        else OpenItem(it);
+    }
+
+    // ---- meerdere balken selecteren, samen verslepen, kopiëren en plakken (wens gebruiker 28-11-2026) ----
+    // Selecteren = Ctrl+klik (of het menu van de balk). Het klembord is van dit scherm: een kopie van de balken zoals
+    // ze waren toen je kopieerde.
+    private readonly HashSet<int> _gekozen = new();
+    private List<PlanItem> _klembord = new();
+
+    /// <summary>De geselecteerde balken en symbolen die er nog zijn.</summary>
+    private List<PlanItem> Gekozen() => _gekozen.Select(Item).Where(i => i is not null).Select(i => i!).ToList();
+
+    private void Kies(PlanItem it) { if (!_gekozen.Remove(it.Id)) _gekozen.Add(it.Id); }
+
+    private void Kopieer(IReadOnlyList<PlanItem> wat)
+    {
+        if (wat.Count == 0) return;
+        _klembord = wat.ToList();
+        Meld($"{wat.Count} gekopieerd. Plakken: Ctrl+V op de plek van de muis, of rechtermuisknop in de tijdbalk ▸ Plakken.");
+    }
+
+    private bool VensterOpen => _rijVenster is not null || _itemVenster is not null || _koppelVenster is not null || _namenVenster is not null;
+
+    /// <summary>
+    /// Uit de browser (mdePlan): er is een selectievenster getrokken over deze balken en symbolen. erbij = Ctrl was
+    /// ingedrukt: bij de selectie voegen in plaats van hem te vervangen.
+    /// </summary>
+    [JSInvokable]
+    public Task KiesVenster(int[] ids, bool erbij) => InvokeAsync(() =>
+    {
+        if (!MagPlannen || VensterOpen) return;
+        if (!erbij) _gekozen.Clear();
+        _gekozen.UnionWith(ids ?? Array.Empty<int>());
+        StateHasChanged();
+    });
+
+    /// <summary>Uit de browser (mdePlan): Ctrl+C.</summary>
+    [JSInvokable]
+    public Task KopieerKeuze() => InvokeAsync(() => { if (VensterOpen) return; Kopieer(Gekozen()); StateHasChanged(); });
+
+    /// <summary>Uit de browser (mdePlan): Esc = niets meer geselecteerd.</summary>
+    [JSInvokable]
+    public Task WisKeuze() => InvokeAsync(() => { if (VensterOpen) return; _gekozen.Clear(); StateHasChanged(); });
+
+    /// <summary>Uit de browser (mdePlan): Ctrl+V met de muis boven deze rij; plek = waar in de tijdbalk (0 = links, 1 = rechts).</summary>
+    [JSInvokable]
+    public Task PlakOp(int rij, double plek) => InvokeAsync(async () =>
+    {
+        if (VensterOpen || !double.IsFinite(plek)) return;
+        await Plak(rij, _van.AddDays((int)(Math.Clamp(plek, 0, 0.9999) * _weken * 7)));
+        StateHasChanged();
+    });
+
+    /// <summary>
+    /// Het klembord plakken: de vroegste balk begint op de gekozen dag, de rest houdt zijn afstand daartoe. Komt alles
+    /// uit één rij, dan gaat het naar de gekozen rij; komt het uit meer rijen, dan blijft elke balk in zijn eigen rij.
+    /// </summary>
+    private async Task Plak(int rij, DateTime dag)
+    {
+        _menu = null;
+        if (!MagPlannen || _bezig || _klembord.Count == 0 || !_opId.ContainsKey(rij)) return;
+        var bron = _klembord.ToList();
+        var dagen = (dag.Date - bron.Min(i => i.Start).Date).Days;
+        var eenRij = bron.Select(i => i.RijId).Distinct().Count() == 1;
+        var doelrij = bron.ToDictionary(i => i.Id, i => eenRij || !_opId.ContainsKey(i.RijId) ? rij : i.RijId);
+        var nieuw = new List<int>();
+        var gelukt = await Doe(async () =>
+        {
+            foreach (var it in bron)
+                nieuw.Add(await Bord.BewaarItemAsync(it with { Id = 0, RijId = doelrij[it.Id], Start = it.Start.AddDays(dagen), Einde = it.Einde?.AddDays(dagen) }));
+        });
+        if (nieuw.Count > 0)
+        {
+            var geplakt = nieuw.Select(Item).Where(i => i is not null).Select(i => i!).ToList();
+            Onthoud($"plakken van {nieuw.Count} balk{(nieuw.Count == 1 ? "" : "en")} of symbolen",
+                    async () => { foreach (var id in nieuw) await Bord.VerwijderItemAsync(id); },
+                    async () => { foreach (var g in geplakt) await Bord.ZetItemTerugAsync(g); });
+        }
+        if (!gelukt) return;
+        // wat geplakt is staat geselecteerd, zodat je het meteen samen kunt verschuiven
+        _gekozen.Clear();
+        _gekozen.UnionWith(nieuw);
+        Meld($"{nieuw.Count} geplakt vanaf {dag.ToString("d MMM", Nl)}" + (eenRij ? "" : ", elk in zijn eigen rij") + " (Ctrl+Z haalt ze weer weg).");
+    }
+
+    private string ItemNaam(PlanItem it)
+        => (it.Label.Length > 0 ? it.Label : it.Legenda.Length > 0 ? it.Legenda : it.Symbool ? "symbool" : "balk")
+           + " (" + (_opId.GetValueOrDefault(it.RijId)?.Naam ?? "?") + ", " + it.Start.ToString("d-M", Nl) + ")";
+
+    private async Task MaakAfh(PlanItem van, PlanItem naar)
+    {
+        _afhVan = null;
+        // Altijd van de vroegste naar de latere (wens gebruiker 28-11-2026): klik je een balk aan die eerder in de tijd
+        // ligt, dan wisselen de twee om, zodat de pijltjes naar rechts blijven wijzen.
+        if (naar.Start < van.Start) (van, naar) = (naar, van);
+        if (!MagPlannen || van.Id == naar.Id
+            || _afh.Any(x => (x.Van == van.Id && x.Naar == naar.Id) || (x.Van == naar.Id && x.Naar == van.Id))) return;
+        var id = 0;
+        if (!await Doe(async () => id = await Bord.VoegAfhToeAsync(van.Id, naar.Id))) return;
+        if (id != 0) Onthoud("nieuwe afhankelijkheid", () => Bord.VerwijderAfhAsync(id), () => Bord.ZetAfhTerugAsync(new PlanAfh(id, van.Id, naar.Id)));
+    }
+
+    private async Task WisAfh(PlanAfh afh)
+    {
+        _balkMenu = null;
+        if (!MagPlannen || !await Doe(() => Bord.VerwijderAfhAsync(afh.Id))) return;
+        Onthoud("verwijderen van een afhankelijkheid", () => Bord.ZetAfhTerugAsync(afh), () => Bord.VerwijderAfhAsync(afh.Id));
+    }
+
+    /// <summary>Commentaar op een moment: een symbool 💬 met de tekst in het wolkje (wens 28-11-2026).</summary>
+    private void NieuwCommentaar(PlanRij r, DateTime? dag)
+    {
+        NieuwItem(r, true, dag);
+        if (_itemVenster is { } iv) { iv.Legenda = "Commentaar"; iv.Kleur = "0"; }
+    }
     private MenuPlek? _menu;
     private class RijInvoer { public int Id; public int? OuderId, NaId; public string Naam = "", Resource = "", Kleur = ""; public List<int> Werknemers = new(); }
     private RijInvoer? _rijVenster;
@@ -1043,6 +1288,11 @@
             _scrollNaar = null;
             try { await JS.InvokeVoidAsync("mdeInBeeld", $".plb-rij[data-groep='{naar}']", "center"); } catch { }
         }
+        // de lijnen van de afhankelijkheden tekent de browser, na elke keer tekenen (de balken kunnen verschoven zijn)
+        if (_geladen && _metAfh)
+        {
+            try { await JS.InvokeVoidAsync("mdePlan.lijnen", (object)_afh.Select(x => new[] { x.Van, x.Naar }).ToArray()); } catch { }
+        }
         if (_focusNaam && _rijVenster is not null)
         {
             _focusNaam = false;
@@ -1072,7 +1322,19 @@
         finally { _eigen = false; _bezig = false; }
     }
 
-    private void OpenMenu(MouseEventArgs e, PlanRij r) { if (MagPlannen) _menu = new MenuPlek(r, (int)e.ClientX, (int)e.ClientY); }
+    private async Task OpenMenu(MouseEventArgs e, PlanRij r)
+    {
+        if (!MagPlannen) return;
+        _balkMenu = null;
+        _menu = new MenuPlek(r, (int)e.ClientX, (int)e.ClientY);
+        // op welke dag is er geklikt (voor "+ Commentaar op ..."); naast de tijdbalk geklikt = geen dag
+        try
+        {
+            var plek = await JS.InvokeAsync<double>("mdePlan.plek", e.ClientX);
+            if (plek >= 0 && plek < 1 && _menu is { } m && m.Rij == r) _menu = m with { Dag = _van.AddDays((int)(plek * _weken * 7)) };
+        }
+        catch { }
+    }
 
     // ---- rijen ----
 
@@ -1104,8 +1366,16 @@
         });
         if (!gelukt) return;
         _rijVenster = null;
-        if (rv.Id != 0) Onthoud($"wijziging van {oudNaam}", () => Bord.WijzigRijAsync(rv.Id, oudNaam, oudWie, _metWie ? oudWn : null, _metKleur ? oudKleur : null));
-        else if (nieuwId != 0) Onthoud($"nieuwe rij {rv.Naam.Trim()}", () => Bord.VerwijderRijAsync(nieuwId));
+        var (nwNaam, nwWie, nwWn, nwKleur) = (rv.Naam, rv.Resource, rv.Werknemers.ToList(), rv.Kleur);
+        if (rv.Id != 0)
+            Onthoud($"wijziging van {oudNaam}", () => Bord.WijzigRijAsync(rv.Id, oudNaam, oudWie, _metWie ? oudWn : null, _metKleur ? oudKleur : null),
+                    () => Bord.WijzigRijAsync(rv.Id, nwNaam, nwWie, _metWie ? nwWn : null, _metKleur ? nwKleur : null));
+        else if (nieuwId != 0)
+        {
+            var nieuweRij = _opId.GetValueOrDefault(nieuwId);
+            Onthoud($"nieuwe rij {rv.Naam.Trim()}", () => Bord.VerwijderRijAsync(nieuwId),
+                    nieuweRij is null ? null : () => Bord.HerstelRijenAsync(new[] { nieuweRij }, Array.Empty<PlanItem>()));
+        }
     }
 
     // ---- koppelen aan een project, werkorder of klant (stap 3, 25-11-2026; zoals het Activity board) ----
@@ -1184,7 +1454,8 @@
         var rijId = kv.Rij.Id;
         var gelukt = await Doe(() => Bord.KoppelAsync(kv.Rij.Id, s == "project" ? t.Id : null, s == "klant" ? t.Id : null, s == "werkorder" ? t.Id : null,
                                                       t.Nummer, t.Naam, t.ProjectId));
-        if (gelukt) Onthoud($"koppeling van {kv.Rij.Naam}", () => Bord.KoppelAsync(rijId, oudP, oudK, oudW));
+        if (gelukt) Onthoud($"koppeling van {kv.Rij.Naam}", () => Bord.KoppelAsync(rijId, oudP, oudK, oudW),
+                            () => Bord.KoppelAsync(rijId, s == "project" ? t.Id : null, s == "klant" ? t.Id : null, s == "werkorder" ? t.Id : null, t.Nummer, t.Naam, t.ProjectId));
         if (gelukt) { _koppelVenster = null; Meld($"{kv.Rij.Naam} is gekoppeld aan {(s == "project" ? "project" : s == "werkorder" ? "werkorder" : "klant")} {(t.Nummer.Length > 0 ? t.Nummer : t.Naam)}."); }
     }
 
@@ -1195,7 +1466,7 @@
         var rijId = kv.Rij.Id;
         if (await Doe(() => Bord.KoppelAsync(rijId, null, null, null)))
         {
-            Onthoud($"ontkoppelen van {kv.Rij.Naam}", () => Bord.KoppelAsync(rijId, oudP, oudK, oudW));
+            Onthoud($"ontkoppelen van {kv.Rij.Naam}", () => Bord.KoppelAsync(rijId, oudP, oudK, oudW), () => Bord.KoppelAsync(rijId, null, null, null));
             _koppelVenster = null; Meld($"{kv.Rij.Naam} is niet meer gekoppeld.");
         }
     }
@@ -1221,7 +1492,7 @@
         var wegItems = wegRijen.SelectMany(x => _items.TryGetValue(x.Id, out var l) ? l : Enumerable.Empty<PlanItem>()).ToList();
         if (await Doe(() => Bord.VerwijderRijAsync(r.Id)))
         {
-            Onthoud($"verwijderen van {r.Naam}", () => Bord.HerstelRijenAsync(wegRijen, wegItems));
+            Onthoud($"verwijderen van {r.Naam}", () => Bord.HerstelRijenAsync(wegRijen, wegItems), () => Bord.VerwijderRijAsync(r.Id));
             Meld($"{r.Naam} is verwijderd (Ctrl+Z zet hem terug).");
         }
     }
@@ -1256,7 +1527,8 @@
         if (await Doe(() => ervoor ? Bord.VerplaatsRijAsync(rij.Id, doel.OuderId, doel.Id) : Bord.VerplaatsRijAsync(rij.Id, doel.Id, null)))
         {
             if (!ervoor) _open.Add(doel.Id);
-            Onthoud($"verplaatsen van {rij.Naam}", () => Bord.VerplaatsRijAsync(sleepId, oudOuder, oudVoor));
+            Onthoud($"verplaatsen van {rij.Naam}", () => Bord.VerplaatsRijAsync(sleepId, oudOuder, oudVoor),
+                    () => ervoor ? Bord.VerplaatsRijAsync(sleepId, doel.OuderId, doel.Id) : Bord.VerplaatsRijAsync(sleepId, doel.Id, null));
             Meld(ervoor ? $"{rij.Naam} staat nu vóór {doel.Naam}." : $"{rij.Naam} hangt nu onder {doel.Naam}.");
         }
     }
@@ -1315,8 +1587,12 @@
         if (!await Doe(async () => nieuwId = await Bord.BewaarItemAsync(item))) return;
         _itemVenster = null;
         var soort = iv.Symbool ? "symbool" : "balk";
-        if (oud is not null) Onthoud($"wijziging van een {soort}", () => Bord.BewaarItemAsync(oud));
-        else if (nieuwId != 0) Onthoud($"nieuwe {soort}", () => Bord.VerwijderItemAsync(nieuwId));
+        if (oud is not null) Onthoud($"wijziging van een {soort}", () => Bord.BewaarItemAsync(oud), () => Bord.BewaarItemAsync(item));
+        else if (nieuwId != 0)
+        {
+            var gemaakt = Item(nieuwId) ?? item with { Id = nieuwId };
+            Onthoud($"nieuwe {soort}", () => Bord.VerwijderItemAsync(nieuwId), () => Bord.ZetItemTerugAsync(gemaakt));
+        }
     }
 
     private async Task WisItem()
@@ -1325,7 +1601,7 @@
         var oud = Item(iv.Id);
         if (!await Doe(() => Bord.VerwijderItemAsync(iv.Id))) return;
         _itemVenster = null;
-        if (oud is not null) Onthoud($"verwijderen van een {(iv.Symbool ? "symbool" : "balk")}", () => Bord.ZetItemTerugAsync(oud));
+        if (oud is not null) Onthoud($"verwijderen van een {(iv.Symbool ? "symbool" : "balk")}", () => Bord.ZetItemTerugAsync(oud), () => Bord.VerwijderItemAsync(oud.Id));
     }
 
     private PlanItem? Item(int id) => _items.Values.SelectMany(l => l).FirstOrDefault(i => i.Id == id);
@@ -1335,12 +1611,27 @@
     public async Task Versleep(int id, int dagen, int? rij)
     {
         if (Item(id) is not { } it) return;
+        // een geselecteerde balk versleept terwijl er meer geselecteerd zijn: ze schuiven samen op in de tijd en blijven
+        // in hun eigen rij (wens gebruiker 28-11-2026)
+        if (_gekozen.Contains(id) && Gekozen() is { Count: > 1 } samen)
+        {
+            if (dagen == 0) return;
+            await InvokeAsync(async () =>
+            {
+                if (await Doe(async () => { foreach (var s in samen) await Bord.BewaarItemAsync(s with { Start = s.Start.AddDays(dagen), Einde = s.Einde?.AddDays(dagen) }); }))
+                    Onthoud($"verslepen van {samen.Count} balken of symbolen", async () => { foreach (var s in samen) await Bord.BewaarItemAsync(s); },
+                            async () => { foreach (var s in samen) await Bord.BewaarItemAsync(s with { Start = s.Start.AddDays(dagen), Einde = s.Einde?.AddDays(dagen) }); });
+                StateHasChanged();
+            });
+            return;
+        }
         var naar = rij is int r && _opId.ContainsKey(r) ? r : it.RijId;
         if (dagen == 0 && naar == it.RijId) return;
         await InvokeAsync(async () =>
         {
             if (await Doe(() => Bord.BewaarItemAsync(it with { RijId = naar, Start = it.Start.AddDays(dagen), Einde = it.Einde?.AddDays(dagen) })))
-                Onthoud($"verslepen van een {(it.Symbool ? "symbool" : "balk")}", () => Bord.BewaarItemAsync(it));
+                Onthoud($"verslepen van een {(it.Symbool ? "symbool" : "balk")}", () => Bord.BewaarItemAsync(it),
+                        () => Bord.BewaarItemAsync(it with { RijId = naar, Start = it.Start.AddDays(dagen), Einde = it.Einde?.AddDays(dagen) }));
             StateHasChanged();
         });
     }
@@ -1355,7 +1646,7 @@
         if (nieuw.Einde <= nieuw.Start) nieuw = links ? nieuw with { Start = Begin(einde, IsMiddag(einde) ? false : true) } : nieuw with { Einde = Eind(it.Start, false) };
         await InvokeAsync(async () =>
         {
-            if (await Doe(() => Bord.BewaarItemAsync(nieuw))) Onthoud("langer of korter maken van een balk", () => Bord.BewaarItemAsync(it));
+            if (await Doe(() => Bord.BewaarItemAsync(nieuw))) Onthoud("langer of korter maken van een balk", () => Bord.BewaarItemAsync(it), () => Bord.BewaarItemAsync(nieuw));
             StateHasChanged();
         });
     }

@@ -541,6 +541,83 @@ public class TadoKoppeling
         finally { _slot.Release(); }
     }
 
+    // ---- afwezig-temperatuur ----
+
+    // De instelling zoals Tado hem gaf, per ruimte. Bij opslaan gaat dezelfde inhoud terug met alleen de temperatuur
+    // gewijzigd, zodat de andere velden (voorverwarmen en dergelijke) blijven zoals ze waren.
+    private readonly Dictionary<int, (DateTime Gelezen, string Json)> _afwezig = new();
+    private readonly Dictionary<int, double> _afwezigProef = new();
+
+    /// <summary>Waar de temperatuur in de afwezig-instelling staat: nieuwere vorm (minimumAwayTemperature) of oudere (setting.temperature).</summary>
+    private static System.Text.Json.Nodes.JsonObject? AfwezigTemperatuur(System.Text.Json.Nodes.JsonNode? wortel)
+        => wortel?["minimumAwayTemperature"] as System.Text.Json.Nodes.JsonObject
+        ?? wortel?["setting"]?["temperature"] as System.Text.Json.Nodes.JsonObject;
+
+    /// <summary>
+    /// De temperatuur die een ruimte aanhoudt als er niemand is. Kost één aanvraag bij Tado; daarna een half uur uit het
+    /// geheugen. Null = niet te lezen of niet ingesteld (zie Fout).
+    /// </summary>
+    public async Task<double?> AfwezigAsync(int ruimte)
+    {
+        if (_geheugen) return _afwezigProef.TryGetValue(ruimte, out var p) ? p : 15;
+        if (_refresh is null || _homeId is null) { Fout = "De app is niet met Tado gekoppeld."; return null; }
+        await _slot.WaitAsync();
+        try
+        {
+            if (!_afwezig.TryGetValue(ruimte, out var bewaard) || DateTime.Now - bewaard.Gelezen >= TimeSpan.FromMinutes(30))
+            {
+                var client = _http.CreateClient();
+                client.Timeout = TimeSpan.FromSeconds(20);
+                using var antwoord = await HaalAsync(client, $"homes/{_homeId}/zones/{ruimte}/schedule/awayConfiguration");
+                if (antwoord is null) return null;
+                bewaard = (DateTime.Now, antwoord.RootElement.GetRawText());
+                _afwezig[ruimte] = bewaard;
+                Fout = "";
+            }
+            return AfwezigTemperatuur(System.Text.Json.Nodes.JsonNode.Parse(bewaard.Json))?["celsius"] is { } c ? (double?)c.GetValue<double>() : null;
+        }
+        catch (Exception ex)
+        {
+            _log.LogWarning(ex, "Tado: afwezig-temperatuur lezen mislukt");
+            Fout = "Tado is niet bereikbaar: " + ex.Message;
+            return null;
+        }
+        finally { _slot.Release(); }
+    }
+
+    /// <summary>Stelt de afwezig-temperatuur van een ruimte in (halve graden). Eerst AfwezigAsync aanroepen. False = niet gelukt (zie Fout).</summary>
+    public async Task<bool> ZetAfwezigAsync(int ruimte, double graden, string door)
+    {
+        graden = Math.Clamp(Math.Round(graden * 2, MidpointRounding.AwayFromZero) / 2, Laagste, Hoogste);
+        if (_geheugen) { _afwezigProef[ruimte] = graden; return true; }
+        if (_refresh is null || _homeId is null) { Fout = "De app is niet met Tado gekoppeld."; return false; }
+        await _slot.WaitAsync();
+        try
+        {
+            if (!_afwezig.TryGetValue(ruimte, out var bewaard)) { Fout = "De afwezig-instelling is nog niet gelezen."; return false; }
+            var wortel = System.Text.Json.Nodes.JsonNode.Parse(bewaard.Json);
+            if (AfwezigTemperatuur(wortel) is not { } temperatuur) { Fout = "Tado geeft voor deze ruimte geen afwezig-temperatuur die de app kan wijzigen."; return false; }
+            temperatuur["celsius"] = graden;
+            temperatuur.Remove("fahrenheit");     // anders spreken de twee waarden elkaar tegen
+            var inhoud = wortel!.ToJsonString();
+            var client = _http.CreateClient();
+            client.Timeout = TimeSpan.FromSeconds(20);
+            using var antwoord = await StuurAsync(client, HttpMethod.Put, $"homes/{_homeId}/zones/{ruimte}/schedule/awayConfiguration", inhoud);
+            if (antwoord is null) return false;
+            _afwezig[ruimte] = (bewaard.Gelezen, inhoud);
+            Fout = "";
+            _log.LogInformation("Tado: afwezig-temperatuur van ruimte {Ruimte} op {Graden} gezet door {Door}.", ruimte, graden, door);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            _log.LogWarning(ex, "Tado: afwezig-temperatuur instellen mislukt");
+            Fout = "Tado is niet bereikbaar: " + ex.Message;
+            return false;
+        }
+        finally { _slot.Release(); }
+    }
+
     // ---- JSON-hulp: ontbrekende velden geven een lege waarde in plaats van een fout ----
     private static JsonElement Onder(JsonElement e, string naam)
         => e.ValueKind == JsonValueKind.Object && e.TryGetProperty(naam, out var v) ? v : default;

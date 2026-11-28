@@ -94,6 +94,32 @@
                             </table>
                         </section>
                     }
+                    @* de temperatuur die de ruimte aanhoudt als er niemand is; staat los van de blokken *@
+                    <section class="tsv-dag">
+                        <h3>Afwezig</h3>
+                        @if (_afwezig is null)
+                        {
+                            <p class="uitleg">De afwezig-temperatuur van deze ruimte is niet te lezen.</p>
+                        }
+                        else if (MagWijzigen)
+                        {
+                            <p class="tsv-afwezig">
+                                Als er niemand is houdt deze ruimte minstens
+                                <input type="number" class="tsv-graden" min="@TadoKoppeling.Laagste" max="@TadoKoppeling.Hoogste" step="0.5"
+                                       value="@_afwezigNieuw.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)"
+                                       @onchange="e => ZetAfwezig(e.Value?.ToString())" /> °C aan.
+                                @if (_afwezigNieuw != _afwezig)
+                                {
+                                    <button disabled="@_bezig" @onclick="BewaarAfwezigAsync">Opslaan</button>
+                                    <small>nog niet opgeslagen</small>
+                                }
+                            </p>
+                        }
+                        else
+                        {
+                            <p class="uitleg">Als er niemand is houdt deze ruimte minstens @(_afwezig.Value.ToString("0.0"))° aan.</p>
+                        }
+                    </section>
                 }
             </div>
             <footer class="bijlagevoet">
@@ -118,12 +144,15 @@
     private TadoSchema? _schema;
     private Dictionary<string, List<Rij>> _dagen = new();
     private readonly HashSet<string> _gewijzigd = new();
+    /// <summary>De afwezig-temperatuur zoals Tado hem heeft (null = niet te lezen) en zoals hij in het vak staat.</summary>
+    private double? _afwezig;
+    private double _afwezigNieuw;
 
     protected override async Task OnParametersSetAsync()
     {
         if (Ruimte?.Id == _geladenVoor) return;
         _geladenVoor = Ruimte?.Id;
-        _schema = null; _dagen = new(); _gewijzigd.Clear(); _melding = "";
+        _schema = null; _dagen = new(); _gewijzigd.Clear(); _melding = ""; _afwezig = null;
         if (Ruimte is null) return;
         _laden = true;
         try
@@ -138,8 +167,32 @@
                     rijen[0].Van = "00:00";
                     _dagen[dag] = rijen;
                 }
+            if (_schema is not null)
+            {
+                _afwezig = await Koppeling.AfwezigAsync(Ruimte.Id);
+                _afwezigNieuw = _afwezig ?? 15;
+            }
         }
         finally { _laden = false; }
+    }
+
+    private void ZetAfwezig(string? waarde)
+    {
+        if (!double.TryParse((waarde ?? "").Replace(',', '.'), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var g)) return;
+        _afwezigNieuw = Math.Clamp(Math.Round(g * 2, MidpointRounding.AwayFromZero) / 2, TadoKoppeling.Laagste, TadoKoppeling.Hoogste);
+    }
+
+    private async Task BewaarAfwezigAsync()
+    {
+        if (Ruimte is null) return;
+        _bezig = true;
+        try
+        {
+            if (await Koppeling.ZetAfwezigAsync(Ruimte.Id, _afwezigNieuw, Ik.Naam))
+            { _afwezig = _afwezigNieuw; Meld("De afwezig-temperatuur is opgeslagen bij Tado.", false); }
+            else Meld(Koppeling.Fout.Length > 0 ? Koppeling.Fout : "Opslaan is niet gelukt.", true);
+        }
+        finally { _bezig = false; }
     }
 
     private void ZetVan(string dag, Rij rij, string? waarde)

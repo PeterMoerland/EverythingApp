@@ -68,3 +68,17 @@ CREATE TABLE IF NOT EXISTS `PlanbordRijWerknemers` (
 
 ALTER TABLE `PlanbordRijen`
     ADD COLUMN IF NOT EXISTS `Kleur` VARCHAR(20) NULL;
+
+-- Afhankelijkheden tussen twee balken of symbolen (28-11-2026): een lijn met pijltjes van de ene naar de andere, zoals
+-- in Tom's Planner. Alleen een tekening; de balken verschuiven er niet door. Verdwijnt een balk, dan gaan zijn
+-- afhankelijkheden mee.
+CREATE TABLE IF NOT EXISTS `PlanbordAfhankelijkheden` (
+    `AfhankelijkheidID` INT NOT NULL AUTO_INCREMENT,
+    `VanItemID`         INT NOT NULL,
+    `NaarItemID`        INT NOT NULL,
+    PRIMARY KEY (`AfhankelijkheidID`),
+    UNIQUE KEY `UX_PlanbordAfhankelijkheden` (`VanItemID`, `NaarItemID`),
+    KEY `IX_PlanbordAfhankelijkheden_Naar` (`NaarItemID`),
+    CONSTRAINT `FK_PlanbordAfh_Van` FOREIGN KEY (`VanItemID`) REFERENCES `PlanbordItems` (`ItemID`) ON DELETE CASCADE,
+    CONSTRAINT `FK_PlanbordAfh_Naar` FOREIGN KEY (`NaarItemID`) REFERENCES `PlanbordItems` (`ItemID`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

@@ -656,6 +656,18 @@ button.bestandnaam:hover { text-decoration: underline; }
 .tsv-dag h3 small { font-weight: normal; color: #a15c00; }
 .tsv-tabel { width: 100%; }
 .tsv-graden { width: 4.5rem; }
+.tsv-afwezig small { color: #a15c00; }
+/* Planning: de rij onder de muis licht op over de hele breedte, zodat je ziet bij welke naam een balk hoort */
+.plb-rij[data-groep]:hover, .plb-rij[data-groep]:hover > .plb-tijd { background-color: color-mix(in srgb, currentColor 9%, transparent); }
+/* Planning: het selectievenster; gestippeld = van rechts naar links getrokken (alles wat het raakt) */
+.plb-kader { position: fixed; z-index: 2900; pointer-events: none; border: 1px solid #2b6cb0; background: rgba(43, 108, 176, .14); }
+.plb-kader.kruist { border: 1px dashed #2f855a; background: rgba(47, 133, 90, .14); }
+body.plb-kadert { user-select: none; }
+/* Planning: een geselecteerde balk of symbool (Ctrl+klik) */
+.plb-balkje.gekozen, .plb-symbool.gekozen { outline: 2px solid #1a1a1a; outline-offset: 1px; box-shadow: 0 0 0 4px rgba(255, 255, 255, .85); }
+/* Planning: begin- en einddag naast een balk die versleept wordt */
+.plb-daglabel { position: fixed; z-index: 3000; pointer-events: none; white-space: nowrap; padding: 2px 8px; border-radius: 4px;
+    background: #4a4a4a; color: #fff; font-size: 0.8rem; font-weight: 600; }
 .tsv-venster .bijlagevoet { display: flex; justify-content: flex-end; gap: .5rem; align-items: center; }
 /* Bestellingen: bijlagen van alle regels als ZIP (BestelBijlagenVenster) */
 .bbz-venster { width: min(48rem, 94vw); display: flex; flex-direction: column; }
@@ -4605,6 +4617,11 @@ html[data-thema="donker"] .plb-samen { background: #727c8a; }
 .plb-balkje.te-slepen::before, .plb-balkje.te-slepen::after { content: ""; position: absolute; top: 0; bottom: 0; width: 6px; cursor: ew-resize; }
 .plb-balkje.te-slepen::before { left: 0; } .plb-balkje.te-slepen::after { right: 0; }
 .plb-balkje.slepend, .plb-symbool.slepend { opacity: .75; z-index: 5; outline: 2px solid var(--accent); }
+/* afhankelijkheden: de lijnen liggen over het bord (de browser tekent ze, mdePlan.lijnen) */
+.plb-bord { position: relative; }
+.plb-lijnen { position: absolute; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none; z-index: 2; }
+.plb-afhkies { background: #fff4e0; border: 1px solid #e0a43a; color: #6b4300; border-radius: 6px; padding: .35rem .6rem; margin-bottom: .4rem; display: flex; gap: .6rem; align-items: center; }
+.plb-bord.plb-kiest .plb-balkje, .plb-bord.plb-kiest .plb-symbool { cursor: crosshair; }
 .plb-rij.g-richtrij { background: color-mix(in srgb, var(--accent) 14%, transparent); }
 .plb-rij.gekozen > .plb-naam { outline: 2px solid var(--accent); outline-offset: -2px; }
 .plb-rij.plb-sleept { opacity: .45; }

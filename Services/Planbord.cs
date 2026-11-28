@@ -50,6 +50,9 @@ public record PlanPersoon(int Id, string Voornaam, string Achternaam, bool InDie
 /// <param name="Kleur">Bij een balk de kleur (#rrggbb) uit Tom's Planner; bij een symbool het nummer van het symbool.</param>
 public record PlanItem(int Id, int RijId, bool Symbool, DateTime Start, DateTime? Einde, string Legenda, string Kleur, string Label, string Opmerking);
 
+/// <summary>Een afhankelijkheid: een lijn met pijltjes van de ene balk (of het ene symbool) naar de andere. Alleen een tekening.</summary>
+public record PlanAfh(int Id, int Van, int Naar);
+
 /// <summary>Een regel in de tab Planning van een project: een mijlpaal (symbool; <see cref="Einde"/> leeg) of een taak
 /// (balk). <see cref="Pad"/> = de rijen erboven, tot en met de gekoppelde groep.</summary>
 public record PlanRegel(int RijId, string Rij, string Pad, string Soort, string Label, DateTime Start, DateTime? Einde, string Wie);
@@ -114,6 +117,8 @@ public class Planbord
     private readonly object _slot = new();
     private List<PlanRij> _rijen = new();
     private List<PlanItem> _items = new();
+    private readonly List<PlanAfh> _afh = new();      // alleen in de geheugenversie
+    private bool _afhAanwezig;
 
     public Planbord(IConfiguration config)
     {
@@ -360,6 +365,8 @@ public class Planbord
     public static readonly (string Naam, string Kleur)[] Symboolsoorten =
     {
         ("Milestone", "21"), ("Delivery", "8"), ("Customer dependency", "9"), ("M-Pede Robotics bestellen", "49"), ("M-Pede Robot benodigd", "19"),
+        // commentaar op een moment in de planning (wens 28-11-2026): de tekst staat in Opmerking en in het wolkje
+        ("Commentaar", "0"),
     };
 
     private async Task<int> ScalarAsync(string sql, params (string Naam, object? Waarde)[] p)
@@ -882,9 +889,72 @@ public class Planbord
         await tx.CommitAsync();
     }
 
+    // ------------------------------------------------------------------ afhankelijkheden (28-11-2026)
+
+    /// <summary>Staat de tabel PlanbordAfhankelijkheden er (Planbord_MariaDB.sql opnieuw gedraaid)? Zonder zijn er geen afhankelijkheden.</summary>
+    public async Task<bool> AfhAanwezigAsync()
+    {
+        if (_geheugen) return true;
+        if (_afhAanwezig || !Live) return _afhAanwezig;
+        return _afhAanwezig = await ScalarAsync(
+            "SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'PlanbordAfhankelijkheden'") > 0;
+    }
+
+    public async Task<List<PlanAfh>> AfhankelijkhedenAsync()
+    {
+        if (_geheugen) lock (_slot) return _afh.ToList();
+        var lijst = new List<PlanAfh>();
+        if (!await AfhAanwezigAsync()) return lijst;
+        await using var cn = new MySqlConnection(_cs);
+        await cn.OpenAsync();
+        await using var cmd = new MySqlCommand("SELECT `AfhankelijkheidID`, `VanItemID`, `NaarItemID` FROM `PlanbordAfhankelijkheden`", cn);
+        await using var r = await cmd.ExecuteReaderAsync();
+        while (await r.ReadAsync()) lijst.Add(new PlanAfh(r.GetInt32(0), r.GetInt32(1), r.GetInt32(2)));
+        return lijst;
+    }
+
+    /// <summary>Een afhankelijkheid van de ene balk naar de andere. Geeft het nummer; 0 = bestond al, of van en naar zijn gelijk.</summary>
+    public async Task<int> VoegAfhToeAsync(int van, int naar)
+    {
+        if (van == naar) return 0;
+        int id;
+        if (_geheugen)
+            lock (_slot)
+            {
+                if (_afh.Any(a => a.Van == van && a.Naar == naar)) return 0;
+                id = (_afh.Count == 0 ? 0 : _afh.Max(a => a.Id)) + 1;
+                _afh.Add(new PlanAfh(id, van, naar));
+            }
+        else
+        {
+            if (!await AfhAanwezigAsync()) return 0;
+            if (await ScalarAsync("SELECT COUNT(*) FROM `PlanbordAfhankelijkheden` WHERE `VanItemID` = @v AND `NaarItemID` = @n", ("@v", van), ("@n", naar)) > 0) return 0;
+            id = await ScalarAsync("INSERT INTO `PlanbordAfhankelijkheden` (`VanItemID`, `NaarItemID`) VALUES (@v, @n); SELECT LAST_INSERT_ID();", ("@v", van), ("@n", naar));
+        }
+        Seintje();
+        return id;
+    }
+
+    /// <summary>Een verwijderde afhankelijkheid terugzetten met zijn oude nummer (Ctrl+Z en Ctrl+Y in het scherm).</summary>
+    public async Task ZetAfhTerugAsync(PlanAfh afh)
+    {
+        if (_geheugen) { lock (_slot) if (!_afh.Any(a => a.Id == afh.Id || (a.Van == afh.Van && a.Naar == afh.Naar))) _afh.Add(afh); }
+        else if (await AfhAanwezigAsync())
+            await DoeAsync("INSERT IGNORE INTO `PlanbordAfhankelijkheden` (`AfhankelijkheidID`, `VanItemID`, `NaarItemID`) VALUES (@id, @v, @n)",
+                           ("@id", afh.Id), ("@v", afh.Van), ("@n", afh.Naar));
+        Seintje();
+    }
+
+    public async Task VerwijderAfhAsync(int id)
+    {
+        if (_geheugen) { lock (_slot) _afh.RemoveAll(a => a.Id == id); }
+        else if (await AfhAanwezigAsync()) await DoeAsync("DELETE FROM `PlanbordAfhankelijkheden` WHERE `AfhankelijkheidID` = @id", ("@id", id));
+        Seintje();
+    }
+
     public async Task VerwijderItemAsync(int id)
     {
-        if (_geheugen) { lock (_slot) _items.RemoveAll(x => x.Id == id); }
+        if (_geheugen) { lock (_slot) { _items.RemoveAll(x => x.Id == id); _afh.RemoveAll(a => a.Van == id || a.Naar == id); } }
         else await DoeAsync("DELETE FROM `PlanbordItems` WHERE `ItemID` = @id", ("@id", id));
         Seintje();
     }
