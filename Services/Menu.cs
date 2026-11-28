@@ -56,6 +56,10 @@ public static class Menu
             new MenuGroep("Overzichten",
                 new MenuItem("Verjaardagen", "/werknemers/kalender/verjaardagen", Icoon: "cake"),
                 new MenuItem("Jubilea", "/werknemers/kalender/jubilea", Icoon: "award")),
+            // Verlof: vrije dagen aanvragen, beoordelen en een kalender van wie er weg is (wens gebruiker 28-11-2026).
+            // Als tegel hier (keuze gebruiker); het menu Werknemers staat op een werkplek uit, het adres /verlof niet.
+            new MenuGroep("Verlof",
+                new MenuItem("Verlof aanvragen en kalender", "/verlof", Icoon: "tree-palm")),
             new MenuGroep("Lunch",
                 new MenuItem("Broodjes bestellen (Kaeswienkeltje)", "/broodjes", Icoon: "sandwich"))),
 

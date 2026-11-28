@@ -285,7 +285,7 @@ public class HuidigeGebruiker
     /// Zie ook <see cref="DichtOpWerkplek"/>.
     /// </summary>
     private static readonly HashSet<string> NietOpWerkplek = new(StringComparer.OrdinalIgnoreCase)
-        { "Financial", "MagFacturenGoedkeuren", "HRM", "Directie", "Netwerk" };
+        { "Financial", "MagFacturenGoedkeuren", "HRM", "Directie", "Netwerk", "MagVerlofGoedkeuren" };
 
     /// <summary>Modules die op een werkplek helemaal uit staan (menu, zoekvenster en adres), ook met rechten.</summary>
     public static readonly string[] ModulesNietOpWerkplek = { "financien", "werknemers" };
@@ -352,6 +352,13 @@ public class HuidigeGebruiker
     /// iedereen. Op een werkplek nooit (<see cref="Mag"/> geeft daar nee).
     /// </summary>
     public bool MagPlannen => Mag("Planner") || Mag("Directie");
+
+    /// <summary>
+    /// Verlof beoordelen en voor een collega invoeren (Werknemers ▸ Verlof; Verlof_MariaDB.sql, 28-11-2026): het recht
+    /// MagVerlofGoedkeuren, of Directie. Aanvragen en de kalender bekijken mag iedereen. Op een werkplek nooit
+    /// (<see cref="Mag"/> geeft daar nee): bij het beoordelen staan de soort en de toelichting van collega's.
+    /// </summary>
+    public bool MagVerlofGoedkeuren => Mag("MagVerlofGoedkeuren") || Mag("Directie");
 
     /// <summary>Verkooporders invoeren (Bestellingen ▸ Verkooporders): het recht Verkoop, of Directie (VerkoopOrders_MariaDB.sql).</summary>
     public bool MagVerkoop => Mag("Verkoop") || Mag("Directie");

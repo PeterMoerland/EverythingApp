@@ -5805,3 +5805,46 @@ a.cs-knoplink { text-decoration: none; display: inline-block; border: 1px solid 
 .cs-veld input { width: 100%; box-sizing: border-box; }
 .cs-knoppen { display: flex; gap: 8px; margin-top: 14px; }
 @media (max-width: 900px) { .cs-opmaak, .cs-lees { grid-template-columns: 1fr; } }
+
+/* ---- Verlof (/verlof, 28-11-2026): kalender per maand, een rij per werknemer ---- */
+.vl-vak { margin-top: 1rem; }
+.vl-vak h2 { font-size: 1.05rem; margin: 0 0 .4rem; }
+.vl-maandkop { display: flex; align-items: center; gap: .4rem; margin-bottom: .4rem; }
+.vl-maandkop h2 { margin: 0 0 0 .5rem; text-transform: capitalize; }
+.vl-legenda { display: inline-flex; gap: 1rem; font-size: 12.5px; opacity: .85; }
+.vl-legenda span { display: inline-flex; align-items: center; gap: .35rem; }
+.vl-legenda i { position: static; display: inline-block; width: 18px; height: 12px; border-radius: 3px; }
+.vl-legenda i.vl-vrij { background: color-mix(in srgb, currentColor 14%, transparent); }
+.vl-kalender { border: 1px solid color-mix(in srgb, currentColor 22%, transparent); border-radius: 6px; overflow: hidden; }
+.vl-rij { display: grid; border-top: 1px solid color-mix(in srgb, currentColor 12%, transparent); min-height: 24px; }
+.vl-rij:first-child { border-top: none; }
+.vl-rij:not(.vl-kop):hover { background: color-mix(in srgb, currentColor 6%, transparent); }
+.vl-rij.vl-eigen > .vl-naam { font-weight: 700; }
+.vl-naam { padding: 3px 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 13px; }
+.vl-dag { position: relative; border-left: 1px solid color-mix(in srgb, currentColor 9%, transparent); min-width: 0; }
+.vl-dag.vl-ma { border-left-color: color-mix(in srgb, currentColor 30%, transparent); }
+.vl-dag.vl-vrij { background: color-mix(in srgb, currentColor 9%, transparent); }
+.vl-dag.vl-nu { background: rgba(237, 28, 36, .13); }
+.vl-kop .vl-dag.vl-nu { background: #ed1c24; color: #fff; }
+.vl-kop { font-weight: 600; }
+.vl-kop .vl-dag { text-align: center; font-size: 11.5px; line-height: 1.15; padding: 2px 0; overflow: hidden; }
+.vl-kop .vl-dag small { display: block; font-size: 9.5px; font-weight: 400; opacity: .7; }
+.vl-klik { cursor: pointer; }
+.vl-dag.vl-klik:hover { background: color-mix(in srgb, var(--accent, #2b6cb0) 22%, transparent); }
+.vl-blok { position: absolute; top: 3px; bottom: 3px; left: 0; right: 0; }
+.vl-blok.ochtend { right: 50%; }
+.vl-blok.middag { left: 50%; }
+.vl-blok.goed { background: #1e8c35; }
+.vl-blok.aanvraag { background: repeating-linear-gradient(45deg, #e8900c 0 4px, #f7d39a 4px 8px); }
+.vl-tabel { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+.vl-tabel th, .vl-tabel td { text-align: left; padding: 4px 8px; border-bottom: 1px solid color-mix(in srgb, currentColor 12%, transparent); vertical-align: top; }
+.vl-tabel .r { text-align: right; }
+.vl-tabel tr.vl-oud { opacity: .6; }
+.vl-knoppen { white-space: nowrap; text-align: right; }
+.vl-status { font-weight: 600; }
+.vl-status.goedgekeurd { color: #1e8c35; }
+.vl-status.aangevraagd { color: #b96a00; }
+.vl-status.afgewezen { color: #c62828; }
+.vl-detail { border-collapse: collapse; margin-bottom: .6rem; }
+.vl-detail th { text-align: left; font-weight: 600; padding: 2px 14px 2px 0; vertical-align: top; white-space: nowrap; }
+.vl-detail td { padding: 2px 0; }

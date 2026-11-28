@@ -7,6 +7,7 @@ Opbouw van een regel: `- **Onderdeel** — Nieuw/Verbeterd/Opgelost: wat er vera
 
 ## 28-11-2026
 
+- **Werknemers** — Nieuw: de tegel **Verlof** (Werknemers ▸ Verlof). Je vraagt vrije dagen aan (hele of halve dagen), ziet je aanvragen met de status en kunt ze intrekken. Een **kalender** per maand laat zien wie er weg is: groen is goedgekeurd, oranje gearceerd is in aanvraag. Wie het recht MagVerlofGoedkeuren heeft (of Directie) keurt goed of wijst af, ziet wie er tegelijk weg is en kan verlof voor een collega invoeren; de aanvrager krijgt een melding. Collega's zien alleen dat je weg bent, niet de soort of de toelichting. Doorgeven aan de loonadministratie volgt later. Hiervoor moet Verlof_MariaDB.sql gedraaid worden (verzoek van Peter)
 - **Planning** — Nieuw: een **afhankelijkheid trekken**: ga op een balk staan, vlak erachter verschijnt een oranje pijltje; sleep dat naar een andere balk (verzoek van Freek)
 - **Planning** — Nieuw: **soorten verbergen**: klik in de legenda onder de planning op een soort (bijvoorbeeld Done) en die balken of symbolen zijn uit beeld; nog een klik en ze zijn terug (verzoek van Freek)
 - **Planning** — Nieuw: **📏 Lineaal**: een verticale lijn die je naar een dag sleept, om balken langs te leggen (verzoek van Freek)

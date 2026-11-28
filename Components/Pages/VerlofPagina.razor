@@ -1,0 +1,474 @@
+@page "/verlof"
+@using System.Globalization
+@inject Verlof Dienst
+@inject Planbord Bord
+@inject HuidigeGebruiker Ik
+@inject IMeldingRepository Meldingen
+@implements IDisposable
+
+@* Verlof (Werknemers ▸ Verlof; wens gebruiker 28-11-2026): vrije dagen aanvragen, beoordelen (recht MagVerlofGoedkeuren of Directie) en
+   een maandkalender van wie wanneer weg is. Iedereen ziet dat een collega weg is en of het al is goedgekeurd; de
+   soort en de toelichting zien alleen de aanvrager zelf en wie mag goedkeuren. Stap 2 (doorgeven aan de
+   loonadministratie, Loket) is nog niet gebouwd. Tabel: Verlof_MariaDB.sql; dienst: Services/Verlof.cs. *@
+
+<PageTitle>Verlof — MDE</PageTitle>
+
+<div class="page vl-pagina">
+    <header class="topbar">
+        <h1>Verlof</h1>
+        <span class="plb-tijdvak">vrije dagen aanvragen en zien wie er weg is</span>
+        <span class="groei"></span>
+        @if (_klaar && (Mij is not null || MagGoedkeuren))
+        {
+            <button type="button" class="primair klein" @onclick="() => BeginNieuw(null, null)">+ Vrij aanvragen</button>
+        }
+    </header>
+
+    @if (_melding.Length > 0)
+    {
+        <p class="melding @(_fout ? "fout" : "ok")">@_melding</p>
+    }
+
+    @if (!Dienst.Beschikbaar)
+    {
+        <p class="uitleg">Er is geen verbinding met de database.</p>
+    }
+    else if (!_klaar)
+    {
+        <p class="uitleg">Laden…</p>
+    }
+    else if (!_tabel)
+    {
+        <p class="uitleg">Verlof kan pas gebruikt worden als het script <code>Verlof_MariaDB.sql</code> op de database gedraaid is.</p>
+    }
+    else
+    {
+        @* ----- wat nog beoordeeld moet worden (alleen voor wie mag goedkeuren) ----- *@
+        @if (MagGoedkeuren && _open.Count > 0)
+        {
+            <section class="vl-vak">
+                <h2>Te beoordelen (@_open.Count)</h2>
+                <table class="vl-tabel">
+                    <thead><tr><th>Wie</th><th>Periode</th><th class="r">Dagen</th><th>Soort</th><th>Toelichting</th><th>Tegelijk weg</th><th></th></tr></thead>
+                    <tbody>
+                        @foreach (var a in _open)
+                        {
+                            var deze = a;
+                            <tr>
+                                <td>@Naam(a.WerknemerId)</td>
+                                <td>@Periode(a)</td>
+                                <td class="r">@Getal(a.Dagen)</td>
+                                <td>@a.Soort</td>
+                                <td>@a.Toelichting</td>
+                                <td>@(_tegelijk.TryGetValue(a.Id, out var t) && t.Length > 0 ? t : "niemand")</td>
+                                <td class="vl-knoppen">
+                                    <button type="button" class="primair klein" disabled="@_bezig" @onclick="() => Beoordeel(deze, true, string.Empty)">Goedkeuren</button>
+                                    <button type="button" class="klein" disabled="@_bezig" @onclick="() => OpenDetail(deze)">Afwijzen…</button>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </section>
+        }
+
+        @* ----- de kalender: een rij per werknemer, een kolom per dag ----- *@
+        <section class="vl-vak">
+            <div class="vl-maandkop">
+                <button type="button" class="klein" title="Vorige maand" @onclick="() => Maand(-1)">‹</button>
+                <button type="button" class="klein" @onclick="NaarVandaag">Vandaag</button>
+                <button type="button" class="klein" title="Volgende maand" @onclick="() => Maand(1)">›</button>
+                <h2>@_maand.ToString("MMMM yyyy", Nl)</h2>
+                <span class="groei"></span>
+                <span class="vl-legenda">
+                    <span><i class="vl-blok goed"></i>goedgekeurd</span>
+                    <span><i class="vl-blok aanvraag"></i>in aanvraag</span>
+                    <span><i class="vl-vrij"></i>weekend of feestdag</span>
+                </span>
+            </div>
+            @{
+                var dagen = DateTime.DaysInMonth(_maand.Year, _maand.Month);
+                var kolommen = $"grid-template-columns: minmax(120px, 190px) repeat({dagen}, minmax(0, 1fr))";
+            }
+            <div class="vl-kalender">
+                <div class="vl-rij vl-kop" style="@kolommen">
+                    <div class="vl-naam">Werknemer</div>
+                    @for (var d = 0; d < dagen; d++)
+                    {
+                        var dag = _maand.AddDays(d);
+                        <div class="vl-dag @DagKlasse(dag)" title="@(dag.ToString("dddd d MMMM", Nl) + (Verlof.Feestdag(dag) is { } f ? " — " + f : ""))">
+                            <small>@(dag.ToString("ddd", Nl)[..2])</small>@dag.Day
+                        </div>
+                    }
+                </div>
+                @foreach (var p in _personen)
+                {
+                    var persoon = p;
+                    var eigen = Mij == p.Id;
+                    var lijst = _maandLijst.Where(a => a.WerknemerId == p.Id && a.Telt).ToList();
+                    <div class="vl-rij @(eigen ? "vl-eigen" : "")" style="@kolommen" @key="p.Id">
+                        <div class="vl-naam" title="@p.Naam">@p.Naam</div>
+                        @for (var d = 0; d < dagen; d++)
+                        {
+                            var dag = _maand.AddDays(d);
+                            var hier = Verlof.IsWerkdag(dag) ? lijst.Where(a => a.Deel(dag) != 0).ToList() : new List<VerlofAanvraag>();
+                            var magNieuw = (eigen || MagGoedkeuren) && Verlof.IsWerkdag(dag);
+                            <div class="vl-dag @DagKlasse(dag) @(hier.Count == 0 && magNieuw ? "vl-klik" : "")"
+                                 title="@(hier.Count == 0 && magNieuw ? "Klik om vanaf deze dag vrij aan te vragen" : null)"
+                                 @onclick="() => { if (hier.Count == 0 && magNieuw) BeginNieuw(persoon.Id, dag); }">
+                                @foreach (var a in hier)
+                                {
+                                    var deze = a;
+                                    var deel = a.Deel(dag);
+                                    <i class="vl-blok @(a.Status == Verlof.Goedgekeurd ? "goed" : "aanvraag") @(deel == 2 ? "ochtend" : deel == 3 ? "middag" : "") @(MagZien(a) ? "vl-klik" : "")"
+                                       title="@Wolkje(a)" @onclick="() => { if (MagZien(deze)) OpenDetail(deze); }" @onclick:stopPropagation="true"></i>
+                                }
+                            </div>
+                        }
+                    </div>
+                }
+            </div>
+            @if (_personen.Count == 0) { <p class="uitleg">Er zijn geen werknemers gevonden.</p> }
+        </section>
+
+        @* ----- je eigen aanvragen ----- *@
+        @if (Mij is not null)
+        {
+            <section class="vl-vak">
+                <h2>Mijn aanvragen</h2>
+                <p class="uitleg">
+                    In @DateTime.Today.Year: <b>@Getal(JaarDagen(Verlof.Goedgekeurd))</b> dagen goedgekeurd@(JaarDagen(Verlof.Aangevraagd) > 0 ? $", {Getal(JaarDagen(Verlof.Aangevraagd))} in aanvraag" : "").
+                    Weekenden en feestdagen tellen niet mee. Je verlofsaldo staat hier nog niet.
+                </p>
+                @if (_mijn.Count == 0)
+                {
+                    <p class="uitleg">Je hebt nog niets aangevraagd.</p>
+                }
+                else
+                {
+                    <table class="vl-tabel">
+                        <thead><tr><th>Periode</th><th class="r">Dagen</th><th>Soort</th><th>Toelichting</th><th>Status</th><th></th></tr></thead>
+                        <tbody>
+                            @foreach (var a in _mijn)
+                            {
+                                var deze = a;
+                                <tr class="@(a.Telt ? "" : "vl-oud")">
+                                    <td>@Periode(a)</td>
+                                    <td class="r">@Getal(a.Dagen)</td>
+                                    <td>@a.Soort</td>
+                                    <td>@a.Toelichting</td>
+                                    <td><span class="vl-status @a.Status.ToLowerInvariant()">@StatusTekst(a)</span>@(a.Reden.Length > 0 ? " — " + a.Reden : "")</td>
+                                    <td class="vl-knoppen">
+                                        @if (a.Telt && a.Tot.Date >= DateTime.Today) { <button type="button" class="klein" disabled="@_bezig" @onclick="() => OpenDetail(deze)">Intrekken…</button> }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                }
+            </section>
+        }
+        else if (!MagGoedkeuren)
+        {
+            <p class="uitleg">Je account is niet aan een werknemer gekoppeld; daarom kun je hier zelf niets aanvragen.</p>
+        }
+    }
+</div>
+
+@* ----- venster: vrij aanvragen ----- *@
+@if (_nieuw is { } nv)
+{
+    <div class="cmdk-overlay midden">
+        <div class="factuurvenster cs-venster">
+            <header class="bijlagekop"><h2>Vrij aanvragen</h2></header>
+            <div class="factuurvenster-inhoud" @onkeydown='e => { if (e.Key == "Escape") _nieuw = null; }'>
+                @if (MagGoedkeuren)
+                {
+                    <label class="cs-veld"><span>Voor wie</span>
+                        <select value="@nv.WerknemerId" @onchange="e => { if (int.TryParse((string?)e.Value, out var w)) nv.WerknemerId = w; }">
+                            @if (nv.WerknemerId == 0) { <option value="0">— kies een werknemer —</option> }
+                            @foreach (var p in _personen) { <option value="@p.Id">@p.Naam</option> }
+                        </select></label>
+                }
+                <label class="cs-veld"><span>Soort</span>
+                    <select value="@nv.Soort" @onchange="e => nv.Soort = (string?)e.Value ?? Verlof.Soorten[0]">
+                        @foreach (var s in Verlof.Soorten) { <option value="@s">@s</option> }
+                    </select></label>
+                <div class="plb-datums">
+                    <label class="cs-veld"><span>Eerste dag</span>
+                        <input type="date" value="@nv.Van.ToString("yyyy-MM-dd")" @onchange="e => { if (DateTime.TryParse((string?)e.Value, out var d)) { nv.Van = d; if (nv.Tot < d) nv.Tot = d; } }" /></label>
+                    <label class="cs-veld"><span>Dagdeel</span>
+                        <select value="@(nv.VanMiddag ? "m" : "h")" @onchange='e => nv.VanMiddag = (string?)e.Value == "m"'>
+                            <option value="h">hele dag</option><option value="m">vanaf de middag</option></select></label>
+                    <label class="cs-veld"><span>Laatste dag</span>
+                        <input type="date" value="@nv.Tot.ToString("yyyy-MM-dd")" @onchange="e => { if (DateTime.TryParse((string?)e.Value, out var d)) nv.Tot = d; }" /></label>
+                    <label class="cs-veld"><span>Dagdeel</span>
+                        <select value="@(nv.TotOchtend ? "o" : "h")" @onchange='e => nv.TotOchtend = (string?)e.Value == "o"'>
+                            <option value="h">hele dag</option><option value="o">alleen de ochtend</option></select></label>
+                </div>
+                <label class="cs-veld"><span>Toelichting (mag leeg; alleen voor wie beoordeelt)</span>
+                    <input value="@nv.Toelichting" maxlength="500" @oninput="e => nv.Toelichting = (string?)e.Value ?? string.Empty" /></label>
+                <p class="uitleg">
+                    @{ var proef = new VerlofAanvraag(0, nv.WerknemerId, nv.Soort, nv.Van, nv.VanMiddag, nv.Tot, nv.TotOchtend, "", Verlof.Aangevraagd, DateTime.Now); }
+                    Dat @(proef.Dagen == 1 ? "is" : "zijn") <b>@Getal(proef.Dagen)</b> @(proef.Dagen == 1 ? "werkdag" : "werkdagen")@(nv.Tot >= nv.Van ? $", van {nv.Van.ToString("dddd d MMMM", Nl)} tot en met {nv.Tot.ToString("dddd d MMMM yyyy", Nl)}" : "").
+                </p>
+                @if (_nieuwFout.Length > 0) { <p class="melding fout">@_nieuwFout</p> }
+                <div class="cs-knoppen">
+                    <button type="button" class="primair" disabled="@(_bezig || nv.WerknemerId == 0)" @onclick="BewaarNieuw">Aanvragen</button>
+                    <button type="button" class="klein" disabled="@_bezig" @onclick="() => _nieuw = null">Annuleren</button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@* ----- venster: een aanvraag bekijken, beoordelen of intrekken ----- *@
+@if (_detail is { } dv)
+{
+    var eigen = Mij == dv.WerknemerId;
+    <div class="cmdk-overlay midden">
+        <div class="factuurvenster cs-venster">
+            <header class="bijlagekop"><h2>Verlof van @Naam(dv.WerknemerId)</h2></header>
+            <div class="factuurvenster-inhoud" @onkeydown='e => { if (e.Key == "Escape") _detail = null; }'>
+                <table class="vl-detail">
+                    <tr><th>Periode</th><td>@Periode(dv)</td></tr>
+                    <tr><th>Werkdagen</th><td>@Getal(dv.Dagen)</td></tr>
+                    <tr><th>Soort</th><td>@dv.Soort</td></tr>
+                    @if (dv.Toelichting.Length > 0) { <tr><th>Toelichting</th><td>@dv.Toelichting</td></tr> }
+                    <tr><th>Status</th><td><span class="vl-status @dv.Status.ToLowerInvariant()">@StatusTekst(dv)</span></td></tr>
+                    <tr><th>Aangevraagd</th><td>@dv.Aangevraagd.ToString("d MMM yyyy HH:mm", Nl)@(dv.IngevoerdDoor is int door && door != dv.WerknemerId ? " (ingevoerd door " + Naam(door) + ")" : "")</td></tr>
+                    @if (dv.Reden.Length > 0) { <tr><th>Reden</th><td>@dv.Reden</td></tr> }
+                </table>
+                @if (dv.Telt && (MagGoedkeuren || eigen))
+                {
+                    <label class="cs-veld"><span>Reden (bij afwijzen of intrekken; mag leeg)</span>
+                        <input value="@_reden" maxlength="500" @oninput="e => _reden = (string?)e.Value ?? string.Empty" /></label>
+                }
+                <div class="cs-knoppen">
+                    @if (MagGoedkeuren && dv.Status == Verlof.Aangevraagd)
+                    {
+                        <button type="button" class="primair" disabled="@_bezig" @onclick="() => Beoordeel(dv, true, string.Empty)">Goedkeuren</button>
+                        <button type="button" class="klein" disabled="@_bezig" @onclick="() => Beoordeel(dv, false, _reden)">Afwijzen</button>
+                    }
+                    @if (dv.Telt && (eigen || MagGoedkeuren) && dv.Tot.Date >= DateTime.Today)
+                    {
+                        <button type="button" class="klein plb-wis" disabled="@_bezig" @onclick="() => TrekIn(dv)">Intrekken</button>
+                    }
+                    <span style="flex:1"></span>
+                    <button type="button" class="klein" disabled="@_bezig" @onclick="() => _detail = null">Sluiten</button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private static readonly CultureInfo Nl = new("nl-NL");
+
+    private bool _klaar, _tabel, _bezig, _fout;
+    private string _melding = "", _nieuwFout = "", _reden = "";
+    private DateTime _maand = new(DateTime.Today.Year, DateTime.Today.Month, 1);
+    private List<PlanPersoon> _personen = new();
+    private Dictionary<int, string> _naam = new();
+    private List<VerlofAanvraag> _maandLijst = new(), _mijn = new(), _open = new();
+    private Dictionary<int, string> _tegelijk = new();
+
+    private class Invoer { public int WerknemerId; public string Soort = Verlof.Soorten[0], Toelichting = ""; public DateTime Van, Tot; public bool VanMiddag, TotOchtend; }
+    private Invoer? _nieuw;
+    private VerlofAanvraag? _detail;
+
+    /// <summary>Lokaal testen: niemand ingelogd en geen werkplek. Dan mag alles, en kies je voor wie je aanvraagt.</summary>
+    private bool Lokaal => !Ik.Ingelogd && !Ik.IsWerkplek;
+    private bool MagGoedkeuren => Ik.MagVerlofGoedkeuren || Lokaal;
+    private int? Mij => Ik.WerknemerId;
+
+    /// <summary>De soort, de toelichting en het venster: alleen voor de aanvrager zelf en voor wie mag goedkeuren.</summary>
+    private bool MagZien(VerlofAanvraag a) => MagGoedkeuren || Mij == a.WerknemerId;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Ik.ZorgGeladenAsync();
+        Dienst.Gewijzigd += BijWijziging;
+        try
+        {
+            if (Dienst.Beschikbaar)
+            {
+                _tabel = await Dienst.AanwezigAsync();
+                if (_tabel) await Laad();
+            }
+        }
+        catch (Exception ex) { Meld(ex.GetBaseException().Message, true); }
+        _klaar = true;
+    }
+
+    private void Meld(string tekst, bool fout = false) { _melding = tekst; _fout = fout; }
+
+    private async Task Laad()
+    {
+        var personen = await Bord.PersonenAsync();
+        _naam = personen.ToDictionary(p => p.Id, p => p.Naam);
+        _personen = personen.Where(p => p.InDienst).OrderBy(p => p.Naam, StringComparer.CurrentCultureIgnoreCase).ToList();
+        _maandLijst = await Dienst.TussenAsync(_maand, _maand.AddMonths(1).AddDays(-1));
+        _mijn = Mij is int ik ? await Dienst.VanWerknemerAsync(ik) : new();
+        _open = MagGoedkeuren ? await Dienst.OpenstaandAsync() : new();
+        // per open aanvraag: wie er in dezelfde periode ook weg is (of dat heeft aangevraagd)
+        _tegelijk = new();
+        foreach (var a in _open)
+        {
+            var ook = (await Dienst.TussenAsync(a.Van, a.Tot)).Where(x => x.Telt && x.WerknemerId != a.WerknemerId)
+                      .GroupBy(x => x.WerknemerId)
+                      .Select(g => Naam(g.Key) + (g.All(x => x.Status == Verlof.Aangevraagd) ? " (aanvraag)" : ""));
+            _tegelijk[a.Id] = string.Join(", ", ook);
+        }
+    }
+
+    private void BijWijziging()
+    {
+        if (_bezig) return;
+        _ = InvokeAsync(async () => { try { await Laad(); StateHasChanged(); } catch { } });
+    }
+
+    private async Task Maand(int stap) { _maand = _maand.AddMonths(stap); await Herlaad(); }
+    private async Task NaarVandaag() { _maand = new(DateTime.Today.Year, DateTime.Today.Month, 1); await Herlaad(); }
+    private async Task Herlaad() { try { await Laad(); } catch (Exception ex) { Meld(ex.GetBaseException().Message, true); } }
+
+    private string Naam(int id) => _naam.TryGetValue(id, out var n) ? n : "werknemer " + id;
+    private static string Getal(double d) => d.ToString("0.#", Nl);
+
+    private static string Periode(VerlofAanvraag a)
+    {
+        var een = a.Van.Date == a.Tot.Date;
+        var tekst = een ? a.Van.ToString("ddd d MMM yyyy", Nl)
+                        : a.Van.ToString(a.Van.Year == a.Tot.Year ? "ddd d MMM" : "ddd d MMM yyyy", Nl) + " t/m " + a.Tot.ToString("ddd d MMM yyyy", Nl);
+        if (een && a.Deel(a.Van) == 2) return tekst + " (ochtend)";
+        if (een && a.Deel(a.Van) == 3) return tekst + " (middag)";
+        if (a.VanMiddag) tekst += ", vanaf de middag";
+        if (a.TotOchtend) tekst += ", laatste dag alleen de ochtend";
+        return tekst;
+    }
+
+    private string StatusTekst(VerlofAanvraag a) => a.Status switch
+    {
+        Verlof.Aangevraagd => "in aanvraag",
+        Verlof.Goedgekeurd => "goedgekeurd" + (a.BeoordeeldDoor is int d ? " door " + Naam(d) : ""),
+        Verlof.Afgewezen => "afgewezen" + (a.BeoordeeldDoor is int d ? " door " + Naam(d) : ""),
+        _ => "ingetrokken",
+    };
+
+    private string Wolkje(VerlofAanvraag a)
+    {
+        var status = a.Status == Verlof.Goedgekeurd ? "goedgekeurd" : "in aanvraag";
+        if (!MagZien(a)) return $"{Naam(a.WerknemerId)}: afwezig ({status})";
+        return $"{Naam(a.WerknemerId)}: {a.Soort}, {Periode(a)}, {Getal(a.Dagen)} dagen, {status}" + (a.Toelichting.Length > 0 ? " — " + a.Toelichting : "");
+    }
+
+    private static string DagKlasse(DateTime dag)
+        => (Verlof.IsWerkdag(dag) ? "" : "vl-vrij") + (dag.Date == DateTime.Today ? " vl-nu" : "") + (dag.DayOfWeek == DayOfWeek.Monday ? " vl-ma" : "");
+
+    private double JaarDagen(string status)
+    {
+        DateTime van = new(DateTime.Today.Year, 1, 1), tot = new(DateTime.Today.Year, 12, 31);
+        return _mijn.Where(a => a.Status == status).Sum(a => Verlof.Werkdagen(a, van, tot));
+    }
+
+    // ---- aanvragen ----
+
+    private void BeginNieuw(int? voor, DateTime? dag)
+    {
+        var van = dag ?? Volgende(DateTime.Today.AddDays(1));
+        _nieuwFout = "";
+        _nieuw = new Invoer { WerknemerId = voor ?? Mij ?? 0, Van = van, Tot = van };
+    }
+
+    private static DateTime Volgende(DateTime dag) { while (!Verlof.IsWerkdag(dag)) dag = dag.AddDays(1); return dag; }
+
+    private async Task BewaarNieuw()
+    {
+        if (_nieuw is not { } nv || _bezig || nv.WerknemerId == 0) return;
+        // voor een ander invoeren mag alleen wie mag goedkeuren
+        if (nv.WerknemerId != Mij && !MagGoedkeuren) return;
+        _bezig = true; _nieuwFout = "";
+        try
+        {
+            var id = await Dienst.VraagAanAsync(nv.WerknemerId, nv.Soort, nv.Van, nv.VanMiddag, nv.Tot, nv.TotOchtend, nv.Toelichting, Mij);
+            _nieuw = null;
+            var a = await Dienst.GetAsync(id);
+            if (a is not null) await MeldGoedkeurders($"{Naam(a.WerknemerId)} vraagt vrij: {Periode(a)} ({Getal(a.Dagen)} dagen, {a.Soort.ToLowerInvariant()}). Beoordelen kan bij Verlof.");
+            await Laad();
+            Meld(nv.WerknemerId == Mij ? "De aanvraag is ingediend. Je krijgt een melding zodra hij is beoordeeld."
+                                      : $"De aanvraag voor {Naam(nv.WerknemerId)} is ingediend; hij staat bij Te beoordelen.");
+        }
+        catch (InvalidOperationException ex) { _nieuwFout = ex.Message; }
+        catch (Exception ex) { _nieuwFout = "Aanvragen is niet gelukt: " + ex.GetBaseException().Message; }
+        finally { _bezig = false; }
+    }
+
+    // ---- beoordelen en intrekken ----
+
+    private void OpenDetail(VerlofAanvraag a) { _reden = ""; _detail = a; }
+
+    private async Task Beoordeel(VerlofAanvraag a, bool goed, string reden)
+    {
+        if (!MagGoedkeuren || _bezig) return;
+        _bezig = true;
+        try
+        {
+            if (await Dienst.BeoordeelAsync(a.Id, goed, Mij, reden))
+            {
+                await MeldAan(a.WerknemerId, goed
+                    ? $"Je verlof van {Periode(a)} is goedgekeurd."
+                    : $"Je verlof van {Periode(a)} is afgewezen" + (reden.Trim().Length > 0 ? ": " + reden.Trim() : "."));
+                Meld($"Het verlof van {Naam(a.WerknemerId)} ({Periode(a)}) is {(goed ? "goedgekeurd" : "afgewezen")}.");
+            }
+            else Meld("Deze aanvraag stond niet meer open; er is niets gewijzigd.", true);
+            _detail = null;
+            await Laad();
+        }
+        catch (Exception ex) { Meld(ex.GetBaseException().Message, true); }
+        finally { _bezig = false; }
+    }
+
+    private async Task TrekIn(VerlofAanvraag a)
+    {
+        if (_bezig || !(MagGoedkeuren || Mij == a.WerknemerId)) return;
+        _bezig = true;
+        try
+        {
+            if (await Dienst.TrekInAsync(a.Id, Mij, _reden))
+            {
+                // een goedgekeurde aanvraag die verdwijnt moeten de beoordelaars weten; trekt een ander hem in, dan de aanvrager
+                if (Mij == a.WerknemerId) { if (a.Status == Verlof.Goedgekeurd) await MeldGoedkeurders($"{Naam(a.WerknemerId)} heeft goedgekeurd verlof ingetrokken: {Periode(a)}."); }
+                else await MeldAan(a.WerknemerId, $"Je verlof van {Periode(a)} is ingetrokken" + (_reden.Trim().Length > 0 ? ": " + _reden.Trim() : "."));
+                Meld("Het verlof is ingetrokken.");
+            }
+            else Meld("Dit verlof kon niet meer ingetrokken worden.", true);
+            _detail = null;
+            await Laad();
+        }
+        catch (Exception ex) { Meld(ex.GetBaseException().Message, true); }
+        finally { _bezig = false; }
+    }
+
+    // ---- meldingen (de bel bovenin); een storing daarin mag het verlof zelf niet tegenhouden ----
+
+    private async Task MeldAan(int werknemerId, string tekst)
+    {
+        if (werknemerId == Mij || Dienst.Proef) return;      // proefstand: de meldingentabel is de echte
+        try { if (Meldingen.Beschikbaar) await Meldingen.MaakAsync(werknemerId, "verlof", null, tekst); } catch { }
+    }
+
+    private async Task MeldGoedkeurders(string tekst)
+    {
+        try
+        {
+            if (!Meldingen.Beschikbaar || Dienst.Proef) return;
+            List<int> wie;
+            try { wie = await Meldingen.WerknemersMetRechtAsync("MagVerlofGoedkeuren"); } catch { wie = new(); }
+            if (wie.Count == 0) wie = await Meldingen.WerknemersMetRechtAsync("Directie");
+            foreach (var w in wie.Distinct().Where(w => w != Mij)) await Meldingen.MaakAsync(w, "verlof", null, tekst);
+        }
+        catch { }
+    }
+
+    public void Dispose() => Dienst.Gewijzigd -= BijWijziging;
+}
