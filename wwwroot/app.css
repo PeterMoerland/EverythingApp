@@ -659,6 +659,22 @@ button.bestandnaam:hover { text-decoration: underline; }
 .tsv-afwezig small { color: #a15c00; }
 /* Planning: de rij onder de muis licht op over de hele breedte, zodat je ziet bij welke naam een balk hoort */
 .plb-rij[data-groep]:hover, .plb-rij[data-groep]:hover > .plb-tijd { background-color: color-mix(in srgb, currentColor 9%, transparent); }
+/* Planning: de rij waaruit een balk versleept wordt knipt hem niet af, zodat hij boven de andere rijen zichtbaar blijft */
+.plb-tijd.plb-sleepbron { overflow: visible; z-index: 6; }
+/* Planning: het pijltje vlak achter een balk waarmee je een afhankelijkheid trekt; alleen te zien als je op de balk staat */
+.plb-afhgreep { position: absolute; top: 3px; bottom: 3px; width: 15px; z-index: 3; opacity: 0; cursor: crosshair; font-style: normal;
+    font-size: 12px; line-height: 16px; text-align: center; color: #e8770e; touch-action: none; user-select: none; }
+.plb-balkje:hover + .plb-afhgreep, .plb-afhgreep:hover { opacity: .6; }
+.plb-afhgreep:hover { opacity: 1; }
+.plb-afhlijn { position: fixed; height: 2px; margin-top: -1px; background: #e8770e; transform-origin: 0 50%; pointer-events: none; z-index: 3000; }
+/* Planning: de lineaal, een verticale lijn die je naar een dag sleept */
+.plb-lineaal { position: absolute; top: 0; bottom: 0; left: -50px; width: 9px; margin-left: -4px; z-index: 4; cursor: ew-resize; touch-action: none;
+    background: linear-gradient(to right, transparent 3px, #7a3fd0 3px, #7a3fd0 5px, transparent 5px); }
+.plb-lineaal span { position: absolute; top: 2px; left: 9px; background: #7a3fd0; color: #fff; font-size: 11px; line-height: 16px; padding: 0 6px;
+    border-radius: 3px; white-space: nowrap; user-select: none; }
+/* Planning: in de legenda klik je een soort aan of uit */
+.plb-legenda span.klik { cursor: pointer; }
+.plb-legenda span.uit { text-decoration: line-through; opacity: .45; }
 /* Planning: het selectievenster; gestippeld = van rechts naar links getrokken (alles wat het raakt) */
 .plb-kader { position: fixed; z-index: 2900; pointer-events: none; border: 1px solid #2b6cb0; background: rgba(43, 108, 176, .14); }
 .plb-kader.kruist { border: 1px dashed #2f855a; background: rgba(47, 133, 90, .14); }

@@ -73,6 +73,7 @@
             <label class="vink" title="Ook groepen tonen waar de laatste vier weken en daarna niets meer in staat"><input type="checkbox" checked="@_ookVoorbij" @onchange="e => _ookVoorbij = e.Value is true" /> ook wat voorbij is</label>
             <button type="button" class="klein" title="Alle groepen en alles eronder openklappen" @onclick="AllesOpen">Alles open</button>
             <button type="button" class="klein" @onclick="AllesDicht">Alles dicht</button>
+            <button type="button" class="klein @(_lineaal is not null ? "actief" : "")" title="Een verticale lijn die je naar een dag kunt slepen, om balken langs te leggen" @onclick="WisselLineaal">📏 Lineaal</button>
             @if (MagPlannen)
             {
                 <button type="button" class="klein" disabled="@(_terug.Count == 0 || _bezig)" @onclick="OngedaanMaken"
@@ -191,11 +192,11 @@
                         <div class="plb-naam @(_sleeptRij is not null && _sleepOp == r.Id ? "sleepdoel" : "")" style="@($"padding-left:{(diepte - 1) * 14 + 4}px")" title="@r.Naam"
                              draggable="@(MagPlannen ? "true" : "false")" @ondragstart="() => BeginSleepRij(r)" @ondragend="EindeSleepRij"
                              ondragover="event.preventDefault()" @ondragenter="() => { if (_sleeptRij is not null) { _sleepOp = r.Id; _sleepVoor = null; } }"
-                             @ondrop="() => LaatRijVallen(r, false)" @ondblclick="() => BeginRij(r, null, null)">
+                             @ondrop="() => LaatRijVallen(r, false)" @onclick="() => { if (groep) Wissel(r.Id); }" @ondblclick="() => BeginRij(r, null, null)">
                             @if (groep)
                             {
-                                <button type="button" class="plb-pijl" aria-expanded="@open" title="@(open ? "Dichtklappen" : "Openklappen")" @onclick="() => Wissel(r.Id)" @ondblclick:stopPropagation="true">@(open ? "▾" : "▸")</button>
-                                @* open en dicht alleen met het pijltje; dubbelklik op de naam = wijzigen (wens gebruiker 25-11-2026) *@
+                                <button type="button" class="plb-pijl" aria-expanded="@open" title="@(open ? "Dichtklappen" : "Openklappen")" @onclick="() => Wissel(r.Id)" @onclick:stopPropagation="true" @ondblclick:stopPropagation="true">@(open ? "▾" : "▸")</button>
+                                @* klik op de naam of het pijltje = open of dicht; dubbelklik op de naam = wijzigen (lijst Freek 28-11-2026) *@
                                 <span class="plb-tekst">@r.Naam</span>
                             }
                             else { <span class="plb-pijl"></span><span class="plb-tekst">@r.Naam</span> }
@@ -228,6 +229,7 @@
                                 @foreach (var it in lijst)
                                 {
                                     var a = Pos(it.Start);
+                                    if (_soortUit.Contains(it.Legenda)) { continue; }
                                     if (it.Symbool)
                                     {
                                         if (a >= 0 && a <= dagen)
@@ -250,12 +252,21 @@
                                                   data-start="@it.Start.ToString("yyyy-MM-dd")" data-einde="@((it.Einde ?? it.Start).ToString("yyyy-MM-dd"))"
                                                   @oncontextmenu="e => OpenBalkMenu(e, it)" @oncontextmenu:stopPropagation="true" @oncontextmenu:preventDefault="MagPlannen"
                                                   style="@($"left:{Pct(links, dagen)};width:{Pct(breed, dagen)};background:{Kleur(it.Kleur)}")">@it.Label</span>
+                                            @if (MagPlannen && _metAfh && b <= dagen)
+                                            {
+                                                <i class="plb-afhgreep" data-afh="@it.Id" style="@($"left:{Pct(links + breed, dagen)}")" @ondblclick:stopPropagation="true"
+                                                   title="Sleep naar een andere balk om een afhankelijkheid te leggen">➜</i>
+                                            }
                                         }
                                     }
                                 }
                             }
                         </div>
                     </div>
+                }
+                @if (_lineaal is DateTime ln && ln >= _van && ln <= Tot)
+                {
+                    <div class="plb-lineaal" data-dag="@((ln - _van).Days)" data-van="@_van.ToString("yyyy-MM-dd")" title="Sleep de lineaal naar een andere dag"><span>@ln.ToString("dddd d MMMM", Nl)</span></div>
                 }
                 <svg class="plb-lijnen" aria-hidden="true"></svg>
             </div>
@@ -269,9 +280,20 @@
             </div>
 
             <div class="plb-legenda">
-                @foreach (var (naam, kleur) in _legenda) { <span><i style="@($"background:{kleur}")"></i>@naam</span> }
+                @foreach (var (naam, kleur) in _legenda)
+                {
+                    var soort = naam;
+                    <span class="klik @(_soortUit.Contains(soort) ? "uit" : "")" title="@(_soortUit.Contains(soort) ? "Verborgen; klik om weer te tonen" : "Klik om deze soort te verbergen")"
+                          @onclick="() => WisselSoort(soort)"><i style="@($"background:{kleur}")"></i>@naam</span>
+                }
                 <span><i class="plb-samen"></i>dichtgeklapte groep</span>
-                @foreach (var naam in _symbolen) { <span>@Teken(naam) @naam</span> }
+                @foreach (var naam in _symbolen)
+                {
+                    var soort = naam;
+                    <span class="klik @(_soortUit.Contains(soort) ? "uit" : "")" title="@(_soortUit.Contains(soort) ? "Verborgen; klik om weer te tonen" : "Klik om deze soort te verbergen")"
+                          @onclick="() => WisselSoort(soort)">@Teken(naam) @naam</span>
+                }
+                @if (_soortUit.Count > 0) { <button type="button" class="klein" @onclick="() => _soortUit.Clear()">Alle soorten tonen</button> }
             </div>
         }
     }
@@ -310,8 +332,8 @@
     <div class="wk-menuscherm" @onclick="() => _menu = null" @oncontextmenu="() => _menu = null" @oncontextmenu:preventDefault="true"></div>
     <div class="wk-menu" role="menu" style="@($"left:min({mn.X}px, calc(100vw - 350px));top:min({mn.Y}px, calc(100vh - 600px))")">
         <div class="wk-menukop">@mn.Rij.Naam</div>
-        <button type="button" role="menuitem" @onclick="() => { _menu = null; NieuwItem(mn.Rij, false, null); }">+ Balk…</button>
-        <button type="button" role="menuitem" @onclick="() => { _menu = null; NieuwItem(mn.Rij, true, null); }">+ Symbool (mijlpaal, levering…)</button>
+        <button type="button" role="menuitem" @onclick="() => { var m = mn; _menu = null; NieuwItem(m.Rij, false, m.Dag); }">+ Balk@(mn.Dag is DateTime bd ? " op " + bd.ToString("d MMM", Nl) : "")…</button>
+        <button type="button" role="menuitem" @onclick="() => { var m = mn; _menu = null; NieuwItem(m.Rij, true, m.Dag); }">+ Symbool (mijlpaal, levering…)</button>
         <button type="button" role="menuitem" @onclick="() => { var m = mn; _menu = null; NieuwCommentaar(m.Rij, m.Dag); }">+ Commentaar@(mn.Dag is DateTime cd ? " op " + cd.ToString("d MMM", Nl) : "")…</button>
         @if (_klembord.Count > 0 && mn.Dag is DateTime pd)
         {
@@ -899,6 +921,19 @@
             if (open) _open.Add(id); else _open.Remove(id);
     }
     private void AllesDicht() { _open.Clear(); _zoek = ""; _doel = null; }
+
+    // ---- soorten verbergen (klik in de legenda) en de lineaal (lijst Freek 28-11-2026) ----
+    /// <summary>De soorten balken en symbolen (legenda) die nu niet getekend worden. Alleen voor dit scherm, niet bewaard.</summary>
+    private readonly HashSet<string> _soortUit = new();
+    private void WisselSoort(string soort) { if (!_soortUit.Remove(soort)) _soortUit.Add(soort); }
+
+    /// <summary>De dag waar de lineaal staat; null = geen lineaal.</summary>
+    private DateTime? _lineaal;
+    private void WisselLineaal() => _lineaal = _lineaal is null ? _van.AddDays(_weken * 7 / 2).Date : null;
+
+    /// <summary>Uit de browser (mdePlan): de lineaal is versleept naar deze dag van het tijdvak in beeld.</summary>
+    [JSInvokable]
+    public Task ZetLineaal(int dag) => InvokeAsync(() => { _lineaal = _van.AddDays(Math.Clamp(dag, 0, _weken * 7)).Date; StateHasChanged(); });
     /// <summary>Alles openklappen: elke rij waar iets onder hangt (wens 28-11-2026).</summary>
     private void AllesOpen() { _menu = null; _open.UnionWith(_kinderen.Keys); }
     /// <summary>Een rij en alles wat eronder hangt openklappen.</summary>
@@ -1021,7 +1056,7 @@
             foreach (var k in kinderen)
             {
                 if (_items.TryGetValue(k.Id, out var lijst))
-                    foreach (var it in lijst.Where(i => !i.Symbool))
+                    foreach (var it in lijst.Where(i => !i.Symbool && !_soortUit.Contains(i.Legenda)))
                     {
                         double a = Math.Max(0, Pos(it.Start)), b = Math.Min(_weken * 7, Pos(it.Einde ?? it.Start, einde: true));
                         if (b > a) stukken.Add((a, b));
@@ -1163,6 +1198,44 @@
         StateHasChanged();
     });
 
+    /// <summary>Uit de browser (mdePlan): vanaf de greep achter een balk is een lijn naar een andere balk getrokken.</summary>
+    [JSInvokable]
+    public Task TrekAfh(int van, int naar) => InvokeAsync(async () =>
+    {
+        if (VensterOpen || !_metAfh || Item(van) is not { } a || Item(naar) is not { } b) return;
+        await MaakAfh(a, b);
+        StateHasChanged();
+    });
+
+    /// <summary>
+    /// Uit de browser (mdePlan): een balk is versleept met Alt of Ctrl ingedrukt = een kopie op de nieuwe plek; het
+    /// origineel blijft staan. Is de balk geselecteerd met andere erbij, dan komt er van elk een kopie (in hun eigen rij).
+    /// </summary>
+    [JSInvokable]
+    public Task KopieerSleep(int id, int dagen, int? rij) => InvokeAsync(async () =>
+    {
+        if (!MagPlannen || _bezig || VensterOpen || Item(id) is not { } it) return;
+        var samen = _gekozen.Contains(id) && Gekozen() is { Count: > 1 } g ? g : null;
+        var naar = samen is null && rij is int r && _opId.ContainsKey(r) ? r : it.RijId;
+        if (dagen == 0 && (samen is not null || naar == it.RijId)) return;      // precies bovenop zichzelf: geen kopie
+        var bron = samen ?? new List<PlanItem> { it };
+        var nieuw = new List<int>();
+        var gelukt = await Doe(async () =>
+        {
+            foreach (var s in bron)
+                nieuw.Add(await Bord.BewaarItemAsync(s with { Id = 0, RijId = samen is null ? naar : s.RijId, Start = s.Start.AddDays(dagen), Einde = s.Einde?.AddDays(dagen) }));
+        });
+        if (nieuw.Count > 0)
+        {
+            var gemaakt = nieuw.Select(Item).Where(i => i is not null).Select(i => i!).ToList();
+            Onthoud($"kopiëren van {nieuw.Count} balk{(nieuw.Count == 1 ? "" : "en")} of symbolen",
+                    async () => { foreach (var n in nieuw) await Bord.VerwijderItemAsync(n); },
+                    async () => { foreach (var m in gemaakt) await Bord.ZetItemTerugAsync(m); });
+        }
+        if (gelukt) { _gekozen.Clear(); _gekozen.UnionWith(nieuw); Meld($"{nieuw.Count} gekopieerd (Ctrl+Z haalt de kopie weer weg)."); }
+        StateHasChanged();
+    });
+
     /// <summary>Uit de browser (mdePlan): Ctrl+C.</summary>
     [JSInvokable]
     public Task KopieerKeuze() => InvokeAsync(() => { if (VensterOpen) return; Kopieer(Gekozen()); StateHasChanged(); });
@@ -1289,6 +1362,10 @@
             try { await JS.InvokeVoidAsync("mdeInBeeld", $".plb-rij[data-groep='{naar}']", "center"); } catch { }
         }
         // de lijnen van de afhankelijkheden tekent de browser, na elke keer tekenen (de balken kunnen verschoven zijn)
+        if (_geladen && _lineaal is not null)
+        {
+            try { await JS.InvokeVoidAsync("mdePlan.lineaal"); } catch { }
+        }
         if (_geladen && _metAfh)
         {
             try { await JS.InvokeVoidAsync("mdePlan.lijnen", (object)_afh.Select(x => new[] { x.Van, x.Naar }).ToArray()); } catch { }

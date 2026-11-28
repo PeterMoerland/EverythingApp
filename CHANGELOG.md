@@ -7,6 +7,13 @@ Opbouw van een regel: `- **Onderdeel** — Nieuw/Verbeterd/Opgelost: wat er vera
 
 ## 28-11-2026
 
+- **Planning** — Nieuw: een **afhankelijkheid trekken**: ga op een balk staan, vlak erachter verschijnt een oranje pijltje; sleep dat naar een andere balk (verzoek van Freek)
+- **Planning** — Nieuw: **soorten verbergen**: klik in de legenda onder de planning op een soort (bijvoorbeeld Done) en die balken of symbolen zijn uit beeld; nog een klik en ze zijn terug (verzoek van Freek)
+- **Planning** — Nieuw: **📏 Lineaal**: een verticale lijn die je naar een dag sleept, om balken langs te leggen (verzoek van Freek)
+- **Planning** — Nieuw: **kopie door slepen**: houd Alt ingedrukt terwijl je een balk versleept (of Ctrl bij het loslaten) en er komt een kopie op de nieuwe plek; werkt ook met meer geselecteerde balken (verzoek van Freek)
+- **Planning** — Verbeterd: een klik op de naam van een groep klapt hem open of dicht (dubbelklik blijft wijzigen); **+ Balk** en **+ Symbool** in het rechtermuismenu komen op de dag waar je klikte (verzoek van Freek)
+- **Algemeen** — Verbeterd: **Esc** sluit een open rechtermuismenu, in de hele app (verzoek van Freek)
+- **Planning** — Opgelost: sleep je een balk naar een andere rij, dan blijft hij onderweg zichtbaar (hij verdween zodra hij zijn eigen rij verliet) (melding van Peter)
 - **Planning** — Nieuw: **selectievenster**: sleep over een leeg stuk van de tijdbalk. Van links naar rechts selecteert de balken die er helemaal in vallen; van rechts naar links (gestippeld, groen) alles wat het venster raakt. Met Ctrl erbij komt het bij de selectie (verzoek van Peter)
 - **Planning** — Nieuw: **opnieuw doen** met Ctrl+Y (of Ctrl+Shift+Z, of de knop ↷): wat je met Ctrl+Z ongedaan hebt gemaakt komt weer terug, tot je iets nieuws wijzigt (verzoek van Peter)
 - **Planning** — Verbeterd: de rij waar de muis op staat **licht op** over de hele breedte, zodat je ziet bij welke naam een balk hoort (verzoek van Peter)
