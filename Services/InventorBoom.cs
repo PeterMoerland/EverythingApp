@@ -100,6 +100,57 @@ public class InventorBoom
         return lijst;
     }
 
+    private bool? _plaatjes;
+
+    /// <summary>
+    /// De plaatjes van alle regels van een export in één keer (voor de miniaturen in de boom): regelnummer -> JPEG.
+    /// Leeg als de export geen plaatjes heeft of de kolom Thumbnail er nog niet is.
+    /// </summary>
+    public async Task<Dictionary<int, byte[]>> PlaatjesAsync(int exportId)
+    {
+        var uit = new Dictionary<int, byte[]>();
+        if (!Beschikbaar) return uit;
+        await using var cn = new MySqlConnection(_cs);
+        await cn.OpenAsync();
+        if (_plaatjes != true)
+        {
+            await using var kolom = new MySqlCommand(
+                "SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'InventorAssemblyTree' AND COLUMN_NAME = 'Thumbnail'", cn);
+            if (Convert.ToInt32(await kolom.ExecuteScalarAsync()) == 0) return uit;
+            _plaatjes = true;
+        }
+        await using var cmd = new MySqlCommand(
+            "SELECT `InventorAssemblyTreeID`, `Thumbnail` FROM `InventorAssemblyTree` WHERE `InventorAssemblyExportID` = @e AND `Thumbnail` IS NOT NULL", cn);
+        cmd.Parameters.AddWithValue("@e", exportId);
+        await using var r = await cmd.ExecuteReaderAsync();
+        while (await r.ReadAsync())
+            if (r.GetValue(1) is byte[] { Length: > 0 } b) uit[r.GetInt32(0)] = b;
+        return uit;
+    }
+
+    /// <summary>
+    /// Het plaatje van een regel (kolom Thumbnail van InventorAssemblyTree: een JPEG van hooguit 256 px die de
+    /// Inventor-add-in sinds 29-11-2026 meegeeft). Null als de regel geen plaatje heeft of de kolom er nog niet is.
+    /// Bewust een eigen query per regel: in de lijst van de boom gaat het plaatje niet mee.
+    /// </summary>
+    public async Task<byte[]?> PlaatjeAsync(int regelId)
+    {
+        if (!Beschikbaar || _plaatjes == false) return null;
+        await using var cn = new MySqlConnection(_cs);
+        await cn.OpenAsync();
+        if (_plaatjes is null)
+        {
+            await using var kolom = new MySqlCommand(
+                "SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'InventorAssemblyTree' AND COLUMN_NAME = 'Thumbnail'", cn);
+            var erIs = Convert.ToInt32(await kolom.ExecuteScalarAsync()) > 0;
+            if (erIs) _plaatjes = true;      // "nee" niet onthouden: het script kan nog gedraaid worden
+            else return null;
+        }
+        await using var cmd = new MySqlCommand("SELECT `Thumbnail` FROM `InventorAssemblyTree` WHERE `InventorAssemblyTreeID` = @id", cn);
+        cmd.Parameters.AddWithValue("@id", regelId);
+        return await cmd.ExecuteScalarAsync() as byte[];
+    }
+
     /// <summary>
     /// De naam van een part uit Inventor als alias bij een artikel zetten (tabel MDEalias, BronToevoeging 'INV', zoals
     /// de oude koppeling in Access). Staat de alias al bij dit artikel, dan gebeurt er niets; staat hij bij een ander

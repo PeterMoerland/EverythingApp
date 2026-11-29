@@ -10,6 +10,9 @@ Opbouw van een regel: `- **Onderdeel** — Nieuw/Verbeterd/Opgelost: wat er vera
 - **Bestellingen** — Verbeterd: de knop om het PO-nummer te kopiëren staat nu direct achter het nummer, vóór de naam van de leverancier (verzoek van Peter)
 - **Bestellingen** — Verbeterd: de kolom MDE in de regels van een bestelling is breder, zodat het nummer niet meer onder het vergrootglas valt (verzoek van Peter)
 - **Inventor-export** — Verbeterd: in de boom van een export staan de kolommen Volgnr, Parent, Level, CreatedAt, last_updated en ID niet meer; wat overblijft past beter op het scherm (verzoek van Peter)
+- **Inventor-export** — Verbeterd: een regel zonder artikel is nu helemaal rood. Met de rechtermuisknop op zo'n regel kies je: koppelen aan een bestaand artikel, koppelen aan een nieuw artikel, of negeren. Koppelen aan een bestaand artikel werkt; de andere twee staan er al maar worden nog uitgewerkt. De knop Zoek artikel in de regel is daarmee vervallen (verzoek van Peter)
+- **Inventor-export** — Nieuw: klik in de boom op een ArtikelID of op de artikelcode en je ziet het artikel in een venster, met foto en gegevens (verzoek van Peter)
+- **Inventor-export** — Nieuw: in de boom staat op elke regel een klein plaatje van het onderdeel uit Inventor (uit te zetten met het vinkje Miniaturen). Sta je met de muis op zo'n plaatje, dan zie je het groot rechtsboven. Dat werkt voor exports die met de nieuwe Inventor-add-in gemaakt zijn; oudere exports hebben geen plaatjes (verzoek van Peter)
 
 ## 28-11-2026
 

@@ -4695,8 +4695,21 @@ html[data-thema="donker"] .ib-tabel th { background: var(--d1); }
 .ib-tabel td small { opacity: .65; margin-left: 8px; }
 .ib-tabel .ib-getal { text-align: right; }
 .ib-tabel tr.ib-assy td:first-child span { font-weight: 600; }
-.ib-tabel tr.ib-zonder td { color: #b3261e; }
-html[data-thema="donker"] .ib-tabel tr.ib-zonder td { color: #ffb4ae; }
+/* het plaatje uit de export bij de regel onder de muis (29-11-2026); wit, want de JPEG heeft een witte achtergrond */
+.ib-plaatje { position: fixed; right: 28px; top: 84px; z-index: 950; pointer-events: none; padding: 6px; background: #fff; border: 1px solid #c9d1d9; border-radius: 6px; box-shadow: 0 4px 14px rgba(0, 0, 0, .18); }
+/* de miniatuur op elke regel (uit te zetten met het vinkje Miniaturen) */
+.ib-mini { display: inline-block; width: 30px; height: 30px; margin: -3px 6px -3px 0; vertical-align: middle; background: #fff; border-radius: 3px; overflow: hidden; }
+.ib-mini img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.ib-vink { display: inline-flex; align-items: center; gap: 5px; font-size: 13px; cursor: pointer; }
+.ib-plaatje img { display: block; max-width: 256px; max-height: 256px; }
+/* het ArtikelID en de artikelcode zijn aan te klikken: het artikel in een venster (29-11-2026) */
+.ib-link { border: none; background: none; padding: 0; font: inherit; color: var(--accent); cursor: pointer; }
+.ib-link:hover, .ib-link:focus-visible { text-decoration: underline; }
+/* een regel zonder artikel: de hele regel rood, niet alleen de letters (29-11-2026) */
+.ib-tabel tr.ib-zonder td { color: #b3261e; background: #fde7e5; }
+html[data-thema="donker"] .ib-tabel tr.ib-zonder td { color: #ffb4ae; background: #4a2422; }
+.ib-tabel tr.ib-zonder.ib-menurij td { background: #f9cfcb; }
+html[data-thema="donker"] .ib-tabel tr.ib-zonder.ib-menurij td { background: #63302d; }
 .ib-pijl { display: inline-block; width: 16px; border: none; background: none; padding: 0; font: inherit; font-size: 10px; color: inherit; opacity: .7; cursor: pointer; }
 span.ib-pijl { cursor: default; }
 /* tab Planning van een project (Components/ProjectPlanning.razor) */

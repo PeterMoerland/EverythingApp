@@ -42,6 +42,13 @@
                         </select>
                         <button type="button" class="klein" @onclick="AllesOpen">Alles uitvouwen</button>
                         <button type="button" class="klein" @onclick="() => _open.Clear()">Alles inklappen</button>
+                        @* een plaatje op elke regel; uit te zetten (wens gebruiker 29-11-2026). Alleen als de export plaatjes heeft *@
+                        @if (_heeftPlaatjes || !_mini)
+                        {
+                            <label class="ib-vink" title="Op elke regel het plaatje van het onderdeel uit Inventor">
+                                <input type="checkbox" checked="@_mini" @onchange="WisselMini" /> Miniaturen
+                            </label>
+                        }
                         <span class="ib-tel">@_regels.Count regels@(_zonder > 0 ? $", {_zonder} zonder artikel" : "")</span>
                     </div>
                     @if (_exports.FirstOrDefault(e => e.Id == _gekozen) is { } kop)
@@ -71,10 +78,19 @@
                                 {
                                     var groep = _kinderen.ContainsKey(r.Volgnummer);
                                     var open = groep && _open.Contains(r.Volgnummer);
-                                    <tr @key="r.Volgnummer" class="@(r.Samenstelling ? "ib-assy" : "") @(r.ArtikelId is null ? "ib-zonder" : "")">
+                                    @* een regel zonder artikel is helemaal rood; de rechtermuisknop geeft daar de keuzes (wens gebruiker 29-11-2026) *@
+                                    var zonder = r.ArtikelId is null;
+                                    <tr @key="r.Volgnummer" class="@(r.Samenstelling ? "ib-assy" : "") @(zonder ? "ib-zonder" : "") @(_menu?.Regel == r ? "ib-menurij" : "")"
+                                        title="@(zonder && MagKoppelen ? "Rechtermuisknop: koppelen aan een artikel of negeren" : null)"
+                                        @oncontextmenu="e => OpenMenu(e, r)" @oncontextmenu:preventDefault="zonder && MagKoppelen">
                                         <td style="@($"padding-left:{diepte * 16 + 6}px")">
                                             @if (groep) { <button type="button" class="ib-pijl" aria-expanded="@open" title="@(open ? "Dichtklappen" : "Openklappen")" @onclick="() => Wissel(r.Volgnummer)">@(open ? "▾" : "▸")</button> }
                                             else { <span class="ib-pijl"></span> }
+                                            @if (_mini && _heeftPlaatjes)
+                                            {
+                                                @* het grote plaatje alleen als de muis op de miniatuur staat, niet op de hele regel (wens gebruiker 29-11-2026) *@
+                                                <span class="ib-mini" @onmouseenter="e => ToonPlaatje(e, r)" @onmouseleave="() => VerbergPlaatje(r)">@if (_plaatjes.GetValueOrDefault(r.Id) is { } mini) { <img src="@mini" alt="" loading="lazy" /> }</span>
+                                            }
                                             <span>@Naam(r)</span>
                                             @if (Extra(r) is { Length: > 0 } extra) { <small> @extra</small> }
                                         </td>
@@ -82,21 +98,19 @@
                                         <td>
                                             @if (r.ArtikelId is int a)
                                             {
-                                                @(r.ArtikelCode.Length > 0 ? r.ArtikelCode : "#" + a)
+                                                <button type="button" class="ib-link" title="Het artikel bekijken" @onclick="() => _bekeken = a">@(r.ArtikelCode.Length > 0 ? r.ArtikelCode : "#" + a)</button>
                                                 @if (r.ViaAlias) { <small class="ib-alias" title="Gekoppeld via de aliaslijst: de naam van dit part is een alias van dit artikel">alias</small> }
                                             }
-                                            else if (MagKoppelen && r.Partnummer.Length > 0)
-                                            {
-                                                @* het artikel opzoeken; de naam van het part komt dan als alias bij dat artikel *@
-                                                <button type="button" class="klein ib-zoek" disabled="@_bezig" title="Het artikel opzoeken en deze naam als alias aan dat artikel toevoegen"
-                                                        @onclick="() => _zoekVoor = r">🔍 Zoek artikel</button>
-                                            }
+                                            @* koppelen gaat via de rechtermuisknop op de regel; de knop Zoek artikel is weg (wens gebruiker 29-11-2026) *@
                                             else { <text>geen artikel</text> }
                                         </td>
                                         <td>@r.Partnummer</td>
                                         <td>@r.Omschrijving</td>
                                         <td>@r.Materiaal</td>
-                                        <td class="ib-getal">@r.ArtikelId</td>
+                                        <td class="ib-getal">
+                                            @* klik = het artikel bekijken in een venster, met foto en gegevens (wens gebruiker 29-11-2026) *@
+                                            @if (r.ArtikelId is int bekijk) { <button type="button" class="ib-link" title="Het artikel bekijken" @onclick="() => _bekeken = bekijk">@bekijk</button> }
+                                        </td>
                                         <td>@(r.Samenstelling ? "ja" : "nee")</td>
                                         <td>@(r.InVault is null ? "" : r.InVault == true ? "ja" : "nee")</td>
                                         <td class="ib-getal">@r.VaultVersie</td>
@@ -111,6 +125,34 @@
     </div>
 }
 
+@* het rechtermuismenu van een regel zonder artikel. Koppelen aan een bestaand artikel werkt (via de aliaslijst);
+   een nieuw artikel maken en negeren staan er al, maar worden later uitgewerkt (wens gebruiker 29-11-2026) *@
+@if (Open && _menu is { } mn)
+{
+    <div class="wk-menuscherm" @onclick="() => _menu = null" @oncontextmenu="() => _menu = null" @oncontextmenu:preventDefault="true"></div>
+    <div class="wk-menu" role="menu" style="@($"left:min({mn.X}px, calc(100vw - 350px));top:min({mn.Y}px, calc(100vh - 170px))")">
+        <div class="wk-menukop">@Naam(mn.Regel)</div>
+        <button type="button" role="menuitem" disabled="@(_bezig || mn.Regel.Partnummer.Length == 0)"
+                title="@(mn.Regel.Partnummer.Length == 0 ? "Deze regel heeft geen naam om als alias te gebruiken" : "Het artikel opzoeken; de naam van dit part wordt een alias van dat artikel")"
+                @onclick="() => { _zoekVoor = mn.Regel; _menu = null; }">Koppelen aan een bestaand artikel…</button>
+        <button type="button" role="menuitem" @onclick='() => NogNiet("Een nieuw artikel maken en koppelen")'>Koppelen aan een nieuw artikel…</button>
+        <div class="wk-menustreep" role="separator"></div>
+        <button type="button" role="menuitem" @onclick='() => NogNiet("Negeren")'>Negeren</button>
+    </div>
+}
+
+@* het plaatje uit de export van de regel waar de muis op staat, groot op een vaste plek rechtsboven
+   zodat het niet over de regel valt (wens gebruiker 29-11-2026) *@
+@if (Open && _plaatje is { } pl && _menu is null)
+{
+    <div class="ib-plaatje">
+        <img src="@pl.Bron" alt="" />
+    </div>
+}
+
+@* het artikel van een regel bekijken: het gewone artikelvenster (ook in Bestellingen) *@
+<ArtikelVenster ArtikelId="@(Open ? _bekeken : null)" Sluiten="() => _bekeken = null" />
+
 @* het bestaande artikelzoekvenster (ook bij bestelregels); begint met de naam van het part *@
 <ArtikelZoekVenster Open="_zoekVoor is not null" Zoek="@(_zoekVoor?.Partnummer ?? string.Empty)" Maakdelen="false"
                     OpGekozen="KoppelAlias" OpGesloten="() => _zoekVoor = null" />
@@ -120,6 +162,76 @@
     private InventorRegel? _zoekVoor;
     private string? _melding;
     private bool _meldingFout, _bezig;
+
+    // ---- het plaatje van de regel onder de muis (wens gebruiker 29-11-2026) ----
+    private (int Id, string Bron)? _plaatje;
+    /// <summary>Op elke regel een miniatuur; de gebruiker kan dat uitzetten.</summary>
+    private bool _mini = true;
+    /// <summary>Deze export heeft plaatjes (bekend zodra ze voor de miniaturen geladen zijn).</summary>
+    private bool _heeftPlaatjes;
+
+    /// <summary>Alle plaatjes van de export in één keer, voor de miniaturen.</summary>
+    private async Task LaadMiniaturen()
+    {
+        try
+        {
+            var alle = await Boom.PlaatjesAsync(_gekozen);
+            _heeftPlaatjes = alle.Count > 0;
+            foreach (var r in _regels)
+                _plaatjes[r.Id] = alle.TryGetValue(r.Id, out var b) ? "data:image/jpeg;base64," + Convert.ToBase64String(b) : null;
+        }
+        catch { _heeftPlaatjes = false; }
+    }
+
+    private async Task WisselMini(ChangeEventArgs e)
+    {
+        _mini = e.Value is true;
+        if (_mini && !_heeftPlaatjes) await LaadMiniaturen();
+    }
+    private int _muisOp;
+    /// <summary>Per regel het plaatje als data-adres; null = deze regel heeft er geen. Leeg bij een andere export.</summary>
+    private readonly Dictionary<int, string?> _plaatjes = new();
+
+    private async Task ToonPlaatje(MouseEventArgs e, InventorRegel r)
+    {
+        _muisOp = r.Id;
+        if (!_plaatjes.TryGetValue(r.Id, out var bron))
+        {
+            await Task.Delay(200);                      // niet elke regel ophalen waar de muis alleen overheen gaat
+            if (_muisOp != r.Id) return;
+            try { bron = await Boom.PlaatjeAsync(r.Id) is { Length: > 0 } b ? "data:image/jpeg;base64," + Convert.ToBase64String(b) : null; }
+            catch { bron = null; }
+            _plaatjes[r.Id] = bron;
+            if (_muisOp != r.Id) return;
+        }
+        _plaatje = bron is null ? null : (r.Id, bron);
+    }
+
+    private void VerbergPlaatje(InventorRegel r)
+    {
+        if (_muisOp == r.Id) _muisOp = 0;
+        if (_plaatje?.Id == r.Id) _plaatje = null;
+    }
+
+    /// <summary>Het artikel dat in het artikelvenster bekeken wordt; null = dicht.</summary>
+    private int? _bekeken;
+
+    // ---- het rechtermuismenu van een regel zonder artikel (wens gebruiker 29-11-2026) ----
+    private (InventorRegel Regel, int X, int Y)? _menu;
+
+    private void OpenMenu(MouseEventArgs e, InventorRegel r)
+    {
+        if (r.ArtikelId is not null || !MagKoppelen) return;
+        _menu = (r, (int)e.ClientX, (int)e.ClientY);
+    }
+
+    /// <summary>Een keuze die al in het menu staat maar nog uitgewerkt moet worden.</summary>
+    private void NogNiet(string wat)
+    {
+        _menu = null;
+        _melding = wat + " is nog niet gebouwd; dat komt later.";
+        _meldingFout = false;
+    }
 
     /// <summary>Aliassen toevoegen mag wie artikelen mag bewerken (Artikelbeheer of Directie), zoals in Artikelen.</summary>
     private bool MagKoppelen => Ik.Mag("Artikelbeheer") || Ik.Mag("Directie");
@@ -194,6 +306,8 @@
     private async Task Laad()
     {
         _regels = await Boom.RegelsAsync(_gekozen);
+        _plaatjes.Clear(); _plaatje = null; _heeftPlaatjes = false;
+        if (_mini) await LaadMiniaturen();
         var nummers = _regels.Select(r => r.Volgnummer).ToHashSet();
         // een regel waarvan de ouder niet bestaat hoort bovenaan, anders is hij onvindbaar
         _top = _regels.Where(r => r.Ouder is not int o || !nummers.Contains(o) || o == r.Volgnummer).ToList();
