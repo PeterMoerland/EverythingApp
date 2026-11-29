@@ -119,7 +119,9 @@ else
     // Zolang er geen rechten in de database staan, alles laten zien.
     // Directie ziet ook de tegels met het recht Financial (de schermen zelf laten Directie al toe).
     private bool Zichtbaar(MenuItem item)
-        => item.Klaar && Mag(item);
+        => item.Klaar && Mag(item)
+           // op een werkplek geen tegel van een scherm dat daar dicht is (Werknemers bekijken/wijzigen, 28-11-2026)
+           && !(Ik.IsWerkplek && HuidigeGebruiker.DichtOpWerkplek(item.Url) is not null);
 
     private bool Mag(MenuItem item)
         => item.Recht == "Netwerk" ? Ik.MagNetwerk      // Netwerk: het recht of Directie, ook zonder gekoppelde werknemer dicht

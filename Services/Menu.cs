@@ -282,10 +282,9 @@ public static class Menu
                     new MenuGroep("Thermostaten",
                         new MenuItem("Tado", "/gebouw/tado", Icoon: "thermometer"))),
 
-                new MenuModule("energie", "Energie", "flash",
-                    new MenuGroep("Overzichten",
-                        new MenuItem("Verbruik per dag", Icoon: "chart-column"),
-                        new MenuItem("Verbruik per maand", Icoon: "chart-column-big"))),
+                // Energie (wens gebruiker 28-11-2026): stroom en gas uit de slimme meter, met historie en kosten
+                // (Services/EnergieMeter.cs). Een eigen pagina, geen zwevend venster: de grafieken hebben de ruimte nodig.
+                new MenuModule("energie", "Energie", "flash") { Url = "/gebouw/energie" },
             }
         },
 

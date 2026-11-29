@@ -5848,3 +5848,37 @@ a.cs-knoplink { text-decoration: none; display: inline-block; border: 1px solid 
 .vl-detail { border-collapse: collapse; margin-bottom: .6rem; }
 .vl-detail th { text-align: left; font-weight: 600; padding: 2px 14px 2px 0; vertical-align: top; white-space: nowrap; }
 .vl-detail td { padding: 2px 0; }
+
+/* ---- Energie (/gebouw/energie, 28-11-2026): wat er nu gebeurt, en het verbruik per uur, dag of maand ---- */
+.en-kaarten { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; margin: .6rem 0 1rem; }
+.en-kaart { border: 1px solid color-mix(in srgb, currentColor 20%, transparent); border-radius: 8px; padding: 10px 14px; }
+.en-kaart h2 { font-size: .95rem; margin: 0 0 .3rem; opacity: .75; font-weight: 600; }
+.en-groot { font-size: 1.15rem; margin: 0 0 .3rem; }
+.en-groot b { font-size: 2rem; font-weight: 700; }
+.en-groot span { font-size: .9rem; margin-left: .4rem; opacity: .8; }
+.en-klein { font-size: 12.5px; opacity: .8; margin: 0; display: flex; gap: 1rem; flex-wrap: wrap; }
+.en-cijfers { border-collapse: collapse; }
+.en-cijfers th { text-align: left; font-weight: 400; opacity: .8; padding: 1px 18px 1px 0; }
+.en-cijfers td { text-align: right; font-weight: 600; padding: 1px 0; }
+.en-kies { display: flex; align-items: center; gap: .35rem; flex-wrap: wrap; }
+.en-kies h2 { font-size: 1.05rem; margin: 0 0 0 .6rem; }
+.en-kies .en-spatie { width: 1rem; }
+.en-kies button.actief { background: var(--accent, #2b6cb0); color: #fff; border-color: transparent; }
+.en-totaal { margin: .5rem 0; font-size: 13.5px; }
+.en-grafiek { margin-top: .8rem; }
+.en-grafiek h3 { font-size: .95rem; margin: 0 0 .2rem; display: flex; align-items: center; gap: 1.2rem; }
+.en-grafiek svg { width: 100%; height: auto; display: block; }
+.en-legenda { display: inline-flex; gap: 1rem; font-size: 12.5px; font-weight: 400; }
+.en-legenda span { display: inline-flex; align-items: center; gap: .35rem; }
+.en-legenda i { display: inline-block; width: 14px; height: 10px; border-radius: 2px; }
+.en-raster { stroke: currentColor; stroke-opacity: .12; stroke-width: 1; }
+.en-nul { stroke: currentColor; stroke-opacity: .45; stroke-width: 1; }
+.en-as { fill: currentColor; fill-opacity: .7; font-size: 11px; }
+rect.en-afname, i.en-afname { fill: #2a78b8; background: #2a78b8; }
+rect.en-terug, i.en-terug { fill: #e8900c; background: #e8900c; }
+rect.en-gas { fill: #7a5fb0; }
+rect.en-vak { fill: transparent; }
+rect.en-vak:hover { fill: currentColor; fill-opacity: .08; }
+.en-tabelvak { margin-top: 1rem; }
+.en-tabelvak summary { cursor: pointer; font-weight: 600; margin-bottom: .4rem; }
+.en-nieuw input[type="number"] { width: 6rem; text-align: right; }

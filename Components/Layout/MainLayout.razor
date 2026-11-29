@@ -393,7 +393,8 @@
         // Tools ▸ Licenties: het recht Licenties of Directie (ook een eigen adres)
         if (m.Sleutel == "licenties") return Ik.MagLicenties;
 
-        // Financiën en Werknemers nooit op een werkplek (gedeelde pc), ook niet met rechten
+        // Financiën nooit op een werkplek (gedeelde pc), ook niet met rechten. Werknemers wel (28-11-2026), behalve
+        // het scherm met de werknemers zelf: dat regelt DichtOpWerkplek per adres.
         if (Ik.IsWerkplek && HuidigeGebruiker.ModulesNietOpWerkplek.Contains(m.Sleutel)) return false;
 
         // Productie (werkplek: uitlezen, programmeren, testen) alleen op een pc met de werkplek-agent,

@@ -434,6 +434,8 @@ builder.Services.AddSingleton<LabelService>();
 builder.Services.AddSingleton<SonosService>();
 // Tado-thermostaten (Gebouwbeheer > Verwarming > Tado): eenmalige koppeling met een code, stand per ruimte
 builder.Services.AddSingleton<TadoKoppeling>();
+builder.Services.AddSingleton<EnergieMeter>();      // Energie: de slimme meter uitlezen en de standen bewaren (28-11-2026)
+builder.Services.AddHostedService(sp => sp.GetRequiredService<EnergieMeter>());
 builder.Services.AddSingleton<Verlof>();            // Verlof: vrije dagen aanvragen, beoordelen en de kalender (28-11-2026)
 // Omroep op de Sonos-speakers (Beheer > Omroep): Windows-stem op de server, geluid klaarzetten, en de tijdklok voor
 // de meldingen op vaste tijden (tabel OmroepMeldingen). Services/OmroepService.cs, WindowsStem.cs.

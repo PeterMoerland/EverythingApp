@@ -1,0 +1,382 @@
+@page "/gebouw/energie"
+@using System.Globalization
+@inject EnergieMeter Meter
+@inject HuidigeGebruiker Ik
+@implements IDisposable
+
+@* Energie (Gebouwbeheer ▸ Energie; wens gebruiker 28-11-2026): het verbruik van stroom en gas uit de slimme meter
+   (Services/EnergieMeter.cs, Energie_MariaDB.sql). Bovenaan wat er nu gebeurt en vandaag tot nu; daaronder het verbruik
+   per uur, dag of maand, met teruglevering onder de nullijn, gas, en de kosten volgens de tarieven. De tarieven zet
+   Directie onderaan. *@
+
+<PageTitle>Energie — MDE</PageTitle>
+
+<div class="page en-pagina">
+    <header class="topbar">
+        <h1>Energie</h1>
+        @if (Meter.Nu is { } kop)
+        {
+            <span class="hmi-stand-regel">meter gelezen om @kop.Stand.Tijd.ToString("HH:mm:ss")@(Meter.Proef ? " · proefstand met nagemaakte waarden" : "")</span>
+        }
+    </header>
+
+    @if (Meter.Fout.Length > 0) { <p class="melding fout">@Meter.Fout</p> }
+    @if (_melding.Length > 0) { <p class="melding @(_fout ? "fout" : "ok")">@_melding</p> }
+
+    @if (!Meter.Ingesteld)
+    {
+        <p class="uitleg">Er is nog geen energiemeter ingesteld. Zet het adres van de Xemex-module in <code>Energie:Adres</code> en het wachtwoord van het etiket in <code>Energie:Wachtwoord</code> (appsettings.json), en herstart de service.</p>
+    }
+    else
+    {
+        @* ----- nu en vandaag ----- *@
+        <section class="en-kaarten">
+            <div class="en-kaart">
+                <h2>Nu</h2>
+                @if (Meter.Nu is { } nu)
+                {
+                    var w = nu.Stand.Vermogen;
+                    <p class="en-groot"><b>@Kw(Math.Abs(w))</b> kW <span class="@(w < 0 ? "en-terug" : "en-afname")">@(w < 0 ? "teruglevering" : "afname")</span></p>
+                    <p class="en-klein">
+                        @for (var f = 0; f < 3; f++)
+                        {
+                            <span>L@(f + 1): @Kw(nu.Fase[f]) kW@(nu.Spanning[f] > 0 ? $" · {nu.Spanning[f].ToString("0", Nl)} V" : "")</span>
+                        }
+                    </p>
+                    <p class="en-klein">@(nu.Tarief == 1 ? "tarief 1 (dal)" : nu.Tarief == 2 ? "tarief 2 (normaal)" : "")</p>
+                }
+                else { <p class="uitleg">Nog geen uitlezing.</p> }
+            </div>
+            <div class="en-kaart">
+                <h2>Vandaag tot nu</h2>
+                @if (_vandaag is { Gemeten: true } v)
+                {
+                    <table class="en-cijfers">
+                        <tr><th>Afname</th><td>@Kwh(v.Afname) kWh</td></tr>
+                        <tr><th>Teruglevering</th><td>@Kwh(v.Terug) kWh</td></tr>
+                        <tr><th>Gas</th><td>@Kwh(v.Gas) m³</td></tr>
+                        <tr><th>Kosten</th><td>@Euro(v.Kosten)</td></tr>
+                    </table>
+                }
+                else { <p class="uitleg">@(_tabel ? "Er zijn vandaag nog geen standen bewaard." : "De historie begint zodra Energie_MariaDB.sql gedraaid is.")</p> }
+            </div>
+        </section>
+
+        @if (!_tabel)
+        {
+            <p class="uitleg">De historie en de grafieken werken pas als het script <code>Energie_MariaDB.sql</code> op de database gedraaid is.</p>
+        }
+        else
+        {
+            @* ----- periode kiezen ----- *@
+            <div class="en-kies">
+                @foreach (var (code, naam) in Soorten)
+                {
+                    var c = code;
+                    <button type="button" class="klein @(_soort == c ? "actief" : "")" @onclick="() => Kies(c)">@naam</button>
+                }
+                <span class="en-spatie"></span>
+                <button type="button" class="klein" title="Vorige" @onclick="() => Stap(-1)">‹</button>
+                <button type="button" class="klein" @onclick="NaarNu">Vandaag</button>
+                <button type="button" class="klein" title="Volgende" disabled="@(Volgende(_start) > DateTime.Now)" @onclick="() => Stap(1)">›</button>
+                <h2>@Titel()</h2>
+            </div>
+
+            var n = _blokken.Count;
+            var totaal = (Afname: _blokken.Sum(b => b.Afname), Terug: _blokken.Sum(b => b.Terug), Gas: _blokken.Sum(b => b.Gas),
+                          Kosten: _blokken.Any(b => b.Gemeten && b.Kosten is null) ? (double?)null : _blokken.Sum(b => b.Kosten ?? 0));
+            <p class="en-totaal">
+                Afname <b>@Kwh(totaal.Afname) kWh</b> · teruglevering <b>@Kwh(totaal.Terug) kWh</b> · gas <b>@Kwh(totaal.Gas) m³</b> · kosten <b>@Euro(totaal.Kosten)</b>
+            </p>
+
+            @if (n > 0)
+            {
+                @* ----- stroom: afname boven de nullijn, teruglevering eronder ----- *@
+                var op = Schaal(_blokken.Max(b => b.Afname));
+                var neer = Schaal(_blokken.Max(b => b.Terug), toestaanNul: true);
+                var stap = Tikstap(op + neer);
+                op = Math.Ceiling(op / stap) * stap; neer = Math.Ceiling(neer / stap) * stap;
+                var perEenheid = PlotH / (op + neer);
+                var nul = PadT + op * perEenheid;
+                var vak = PlotB / n;
+                var breed = Math.Min(vak * 0.7, 30);
+                <section class="en-grafiek">
+                    <h3>Stroom (kWh)
+                        <span class="en-legenda"><span><i class="en-afname"></i>afname</span><span><i class="en-terug"></i>teruglevering</span></span>
+                    </h3>
+                    <svg viewBox="0 0 @B @H" role="img" aria-label="Stroom per @Eenheid(): afname en teruglevering in kWh">
+                        @for (var t = -neer; t <= op + 0.0001; t += stap)
+                        {
+                            var y = nul - t * perEenheid;
+                            <line class="@(Math.Abs(t) < 0.0001 ? "en-nul" : "en-raster")" x1="@PadL" x2="@(B - PadR)" y1="@F(y)" y2="@F(y)" />
+                            @Tekst((PadL - 6), F(y + 4), "end", Math.Abs(t).ToString("0.##", Nl))
+                        }
+                        @for (var i = 0; i < n; i++)
+                        {
+                            var b = _blokken[i];
+                            var x = PadL + i * vak + (vak - breed) / 2;
+                            if (b.Afname > 0) { <rect class="en-afname" x="@F(x)" y="@F(nul - b.Afname * perEenheid)" width="@F(breed)" height="@F(Math.Max(1, b.Afname * perEenheid - 1))" rx="2" /> }
+                            if (b.Terug > 0) { <rect class="en-terug" x="@F(x)" y="@F(nul + 1)" width="@F(breed)" height="@F(Math.Max(1, b.Terug * perEenheid - 1))" rx="2" /> }
+                            if (Label(i) is { } tekst) { @Tekst(F(PadL + i * vak + vak / 2), (H - 6), "middle", tekst) }
+                            <rect class="en-vak" x="@F(PadL + i * vak)" y="@PadT" width="@F(vak)" height="@PlotH"><title>@Wolkje(b)</title></rect>
+                        }
+                    </svg>
+                </section>
+
+                @* ----- gas ----- *@
+                @if (_blokken.Any(b => b.Gas > 0))
+                {
+                    var gasOp = Schaal(_blokken.Max(b => b.Gas));
+                    var gasStap = Tikstap(gasOp);
+                    gasOp = Math.Ceiling(gasOp / gasStap) * gasStap;
+                    var gasPer = PlotH / gasOp;
+                    <section class="en-grafiek">
+                        <h3>Gas (m³)</h3>
+                        <svg viewBox="0 0 @B @H" role="img" aria-label="Gas per @Eenheid() in kubieke meter">
+                            @for (var t = 0.0; t <= gasOp + 0.0001; t += gasStap)
+                            {
+                                var y = PadT + PlotH - t * gasPer;
+                                <line class="@(t < 0.0001 ? "en-nul" : "en-raster")" x1="@PadL" x2="@(B - PadR)" y1="@F(y)" y2="@F(y)" />
+                                @Tekst((PadL - 6), F(y + 4), "end", t.ToString("0.##", Nl))
+                            }
+                            @for (var i = 0; i < n; i++)
+                            {
+                                var b = _blokken[i];
+                                var x = PadL + i * vak + (vak - breed) / 2;
+                                if (b.Gas > 0) { <rect class="en-gas" x="@F(x)" y="@F(PadT + PlotH - b.Gas * gasPer)" width="@F(breed)" height="@F(Math.Max(1, b.Gas * gasPer - 1))" rx="2" /> }
+                                if (Label(i) is { } tekst) { @Tekst(F(PadL + i * vak + vak / 2), (H - 6), "middle", tekst) }
+                                <rect class="en-vak" x="@F(PadL + i * vak)" y="@PadT" width="@F(vak)" height="@PlotH"><title>@Wolkje(b)</title></rect>
+                            }
+                        </svg>
+                    </section>
+                }
+
+                @* ----- dezelfde cijfers als tabel ----- *@
+                <details class="en-tabelvak">
+                    <summary>De cijfers als tabel</summary>
+                    <table class="vl-tabel">
+                        <thead><tr><th>@Eenheid()</th><th class="r">Afname kWh</th><th class="r">Teruglevering kWh</th><th class="r">Gas m³</th><th class="r">Kosten</th></tr></thead>
+                        <tbody>
+                            @foreach (var b in _blokken.Where(b => b.Gemeten))
+                            {
+                                <tr><td>@Naam(b)</td><td class="r">@Kwh(b.Afname)</td><td class="r">@Kwh(b.Terug)</td><td class="r">@Kwh(b.Gas)</td><td class="r">@Euro(b.Kosten)</td></tr>
+                            }
+                        </tbody>
+                    </table>
+                </details>
+            }
+
+            @* ----- tarieven ----- *@
+            <details class="en-tabelvak">
+                <summary>Tarieven (voor de kosten)</summary>
+                <p class="uitleg">Prijzen in euro per kWh en per m³, inclusief belastingen als je de echte kosten wilt zien. Een tarief geldt vanaf zijn datum tot het volgende. Vaste kosten per maand tellen niet mee.</p>
+                <table class="vl-tabel">
+                    <thead><tr><th>Vanaf</th><th class="r">Stroom dal</th><th class="r">Stroom normaal</th><th class="r">Terug dal</th><th class="r">Terug normaal</th><th class="r">Gas</th><th></th></tr></thead>
+                    <tbody>
+                        @foreach (var t in _tarieven)
+                        {
+                            var deze = t;
+                            <tr>
+                                <td>@t.Vanaf.ToString("d MMM yyyy", Nl)</td>
+                                <td class="r">@Prijs(t.StroomT1)</td><td class="r">@Prijs(t.StroomT2)</td><td class="r">@Prijs(t.TerugT1)</td><td class="r">@Prijs(t.TerugT2)</td><td class="r">@Prijs(t.Gas)</td>
+                                <td class="vl-knoppen">@if (MagTarieven) { <button type="button" class="klein" disabled="@_bezig" @onclick="() => WisTarief(deze)">Verwijderen</button> }</td>
+                            </tr>
+                        }
+                        @if (MagTarieven)
+                        {
+                            <tr class="en-nieuw">
+                                <td><input type="date" value="@_nieuw.Vanaf.ToString("yyyy-MM-dd")" @onchange="e => { if (DateTime.TryParse((string?)e.Value, out var d)) _nieuw = _nieuw with { Vanaf = d }; }" /></td>
+                                <td class="r"><input type="number" step="0.0001" min="0" value="@Inv(_nieuw.StroomT1)" @onchange="e => _nieuw = _nieuw with { StroomT1 = Lees(e.Value) }" /></td>
+                                <td class="r"><input type="number" step="0.0001" min="0" value="@Inv(_nieuw.StroomT2)" @onchange="e => _nieuw = _nieuw with { StroomT2 = Lees(e.Value) }" /></td>
+                                <td class="r"><input type="number" step="0.0001" min="0" value="@Inv(_nieuw.TerugT1)" @onchange="e => _nieuw = _nieuw with { TerugT1 = Lees(e.Value) }" /></td>
+                                <td class="r"><input type="number" step="0.0001" min="0" value="@Inv(_nieuw.TerugT2)" @onchange="e => _nieuw = _nieuw with { TerugT2 = Lees(e.Value) }" /></td>
+                                <td class="r"><input type="number" step="0.0001" min="0" value="@Inv(_nieuw.Gas)" @onchange="e => _nieuw = _nieuw with { Gas = Lees(e.Value) }" /></td>
+                                <td class="vl-knoppen"><button type="button" class="primair klein" disabled="@_bezig" @onclick="BewaarTarief">Toevoegen</button></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+                @if (_tarieven.Count == 0) { <p class="uitleg">Er is nog geen tarief; de kosten blijven leeg tot er een staat.@(MagTarieven ? "" : " Directie kan ze invullen.")</p> }
+            </details>
+        }
+    }
+</div>
+
+@code {
+    private static readonly CultureInfo Nl = new("nl-NL");
+    private static readonly (string Code, string Naam)[] Soorten = { ("dag", "Dag"), ("week", "Week"), ("maand", "Maand"), ("jaar", "Jaar") };
+
+    // de maten van de grafiek (viewBox)
+    private const int B = 1000, H = 250, PadL = 48, PadR = 8, PadT = 10, PadB = 26;
+    private const int PlotH = H - PadT - PadB;
+    private const double PlotB = B - PadL - PadR;
+
+    private bool _tabel, _bezig, _fout;
+    private string _melding = "";
+    private string _soort = "dag";
+    private DateTime _start = DateTime.Today;
+    private DateTime _geladenOp;
+    private List<EnergieBlok> _blokken = new();
+    private EnergieBlok? _vandaag;
+    private List<EnergieTarief> _tarieven = new();
+    private EnergieTarief _nieuw = new(0, DateTime.Today, 0, 0, 0, 0, 0);
+
+    /// <summary>De tarieven wijzigen: Directie; lokaal testen (niemand ingelogd, geen werkplek) ook.</summary>
+    private bool MagTarieven => Ik.Mag("Directie") || (!Ik.Ingelogd && !Ik.IsWerkplek);
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Ik.ZorgGeladenAsync();
+        Meter.Gewijzigd += BijUitlezing;
+        try
+        {
+            _tabel = Meter.Ingesteld && await Meter.AanwezigAsync();
+            if (_tabel) await Laad();
+        }
+        catch (Exception ex) { Meld(ex.GetBaseException().Message, true); }
+    }
+
+    private void Meld(string tekst, bool fout = false) { _melding = tekst; _fout = fout; }
+
+    private async Task Laad()
+    {
+        _blokken = _soort switch
+        {
+            "dag" => await Meter.BlokkenAsync(_start, "uur", 24),
+            "week" => await Meter.BlokkenAsync(_start, "dag", 7),
+            "maand" => await Meter.BlokkenAsync(_start, "dag", DateTime.DaysInMonth(_start.Year, _start.Month)),
+            _ => await Meter.BlokkenAsync(_start, "maand", 12),
+        };
+        _vandaag = (await Meter.BlokkenAsync(DateTime.Today, "dag", 1)).FirstOrDefault();
+        _tarieven = await Meter.TarievenAsync();
+        _geladenOp = DateTime.Now;
+    }
+
+    /// <summary>Een nieuwe uitlezing: de kaart Nu tekenen, en elke vijf minuten de cijfers opnieuw ophalen.</summary>
+    private void BijUitlezing()
+        => _ = InvokeAsync(async () =>
+        {
+            try
+            {
+                if (_tabel && !_bezig && DateTime.Now - _geladenOp > TimeSpan.FromMinutes(5)) await Laad();
+                StateHasChanged();
+            }
+            catch { }
+        });
+
+    // ---- periode ----
+
+    private static DateTime Begin(string soort, DateTime dag) => soort switch
+    {
+        "week" => dag.Date.AddDays(-(((int)dag.DayOfWeek + 6) % 7)),
+        "maand" => new DateTime(dag.Year, dag.Month, 1),
+        "jaar" => new DateTime(dag.Year, 1, 1),
+        _ => dag.Date,
+    };
+
+    private DateTime Volgende(DateTime d) => _soort switch { "week" => d.AddDays(7), "maand" => d.AddMonths(1), "jaar" => d.AddYears(1), _ => d.AddDays(1) };
+    private DateTime Vorige(DateTime d) => _soort switch { "week" => d.AddDays(-7), "maand" => d.AddMonths(-1), "jaar" => d.AddYears(-1), _ => d.AddDays(-1) };
+
+    private async Task Kies(string soort)
+    {
+        // keek je naar de periode van nu (dit jaar, deze maand), dan ook in de nieuwe weergave die van vandaag
+        var anker = _start <= DateTime.Today && Volgende(_start) > DateTime.Today ? DateTime.Today : _start;
+        _soort = soort;
+        _start = Begin(soort, anker);
+        await Herlaad();
+    }
+    private async Task Stap(int richting) { _start = richting > 0 ? Volgende(_start) : Vorige(_start); await Herlaad(); }
+    private async Task NaarNu() { _start = Begin(_soort, DateTime.Today); await Herlaad(); }
+    private async Task Herlaad() { try { await Laad(); } catch (Exception ex) { Meld(ex.GetBaseException().Message, true); } }
+
+    private string Titel() => _soort switch
+    {
+        "week" => $"week {ISOWeek.GetWeekOfYear(_start)}: {_start.ToString("d MMM", Nl)} – {_start.AddDays(6).ToString("d MMM yyyy", Nl)}",
+        "maand" => _start.ToString("MMMM yyyy", Nl),
+        "jaar" => _start.Year.ToString(),
+        _ => _start.ToString("dddd d MMMM yyyy", Nl),
+    };
+
+    private string Eenheid() => _soort switch { "dag" => "uur", "jaar" => "maand", _ => "dag" };
+
+    /// <summary>De tekst onder een staaf; null = geen (niet elke staaf krijgt een label, anders lopen ze in elkaar).</summary>
+    private string? Label(int i)
+    {
+        var b = _blokken[i];
+        return _soort switch
+        {
+            "dag" => i % 3 == 0 ? b.Van.Hour + ":00" : null,
+            "week" => b.Van.ToString("ddd d", Nl),
+            "maand" => i % 2 == 0 ? b.Van.Day.ToString() : null,
+            _ => b.Van.ToString("MMM", Nl),
+        };
+    }
+
+    private string Naam(EnergieBlok b) => _soort switch
+    {
+        "dag" => $"{b.Van:HH}:00 – {b.Tot:HH}:00",
+        "jaar" => b.Van.ToString("MMMM", Nl),
+        _ => b.Van.ToString("ddd d MMM", Nl),
+    };
+
+    private string Wolkje(EnergieBlok b)
+        => !b.Gemeten ? Naam(b) + ": geen meting"
+         : $"{Naam(b)}: afname {Kwh(b.Afname)} kWh, teruglevering {Kwh(b.Terug)} kWh, gas {Kwh(b.Gas)} m³, kosten {Euro(b.Kosten)}";
+
+    // ---- schaal van de grafiek ----
+
+    private static double Schaal(double grootste, bool toestaanNul = false) => grootste <= 0 ? (toestaanNul ? 0 : 1) : grootste;
+
+    /// <summary>Een ronde stap voor de aslijnen: ongeveer vier lijnen over het bereik (1, 2 of 5 maal een macht van tien).</summary>
+    private static double Tikstap(double bereik)
+    {
+        if (bereik <= 0) return 1;
+        var ruw = bereik / 4;
+        var macht = Math.Pow(10, Math.Floor(Math.Log10(ruw)));
+        var deel = ruw / macht;
+        return (deel <= 1 ? 1 : deel <= 2 ? 2 : deel <= 5 ? 5 : 10) * macht;
+    }
+
+    /// <summary>Een tekst in de grafiek. Via een functie, want Razor heeft zelf een tag die text heet.</summary>
+    private static MarkupString Tekst(object x, object y, string anker, string inhoud)
+        => new($"<text class=\"en-as\" x=\"{Convert.ToString(x, CultureInfo.InvariantCulture)}\" y=\"{Convert.ToString(y, CultureInfo.InvariantCulture)}\" text-anchor=\"{anker}\">{System.Net.WebUtility.HtmlEncode(inhoud)}</text>");
+
+    // ---- getallen ----
+
+    private static string F(double d) => d.ToString("0.#", CultureInfo.InvariantCulture);
+    private static string Inv(double d) => d.ToString("0.#####", CultureInfo.InvariantCulture);
+    private static string Kw(double watt) => (watt / 1000).ToString("0.00", Nl);
+    private static string Kwh(double d) => d.ToString(d >= 100 ? "#,0" : "0.0", Nl);
+    private static string Euro(double? d) => d is double e ? e.ToString("€ #,0.00", Nl) : "—";
+    private static string Prijs(double d) => d.ToString("€ 0.0000", Nl);
+    private static double Lees(object? waarde)
+        => double.TryParse((waarde?.ToString() ?? "").Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out var d) && d >= 0 && d < 1000 ? d : 0;
+
+    // ---- tarieven ----
+
+    private async Task BewaarTarief()
+    {
+        if (!MagTarieven || _bezig) return;
+        _bezig = true;
+        try
+        {
+            await Meter.BewaarTariefAsync(_nieuw);
+            Meld($"Het tarief vanaf {_nieuw.Vanaf.ToString("d MMM yyyy", Nl)} is bewaard.");
+            _nieuw = new(0, DateTime.Today, 0, 0, 0, 0, 0);
+            await Laad();
+        }
+        catch (Exception ex) { Meld(ex.GetBaseException().Message, true); }
+        finally { _bezig = false; }
+    }
+
+    private async Task WisTarief(EnergieTarief t)
+    {
+        if (!MagTarieven || _bezig) return;
+        _bezig = true;
+        try { await Meter.VerwijderTariefAsync(t.Id); Meld($"Het tarief van {t.Vanaf.ToString("d MMM yyyy", Nl)} is verwijderd."); await Laad(); }
+        catch (Exception ex) { Meld(ex.GetBaseException().Message, true); }
+        finally { _bezig = false; }
+    }
+
+    public void Dispose() => Meter.Gewijzigd -= BijUitlezing;
+}

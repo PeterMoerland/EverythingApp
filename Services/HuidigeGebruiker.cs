@@ -287,8 +287,12 @@ public class HuidigeGebruiker
     private static readonly HashSet<string> NietOpWerkplek = new(StringComparer.OrdinalIgnoreCase)
         { "Financial", "MagFacturenGoedkeuren", "HRM", "Directie", "Netwerk", "MagVerlofGoedkeuren" };
 
-    /// <summary>Modules die op een werkplek helemaal uit staan (menu, zoekvenster en adres), ook met rechten.</summary>
-    public static readonly string[] ModulesNietOpWerkplek = { "financien", "werknemers" };
+    /// <summary>
+    /// Modules die op een werkplek helemaal uit staan (menu, zoekvenster en adres), ook met rechten. Werknemers stond
+    /// hier tot 28-11-2026 ook; nu is dat menu op een werkplek open (verlof, verjaardagen, jubilea, broodjes, pincode)
+    /// en is alleen het scherm met de werknemers zelf dicht (besluit gebruiker), zie <see cref="DichtOpWerkplek"/>.
+    /// </summary>
+    public static readonly string[] ModulesNietOpWerkplek = { "financien" };
 
     /// <summary>
     /// Naam van de module als dit adres (binnen de app) op een werkplek dicht is (Financiën, Werknemers), anders null.
@@ -296,6 +300,10 @@ public class HuidigeGebruiker
     public static string? DichtOpWerkplek(string pad)
     {
         pad = pad.Split('?', '#')[0].Trim('/');
+        // Werknemers bekijken/wijzigen (persoonsgegevens) en alles eronder, behalve de kalenders (verjaardagen, jubilea)
+        if (pad.Equals("werknemers", StringComparison.OrdinalIgnoreCase)
+            || (pad.StartsWith("werknemers/", StringComparison.OrdinalIgnoreCase) && !pad.StartsWith("werknemers/kalender/", StringComparison.OrdinalIgnoreCase)))
+            return "Werknemers bekijken/wijzigen";
         foreach (var m in Menu.Modules.Where(m => ModulesNietOpWerkplek.Contains(m.Sleutel)))
         {
             if (pad.Equals(m.Sleutel, StringComparison.OrdinalIgnoreCase)
