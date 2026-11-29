@@ -59,13 +59,12 @@
                     }
                     <div class="ib-schuif">
                         <table class="kiezer-tabel ib-tabel">
-                            @* alle velden van InventorAssemblyTree (wens gebruiker 25-11-2026), de boom vooraan; de tabel schuift opzij *@
+                            @* de velden van InventorAssemblyTree (wens gebruiker 25-11-2026), de boom vooraan; de tabel schuift opzij.
+                               Zonder Volgnr, Parent, Level, CreatedAt, last_updated en ID: die zeggen de gebruiker niets (wens gebruiker 29-11-2026) *@
                             <thead><tr>
                                 <th>Onderdeel</th><th class="ib-getal">Aantal</th><th>Artikel</th>
                                 <th>Partnumber</th><th>Description</th><th>Material</th>
                                 <th class="ib-getal">ArtikelID</th><th>isAssy</th><th>inInVault</th><th class="ib-getal">VaultVersion</th>
-                                <th class="ib-getal">Volgnr</th><th class="ib-getal">Parent</th><th class="ib-getal">Level</th>
-                                <th>CreatedAt</th><th>last_updated</th><th class="ib-getal">ID</th>
                             </tr></thead>
                             <tbody>
                                 @foreach (var (r, diepte) in Zichtbaar())
@@ -101,12 +100,6 @@
                                         <td>@(r.Samenstelling ? "ja" : "nee")</td>
                                         <td>@(r.InVault is null ? "" : r.InVault == true ? "ja" : "nee")</td>
                                         <td class="ib-getal">@r.VaultVersie</td>
-                                        <td class="ib-getal">@r.Volgnummer</td>
-                                        <td class="ib-getal">@r.Ouder</td>
-                                        <td class="ib-getal">@r.Niveau</td>
-                                        <td>@r.Gemaakt?.ToString("d-M-yyyy HH:mm:ss")</td>
-                                        <td>@r.Bijgewerkt?.ToString("d-M-yyyy HH:mm:ss")</td>
-                                        <td class="ib-getal">@r.Id</td>
                                     </tr>
                                 }
                             </tbody>

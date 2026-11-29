@@ -8,6 +8,8 @@ Opbouw van een regel: `- **Onderdeel** — Nieuw/Verbeterd/Opgelost: wat er vera
 ## 29-11-2026
 
 - **Bestellingen** — Verbeterd: de knop om het PO-nummer te kopiëren staat nu direct achter het nummer, vóór de naam van de leverancier (verzoek van Peter)
+- **Bestellingen** — Verbeterd: de kolom MDE in de regels van een bestelling is breder, zodat het nummer niet meer onder het vergrootglas valt (verzoek van Peter)
+- **Inventor-export** — Verbeterd: in de boom van een export staan de kolommen Volgnr, Parent, Level, CreatedAt, last_updated en ID niet meer; wat overblijft past beter op het scherm (verzoek van Peter)
 
 ## 28-11-2026
 
