@@ -1525,6 +1525,8 @@ html[data-thema="donker"] .ib-klik.ib-bekeken td { background: #4a3f1c; }
 .factuur-voorbeeldknoppen { margin: .5rem 0 0; align-items: center; }
 /* Bestellingen: knopje naast de titel om het PO-nummer te kopiëren */
 .po-kopieer { padding: .1rem .45rem; margin-left: -.35rem; min-width: 1.9rem; line-height: 1.3; }
+/* in de kop tussen het PO-nummer en de leverancier (29-11-2026) */
+.topbar h1 .po-kopieer { margin: 0 .5rem; font-size: .85rem; font-weight: 400; vertical-align: middle; position: relative; top: -.1rem; }
 /* Bestellingen: telefoonnummers in het blok Leverancier */
 .zij-bel { display: flex; flex-wrap: wrap; gap: .1rem .9rem; }
 .zij-bel a { white-space: nowrap; text-decoration: none; font-weight: 600; }

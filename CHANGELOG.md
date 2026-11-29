@@ -5,6 +5,10 @@ app staat hij meestal dezelfde of de volgende werkdag. Ideeën of fouten? Gebrui
 
 Opbouw van een regel: `- **Onderdeel** — Nieuw/Verbeterd/Opgelost: wat er veranderd is (verzoek van …)`.
 
+## 29-11-2026
+
+- **Bestellingen** — Verbeterd: de knop om het PO-nummer te kopiëren staat nu direct achter het nummer, vóór de naam van de leverancier (verzoek van Peter)
+
 ## 28-11-2026
 
 - **Gebouwbeheer** — Nieuw: **Energie**. De app leest de slimme meter uit (stroom en gas, via de P1-module van Xemex) en bewaart elke vijf minuten de standen. Je ziet wat er nu verbruikt of teruggeleverd wordt, het verbruik van vandaag, en grafieken per dag, week, maand en jaar: afname boven de lijn, teruglevering eronder, gas apart. Met de tarieven (Directie vult ze in) staan de kosten erbij. Hiervoor moet Energie_MariaDB.sql gedraaid worden en het adres van de module in de instellingen staan (verzoek van Peter)

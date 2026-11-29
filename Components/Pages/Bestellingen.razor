@@ -21,13 +21,15 @@
 
 <div class="page">
     <header class="topbar">
-        <h1>@Titel</h1>
-        @* het PO-nummer naar het klembord, om in een mail of bij de leverancier te plakken (wens gebruiker 13-11-2026) *@
-        @if (_orderId is int kopieerId)
+        @* het PO-nummer naar het klembord, om in een mail of bij de leverancier te plakken (wens gebruiker 13-11-2026);
+           de knop staat direct achter het nummer, de leverancier komt erna (wens gebruiker 29-11-2026) *@
+        @if (_orderId is int kopieerId && _bestelling is not null)
         {
-            <button class="klein po-kopieer" title="@($"PO-{kopieerId} naar het klembord kopiëren")" @onclick="KopieerNummer">
-                @(_nummerGekopieerd ? "✔" : "⧉")
-            </button>
+            <h1>@_bestelling.Nummer<button class="klein po-kopieer" title="@($"PO-{kopieerId} naar het klembord kopiëren")" @onclick="KopieerNummer">@(_nummerGekopieerd ? "✔" : "⧉")</button>· @_bestelling.Leverancier</h1>
+        }
+        else
+        {
+            <h1>@Titel</h1>
         }
         <span class="weeklabel">
             @if (_orderId is not null)
