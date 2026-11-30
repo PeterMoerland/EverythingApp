@@ -311,6 +311,7 @@ builder.Services.AddSingleton<ActStatuslijsten>();  // Activity board: tabblad S
 builder.Services.AddSingleton<ActAfbeeldingen>();   // Activity board: afbeeldingen bij de tekstvelden
 builder.Services.AddSingleton<ClaudeShares>();      // Tools ▸ Claude Shares: .md-bestanden bij een project, met versies
 builder.Services.AddSingleton<Wiki>();              // Wiki: ruimtes met artikelen in markdown, versies, bijlagen in de filestore
+builder.Services.AddSingleton<InventorSamenstellingen>();   // de artikeldatabase bijwerken met een export uit Inventor (30-11-2026)
 builder.Services.AddSingleton<InventorBoom>();      // Artikelen ▸ Inventor-boom: de export uit Inventor bekijken (InventorAssemblyTree)
 builder.Services.AddSingleton<Planbord>();          // Planning: groepen en activiteiten op een tijdbalk (uit Tom's Planner)
 builder.Services.AddSingleton<MPedeLicenties>();    // Tools ▸ Licenties ▸ M-Pede Robotics: licentiecodes maken en bewaren

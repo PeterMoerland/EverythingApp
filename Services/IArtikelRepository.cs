@@ -903,7 +903,7 @@ public class MySqlArtikelRepository : IArtikelRepository
             "       COALESCE(a.`ArtikelCodeMDE`, ''), " +
             "       COALESCE(NULLIF(a.`OmschrijvingNL`, ''), s.`Omschrijving`, ''), " +
             "       COALESCE(s.`Opmerking`, ''), a.`VastgesteldeKostprijs`, " +
-            "       COALESCE(a.`Samenstelling`, 0) " +
+            "       COALESCE(a.`Samenstelling`, 0), COALESCE(s.`InventorImport`, 0) " +
             "  FROM `ArtikelSamenstelling` s " +
             "  LEFT JOIN `Artikelen` a ON a.`ArtikelID` = s.`ArtikelID` " +
             " WHERE s.`ArtikelParentID` = @id " +
@@ -929,6 +929,7 @@ public class MySqlArtikelRepository : IArtikelRepository
                 Opmerking = r.IsDBNull(5) ? "" : r.GetString(5),
                 Kostprijs = r.IsDBNull(6) ? null : Convert.ToDecimal(r.GetValue(6)),
                 IsSamenstelling = B(7),
+                InventorImport = B(8),
             });
         }
         return lijst;

@@ -17,7 +17,9 @@
     }
 
     <span class="stuk-aantal">
-        <input class="r" value="@Regel.Aantal.ToString("0.##")" @onchange="AantalGewijzigd" />
+        @* een regel uit Inventor: het aantal komt uit de import en is hier niet te wijzigen (30-11-2026) *@
+        @if (Regel.InventorImport) { <span title="Uit Inventor: het aantal volgt uit de import (Artikelen ▸ Inventor-boom)">@Regel.Aantal.ToString("0.##")</span> }
+        else { <input class="r" value="@Regel.Aantal.ToString("0.##")" @onchange="AantalGewijzigd" /> }
     </span>
     <span class="stuk-nummer">@Regel.ArtikelId</span>
     <span class="stuk-code" title="@Regel.Code">@Regel.Code</span>
@@ -41,7 +43,8 @@
     </span>
     <span class="stuk-totaal">@Bedrag(Regel.Totaal)</span>
     <span class="stuk-weg">
-        <button class="klein rood" title="Onderdeel verwijderen" @onclick="Weg">✕</button>
+        @if (Regel.InventorImport) { <span class="stuk-bron" title="Uit Inventor: deze regel verdwijnt alleen met een nieuwe import">INV</span> }
+        else { <button class="klein rood" title="Onderdeel verwijderen" @onclick="Weg">✕</button> }
     </span>
 </div>
 

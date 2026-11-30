@@ -1,10 +1,12 @@
 ﻿@inject InventorBoom Boom
+@inject InventorSamenstellingen Samenstellingen
 @inject HuidigeGebruiker Ik
 @inject IJSRuntime JS
 
 @* ============================================================================
    Artikelen ▸ Inventor-boom (wens gebruiker 25-11-2026): de samenstelling die uit Inventor is geëxporteerd
-   als boom. Alleen kijken; artikelsamenstellingen hiervan maken komt later.
+   als boom. Met de knop Artikeldatabase bijwerken worden de samenstellingen in de boom artikelsamenstellingen
+   (wens gebruiker 30-11-2026; alleen Artikelbeheer en Directie).
    Bovenin kies je de export uit de hoofdtabel InventorAssemblyExport (elke export blijft bewaard, sinds 26-11-2026);
    de boom eronder komt uit InventorAssemblyTree met dat exportnummer.
    ============================================================================ *@
@@ -46,6 +48,12 @@
                         <button type="button" class="klein" @onclick="OpenKiezer">Selecteer…</button>
                         <button type="button" class="klein" @onclick="AllesOpen">Alles uitvouwen</button>
                         <button type="button" class="klein" @onclick="() => _open.Clear()">Alles inklappen</button>
+                        @* de samenstellingen van deze export in de artikeldatabase zetten; eerst een overzicht (wens gebruiker 30-11-2026) *@
+                        @if (MagKoppelen)
+                        {
+                            <button type="button" class="klein" disabled="@_bezig" title="De samenstellingen in deze boom in de artikeldatabase zetten. Je ziet eerst wat er verandert"
+                                    @onclick="OpenImport">Artikeldatabase bijwerken…</button>
+                        }
                         @* een plaatje op elke regel; uit te zetten (wens gebruiker 29-11-2026). Alleen als de export plaatjes heeft *@
                         @if (_heeftPlaatjes || !_mini)
                         {
@@ -198,6 +206,99 @@
     </div>
 }
 
+@* de artikeldatabase bijwerken met deze export (wens gebruiker 30-11-2026): eerst het overzicht, pas na Bijwerken schrijven *@
+@if (Open && _imp)
+{
+    <div class="cmdk-overlay midden laag2" @onclick="SluitImport">
+        <div class="factuurvenster ib-venster" @onclick:stopPropagation role="dialog" aria-label="Artikeldatabase bijwerken"
+             @onkeydown='e => { if (e.Key == "Escape") SluitImport(); }'>
+            <header class="bijlagekop">
+                <h2>Artikeldatabase bijwerken</h2>
+                <button type="button" class="klein" title="Sluiten (Esc)" @onclick="SluitImport">✕</button>
+            </header>
+            <div class="factuurvenster-inhoud">
+                @if (_impFout is not null) { <div class="melding fout" style="position:static;max-width:none;margin:0 0 8px">@_impFout</div> }
+                @if (_impPlan is null && _impFout is null) { <p class="uitleg">Vergelijken met de artikeldatabase…</p> }
+                else if (_impPlan is { } plan)
+                {
+                    var gewijzigd = plan.Samenstellingen.Count(s => s.Gewijzigd);
+                    <p class="uitleg">
+                        Export #@_gekozen: @plan.Samenstellingen.Count samenstellingen, waarvan @gewijzigd met een verandering.
+                        Elke samenstelling krijgt zijn directe onderdelen. Regels die met de hand zijn toegevoegd blijven staan.
+                    </p>
+                    @if (!_impKolommen)
+                    {
+                        <div class="melding waarschuwing" style="position:static;max-width:none;margin:0 0 8px">
+                            Bijwerken kan nog niet: draai eerst het script <code>ArtikelSamenstelling_InventorBron_MariaDB.sql</code>. Het overzicht hieronder klopt wel.
+                        </div>
+                    }
+                    @if (plan.Zonder.Count > 0)
+                    {
+                        <div class="ib-impblok">
+                            <b>@plan.Zonder.Count regels hebben geen artikel</b> en kunnen niet in de artikeldatabase. Koppel ze in de boom (rechtermuisknop), of sla ze over.
+                            <ul>
+                                @foreach (var z in plan.Zonder.Take(_impAlles ? 500 : 8)) { <li>@z</li> }
+                            </ul>
+                            @if (plan.Zonder.Count > 8 && !_impAlles) { <button type="button" class="ib-link" @onclick="() => _impAlles = true">en nog @(plan.Zonder.Count - 8) meer tonen</button> }
+                            <label class="ib-vink">
+                                <input type="checkbox" checked="@_impOverslaan" disabled="@_bezig" @onchange="WisselOverslaan" />
+                                Deze regels overslaan: ze komen niet in de artikelsamenstelling
+                            </label>
+                        </div>
+                    }
+                    @if (plan.Waarschuwingen.Count > 0)
+                    {
+                        <div class="melding waarschuwing" style="position:static;max-width:none;margin:0 0 8px">
+                            @foreach (var w in plan.Waarschuwingen.Distinct().Take(12)) { <div>@w</div> }
+                        </div>
+                    }
+                    <div class="ib-schuif">
+                        @foreach (var s in plan.Samenstellingen)
+                        {
+                            <section class="ib-impsam" @key="s.ArtikelId">
+                                <h3>
+                                    <button type="button" class="ib-nr ib-nr-eigen" title="Het artikel bekijken" @onclick="() => _bekeken = s.ArtikelId">@s.ArtikelId</button>
+                                    <span>@s.Naam</span>
+                                    <span class="ib-impchip @(s.Eerste ? "nieuw" : s.Gewijzigd ? "anders" : "gelijk")">@(s.Eerste ? "nieuw" : s.Gewijzigd ? "gewijzigd" : "ongewijzigd")</span>
+                                    <small>
+                                        @(string.Join(", ", new[] { s.Nieuw > 0 ? $"{s.Nieuw} erbij" : "", s.Weg > 0 ? $"{s.Weg} weg" : "", s.Anders > 0 ? $"{s.Anders} ander aantal" : "",
+                                                                    s.Gelijk > 0 ? $"{s.Gelijk} gelijk" : "", s.Handmatig > 0 ? $"{s.Handmatig} handmatig (blijven staan)" : "" }.Where(x => x.Length > 0)))
+                                    </small>
+                                </h3>
+                                @if (s.Gewijzigd)
+                                {
+                                    <table class="kiezer-tabel ib-tabel ib-imptabel">
+                                        <tbody>
+                                            @foreach (var r in s.Regels.Where(r => r.Soort != InvImpSoort.Gelijk).OrderBy(r => r.Soort).ThenBy(r => r.Naam))
+                                            {
+                                                <tr class="ib-imp-@(r.Soort.ToString().ToLowerInvariant())">
+                                                    <td class="ib-impteken">@(r.Soort switch { InvImpSoort.Nieuw => "+", InvImpSoort.Weg => "−", _ => "≠" })</td>
+                                                    <td class="ib-getal">@(r.Soort == InvImpSoort.Aantal ? $"{r.Was:0.##} → {r.Aantal:0.##}" : r.Aantal.ToString("0.##"))</td>
+                                                    <td>@r.ArtikelId</td>
+                                                    <td>@r.Naam</td>
+                                                    <td>@(r.Soort switch { InvImpSoort.Nieuw => "komt erbij", InvImpSoort.Weg => "staat niet meer in de export: gaat weg", _ => "ander aantal" })@(r.OokHandmatig && r.Soort != InvImpSoort.Weg ? " · staat er ook handmatig" : "")</td>
+                                                </tr>
+                                            }
+                                        </tbody>
+                                    </table>
+                                }
+                            </section>
+                        }
+                    </div>
+                    <div class="ib-impknoppen">
+                        <button type="button" class="primair" disabled="@(_bezig || plan.Geblokkeerd || !_impKolommen || plan.Samenstellingen.Count == 0)" @onclick="VoerImportUit">
+                            @(_bezig ? "Bezig…" : plan.IetsTeDoen ? "Bijwerken" : "Bron bijwerken")
+                        </button>
+                        <button type="button" class="klein" @onclick="SluitImport">Annuleren</button>
+                        @if (plan.Geblokkeerd) { <span class="uitleg">Eerst de regels zonder artikel koppelen of overslaan.</span> }
+                        else if (!plan.IetsTeDoen) { <span class="uitleg">Er verandert niets; alleen de bron (deze export) wordt bij de regels gezet.</span> }
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+}
+
 @* het rechtermuismenu van een regel zonder artikel. Koppelen aan een bestaand artikel werkt (via de aliaslijst);
    een nieuw artikel maken en negeren staan er al, maar worden later uitgewerkt (wens gebruiker 29-11-2026) *@
 @if (Open && _menu is { } mn)
@@ -230,6 +331,55 @@
                     OpGekozen="KoppelAlias" OpGesloten="() => _zoekVoor = null" />
 
 @code {
+    // ---- de artikeldatabase bijwerken met deze export (wens gebruiker 30-11-2026) ----
+    private bool _imp, _impOverslaan, _impAlles, _impKolommen;
+    private InvImpPlan? _impPlan;
+    private string? _impFout;
+
+    private async Task OpenImport()
+    {
+        if (!MagKoppelen || _gekozen == 0) return;
+        _imp = true; _impOverslaan = false; _impAlles = false; _menu = null; _plaatje = null;
+        await LaadPlan();
+    }
+
+    private void SluitImport() { if (!_bezig) _imp = false; }
+
+    private async Task LaadPlan()
+    {
+        _impPlan = null; _impFout = null;
+        StateHasChanged();
+        try
+        {
+            _impKolommen = await Samenstellingen.KolommenAanwezigAsync();
+            _impPlan = await Samenstellingen.PlanAsync(_gekozen, _impOverslaan);
+        }
+        catch (Exception ex) { _impFout = ex.GetBaseException().Message; }
+    }
+
+    private async Task WisselOverslaan(ChangeEventArgs e)
+    {
+        _impOverslaan = e.Value is true;
+        await LaadPlan();
+    }
+
+    /// <summary>Het plan uitvoeren. De dienst maakt het plan binnen de transactie opnieuw, dus er wordt geschreven wat er dan geldt.</summary>
+    private async Task VoerImportUit()
+    {
+        if (!MagKoppelen || _bezig || _impPlan is not { Geblokkeerd: false }) return;
+        _bezig = true; _impFout = null;
+        try
+        {
+            var u = await Samenstellingen.VoerUitAsync(_gekozen, _impOverslaan, Ik.WerknemerId);
+            _melding = $"Artikeldatabase bijgewerkt met export #{_gekozen}: {u.Samenstellingen} samenstellingen, {u.Nieuw} regels erbij, {u.Weg} weg, {u.Aantal} met een ander aantal" +
+                       (u.Vinkjes > 0 ? $"; bij {u.Vinkjes} artikelen is het vinkje Samenstelling aangezet." : ".");
+            _meldingFout = false;
+            _imp = false;
+        }
+        catch (Exception ex) { _impFout = "Bijwerken is niet gelukt, er is niets veranderd: " + ex.GetBaseException().Message; }
+        _bezig = false;
+    }
+
     // ---- een regel zonder artikel koppelen via de aliaslijst (wens gebruiker 26-11-2026) ----
     private InventorRegel? _zoekVoor;
     private string? _melding;

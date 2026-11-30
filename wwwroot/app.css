@@ -4704,6 +4704,29 @@ html[data-thema="donker"] .ib-tabel th { background: var(--d1); }
 .ib-tabel td small { opacity: .65; margin-left: 8px; }
 .ib-tabel .ib-getal { text-align: right; }
 .ib-tabel tr.ib-assy td:first-child span { font-weight: 600; }
+/* het overzicht van Artikeldatabase bijwerken (30-11-2026) */
+.ib-impblok { margin: 0 0 8px; padding: 8px 10px; border: 1px solid var(--rood); border-radius: 6px; background: #fdecea; color: #6d1410; font-size: 13px; }
+.ib-impblok ul { margin: 4px 0; padding-left: 18px; }
+.ib-impblok .ib-vink { margin-top: 4px; font-weight: 600; }
+html[data-thema="donker"] .ib-impblok { background: #4a2020; color: #ffd9d6; }
+.ib-impsam { margin: 0 0 10px; }
+.ib-impsam h3 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; margin: 0 0 3px; font-size: 14px; font-weight: 600; }
+.ib-impsam h3 small { font-weight: 400; opacity: .7; }
+.ib-impchip { padding: 0 8px; border-radius: 999px; font-size: 12px; font-weight: 600; border: 1px solid currentColor; }
+.ib-impchip.gelijk { opacity: .6; }
+.ib-impchip.nieuw { color: #1e5c1e; }
+.ib-impchip.anders { color: #8a5200; }
+html[data-thema="donker"] .ib-impchip.nieuw { color: #8fd68f; }
+html[data-thema="donker"] .ib-impchip.anders { color: #f0b860; }
+.ib-imptabel { width: auto; margin-left: 12px; }
+.ib-imptabel td { padding: 1px 8px; }
+.ib-impteken { font-weight: 700; width: 1.2rem; text-align: center; }
+.ib-imp-weg td { text-decoration: line-through; opacity: .75; }
+.ib-imp-weg td:last-child, .ib-imp-weg td.ib-impteken { text-decoration: none; }
+.ib-impknoppen { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
+.ib-impknoppen .uitleg { margin: 0; }
+/* een regel uit Inventor in een artikelsamenstelling: niet met de hand te verwijderen */
+.stuk-bron { font-size: 10px; font-weight: 700; letter-spacing: .4px; opacity: .55; cursor: help; }
 /* het plaatje uit de export bij de regel onder de muis (29-11-2026); wit, want de JPEG heeft een witte achtergrond */
 .ib-plaatje { position: fixed; z-index: 950; pointer-events: none; padding: 6px; background: #fff; border: 1px solid #c9d1d9; border-radius: 6px; box-shadow: 0 4px 14px rgba(0, 0, 0, .18); }
 /* de miniatuur op elke regel (uit te zetten met het vinkje Miniaturen) */

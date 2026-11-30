@@ -264,7 +264,8 @@
             }
             else { <span class="stuk-pijl leeg"></span> }
             <span class="stuk-aantal">
-                @if (k.RegelId != 0 && MagBewerken)
+                @* een regel uit Inventor: aantal en verwijderen alleen via een nieuwe import (30-11-2026) *@
+                @if (k.RegelId != 0 && MagBewerken && !k.InventorImport)
                 {
                     <input class="r" value="@k.Aantal.ToString("0.##")" @onclick:stopPropagation @onchange="e => AantalGewijzigd(k, e)" />
                 }
@@ -283,7 +284,8 @@
             <span class="stuk-prijs">@Geld(k.Kostprijs)</span>
             <span class="stuk-totaal">@(k.RegelId != 0 ? Geld(k.Totaal) : "")</span>
             <span class="stuk-weg">
-                @if (k.RegelId != 0 && MagBewerken)
+                @if (k.RegelId != 0 && k.InventorImport) { <span class="stuk-bron" title="Uit Inventor: deze regel verdwijnt alleen met een nieuwe import">INV</span> }
+                else if (k.RegelId != 0 && MagBewerken)
                 {
                     <button class="klein rood" title="Uit deze samenstelling halen" @onclick="() => Wis(k)" @onclick:stopPropagation>✕</button>
                 }

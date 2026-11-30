@@ -79,6 +79,12 @@ public class Samenstellingregel
 
     public bool IsSamenstelling { get; set; }
 
+    /// <summary>
+    /// De regel komt uit een export van Inventor. Aantal en verwijderen gaan dan alleen via een nieuwe import
+    /// (Artikelen ▸ Inventor-boom), anders overschrijft die het handwerk (30-11-2026). De opmerking mag wel.
+    /// </summary>
+    public bool InventorImport { get; set; }
+
     public decimal Totaal => (decimal)Aantal * (Kostprijs ?? 0);
 }
 
