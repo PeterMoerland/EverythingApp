@@ -26,8 +26,8 @@ public record EnergieBlok(DateTime Van, DateTime Tot, double AfnameT1, double Af
 /// Energie (Gebouwbeheer ▸ Energie, <c>/gebouw/energie</c>; wens gebruiker 28-11-2026): leest de slimme meter uit via de
 /// Xemex Smart A1/P1 Connect op het netwerk en bewaart elke vijf minuten de tellerstanden (Energie_MariaDB.sql).
 ///
-/// Uitlezen gaat over HTTP: <c>GET http://adres/api/v1/telegram</c> geeft het hele P1-telegram (handleiding V1.8,
-/// hoofdstuk 5.2), met inloggen als <c>user</c> en het wachtwoord van het etiket op de module. Bewust niet over
+/// Uitlezen: <c>GET https://adres/api/v1/telegram</c> geeft het hele P1-telegram (handleiding V1.8, hoofdstuk 5.2).
+/// Inloggen met het wachtwoord van het etiket op de module, via <c>POST /api/v1/login</c> (zie <see cref="Module"/>). Bewust niet over
 /// Modbus: daar staan alleen het totaal van afname en teruglevering in, geen gas en geen tarief 1 en 2.
 ///
 /// Instellingen (<c>Energie</c> in appsettings): Adres, Wachtwoord, Seconden (hoe vaak lezen, standaard 10),
@@ -104,18 +104,64 @@ public class EnergieMeter : BackgroundService
         }
     }
 
+    /// <summary>
+    /// De verbinding met de module. Gezien op 30-11-2026 (module op 172.16.7.100): over http geeft elke vraag alleen een
+    /// pagina die naar https verwijst; de API staat op https met een certificaat dat de module zelf heeft gemaakt, en de
+    /// webpagina logt in met POST /api/v1/login ({"password": ...}, antwoord 204) waarna de sessie in een cookie staat.
+    /// Daarom een eigen client die de cookie bewaart en voor dit ene apparaat het certificaat niet controleert.
+    /// </summary>
+    private HttpClient? _module;
+
+    private HttpClient Module() => _module ??= new HttpClient(new HttpClientHandler
+    {
+        UseCookies = true,
+        CookieContainer = new System.Net.CookieContainer(),
+        AllowAutoRedirect = false,
+        // alleen voor de module op het eigen netwerk: zijn certificaat is zelf ondertekend en staat op zijn .local-naam
+        ServerCertificateCustomValidationCallback = (_, _, _, _) => true,
+    }) { Timeout = TimeSpan.FromSeconds(8) };
+
+    private HttpRequestMessage TelegramVraag(string basis)
+    {
+        var vraag = new HttpRequestMessage(HttpMethod.Get, basis + "/api/v1/telegram");
+        // ook de inlog uit de handleiding (V1.8: user met het wachtwoord van het etiket) meegeven, voor een module die dat nog wil
+        vraag.Headers.Authorization = new AuthenticationHeaderValue("Basic", Convert.ToBase64String(Encoding.UTF8.GetBytes(_gebruiker + ":" + _wachtwoord)));
+        return vraag;
+    }
+
     private async Task LeesMeterAsync(CancellationToken stop)
     {
-        var basis = _adres.Contains("://") ? _adres.TrimEnd('/') : "http://" + _adres.TrimEnd('/');
-        var client = _http.CreateClient();
-        client.Timeout = TimeSpan.FromSeconds(8);
-        using var vraag = new HttpRequestMessage(HttpMethod.Get, basis + "/api/v1/telegram");
-        vraag.Headers.Authorization = new AuthenticationHeaderValue("Basic", Convert.ToBase64String(Encoding.UTF8.GetBytes(_gebruiker + ":" + _wachtwoord)));
-        using var antwoord = await client.SendAsync(vraag, stop);
-        if (!antwoord.IsSuccessStatusCode)
-            throw new InvalidOperationException($"de module antwoordt met {(int)antwoord.StatusCode}" + ((int)antwoord.StatusCode == 401 ? " (het wachtwoord in Energie:Wachtwoord klopt niet)" : ""));
-        var tekst = await antwoord.Content.ReadAsStringAsync(stop);
-        var nu = Lees(tekst, DateTime.Now) ?? throw new InvalidOperationException("in het antwoord van de module staat geen P1-telegram met tellerstanden");
+        // zonder http:// of https:// ervoor: https
+        var basis = _adres.Contains("://") ? _adres.TrimEnd('/') : "https://" + _adres.TrimEnd('/');
+        var client = Module();
+        string tekst;
+        using (var vraag = TelegramVraag(basis))
+        {
+            var antwoord = await client.SendAsync(vraag, stop);
+            if ((int)antwoord.StatusCode == 401)
+            {
+                // nog niet ingelogd, of de sessie is verlopen: inloggen zoals de webpagina van de module en opnieuw vragen
+                antwoord.Dispose();
+                if (_wachtwoord.Length == 0) throw new InvalidOperationException("het wachtwoord van de module is niet ingevuld (Energie:Wachtwoord in appsettings.json)");
+                using var inlog = new HttpRequestMessage(HttpMethod.Post, basis + "/api/v1/login")
+                { Content = new StringContent(System.Text.Json.JsonSerializer.Serialize(new { password = _wachtwoord }), Encoding.UTF8, "application/json") };
+                using (var ingelogd = await client.SendAsync(inlog, stop))
+                    if (!ingelogd.IsSuccessStatusCode)
+                        throw new InvalidOperationException($"inloggen op de module lukt niet (antwoord {(int)ingelogd.StatusCode}); klopt het wachtwoord in Energie:Wachtwoord?");
+                using var opnieuw = TelegramVraag(basis);
+                antwoord = await client.SendAsync(opnieuw, stop);
+            }
+            using (antwoord)
+            {
+                if (!antwoord.IsSuccessStatusCode)
+                    throw new InvalidOperationException($"de module antwoordt met {(int)antwoord.StatusCode}" + ((int)antwoord.StatusCode == 401 ? " (ook na het inloggen)" : ""));
+                tekst = await antwoord.Content.ReadAsStringAsync(stop);
+            }
+        }
+        if (tekst.Contains("<html", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("de module geeft een webpagina in plaats van het telegram" + (basis.StartsWith("http://") ? "; gebruik https in Energie:Adres" : ""));
+        var nu = Lees(tekst, DateTime.Now) ?? throw new InvalidOperationException("in het antwoord van de module staat geen P1-telegram met tellerstanden" +
+                 (tekst.Trim().Length == 0 ? " (het antwoord is leeg: is de P1-kabel van de meter aangesloten?)" : $" (begin van het antwoord: {Begin(tekst)})"));
         Nu = nu;
         Fout = "";
         if (DateTime.Now >= _volgendeOpslag)
@@ -125,6 +171,13 @@ public class EnergieMeter : BackgroundService
             try { await BewaarAsync(nu.Stand); }
             catch (Exception ex) { _log.LogWarning(ex, "Energie: stand bewaren mislukt"); Fout = "De meterstand kon niet bewaard worden: " + ex.GetBaseException().Message; }
         }
+    }
+
+    /// <summary>De eerste tekens van een antwoord dat niet te lezen is, voor de melding (zonder regeleinden).</summary>
+    private static string Begin(string tekst)
+    {
+        var kort = Regex.Replace(tekst.Trim(), @"\s+", " ");
+        return kort.Length <= 120 ? kort : kort[..120] + "…";
     }
 
     // ------------------------------------------------------------------ het P1-telegram lezen
