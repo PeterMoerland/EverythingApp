@@ -54,7 +54,7 @@
                     <table class="en-cijfers">
                         <tr><th>Afname</th><td>@Kwh(v.Afname) kWh</td></tr>
                         <tr><th>Teruglevering</th><td>@Kwh(v.Terug) kWh</td></tr>
-                        <tr><th>Gas</th><td>@Kwh(v.Gas) m³</td></tr>
+                        <tr><th>Gas</th><td>@Gas(v.Gas) m³</td></tr>
                         <tr><th>Kosten</th><td>@Euro(v.Kosten)</td></tr>
                     </table>
                 }
@@ -86,7 +86,7 @@
             var totaal = (Afname: _blokken.Sum(b => b.Afname), Terug: _blokken.Sum(b => b.Terug), Gas: _blokken.Sum(b => b.Gas),
                           Kosten: _blokken.Any(b => b.Gemeten && b.Kosten is null) ? (double?)null : _blokken.Sum(b => b.Kosten ?? 0));
             <p class="en-totaal">
-                Afname <b>@Kwh(totaal.Afname) kWh</b> · teruglevering <b>@Kwh(totaal.Terug) kWh</b> · gas <b>@Kwh(totaal.Gas) m³</b> · kosten <b>@Euro(totaal.Kosten)</b>
+                Afname <b>@Kwh(totaal.Afname) kWh</b> · teruglevering <b>@Kwh(totaal.Terug) kWh</b> · gas <b>@Gas(totaal.Gas) m³</b> · kosten <b>@Euro(totaal.Kosten)</b>
             </p>
 
             @if (n > 0)
@@ -159,7 +159,7 @@
                         <tbody>
                             @foreach (var b in _blokken.Where(b => b.Gemeten))
                             {
-                                <tr><td>@Naam(b)</td><td class="r">@Kwh(b.Afname)</td><td class="r">@Kwh(b.Terug)</td><td class="r">@Kwh(b.Gas)</td><td class="r">@Euro(b.Kosten)</td></tr>
+                                <tr><td>@Naam(b)</td><td class="r">@Kwh(b.Afname)</td><td class="r">@Kwh(b.Terug)</td><td class="r">@Gas(b.Gas)</td><td class="r">@Euro(b.Kosten)</td></tr>
                             }
                         </tbody>
                     </table>
@@ -321,7 +321,7 @@
 
     private string Wolkje(EnergieBlok b)
         => !b.Gemeten ? Naam(b) + ": geen meting"
-         : $"{Naam(b)}: afname {Kwh(b.Afname)} kWh, teruglevering {Kwh(b.Terug)} kWh, gas {Kwh(b.Gas)} m³, kosten {Euro(b.Kosten)}";
+         : $"{Naam(b)}: afname {Kwh(b.Afname)} kWh, teruglevering {Kwh(b.Terug)} kWh, gas {Gas(b.Gas)} m³, kosten {Euro(b.Kosten)}";
 
     // ---- schaal van de grafiek ----
 
@@ -347,6 +347,8 @@
     private static string Inv(double d) => d.ToString("0.#####", CultureInfo.InvariantCulture);
     private static string Kw(double watt) => (watt / 1000).ToString("0.00", Nl);
     private static string Kwh(double d) => d.ToString(d >= 100 ? "#,0" : "0.0", Nl);
+    /// <summary>Gas altijd met drie decimalen, zoals de meter het geeft: het verbruik is vaak maar een fractie van een m³ (wens gebruiker 30-11-2026).</summary>
+    private static string Gas(double d) => d.ToString("#,0.000", Nl);
     private static string Euro(double? d) => d is double e ? e.ToString("€ #,0.00", Nl) : "—";
     private static string Prijs(double d) => d.ToString("€ 0.0000", Nl);
     private static double Lees(object? waarde)
