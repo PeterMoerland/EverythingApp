@@ -7,7 +7,7 @@ namespace EverythingApp.Services;
 /// bewaard). Artikel = code en omschrijving van de hoofdsamenstelling, Samenstelling = de bestandsnaam in Inventor.
 /// </summary>
 public record InventorExport(int Id, int? ArtikelId, string Artikel, string Samenstelling, string Commentaar, int Regels,
-                             string Door, DateTime? Op, string Computer, string Uitgave);
+                             string Door, DateTime? Op, string Computer, string Uitgave, int? DoorId = null);
 
 /// <summary>Een regel van de boom. <see cref="Ouder"/> = het volgnummer van de regel erboven (leeg = de samenstelling zelf).</summary>
 public record InventorRegel(int Volgnummer, int? Ouder, int Niveau, int Aantal, int? ArtikelId, bool Samenstelling,
@@ -56,7 +56,7 @@ public class InventorBoom
         await using var cmd = new MySqlCommand(
             "SELECT e.`InventorAssemblyExportID`, e.`ArtikelID`, TRIM(CONCAT_WS(' ', a.`ArtikelCodeMDE`, a.`OmschrijvingNL`)), COALESCE(e.`Samenstelling`, ''), " +
             "       COALESCE(e.`Commentaar`, ''), COALESCE(e.`AantalRegels`, 0), COALESCE(w.`NaamVoluit`, CONCAT_WS(' ', w.`Voornaam`, w.`Achternaam`), ''), " +
-            "       e.`CreatedAt`, COALESCE(e.`Computer`, ''), COALESCE(e.`Uitgave`, '') " +
+            "       e.`CreatedAt`, COALESCE(e.`Computer`, ''), COALESCE(e.`Uitgave`, ''), e.`CreatedBy` " +
             "  FROM `InventorAssemblyExport` e " +
             "  LEFT JOIN `Artikelen` a ON a.`ArtikelID` = e.`ArtikelID` " +
             "  LEFT JOIN `Werknemers` w ON w.`Werknemer-id` = e.`CreatedBy` " +
@@ -65,8 +65,42 @@ public class InventorBoom
         while (await r.ReadAsync())
             lijst.Add(new InventorExport(r.GetInt32(0), r.IsDBNull(1) ? null : r.GetInt32(1), r.IsDBNull(2) ? "" : r.GetString(2), r.GetString(3), r.GetString(4),
                                          Convert.ToInt32(r.GetValue(5)), r.IsDBNull(6) ? "" : r.GetString(6), r.IsDBNull(7) ? null : r.GetDateTime(7),
-                                         r.GetString(8), r.GetString(9)));
+                                         r.GetString(8), r.GetString(9), r.IsDBNull(10) ? null : Convert.ToInt32(r.GetValue(10))));
         return lijst;
+    }
+
+    /// <summary>
+    /// Een export wissen, met zijn boom (wens gebruiker 30-11-2026). Alleen de eigen export: de regel moet door deze
+    /// werknemer gemaakt zijn, anders een fout. Geeft het aantal gewiste boomregels.
+    /// </summary>
+    public async Task<int> ExportWissenAsync(int exportId, int werknemerId)
+    {
+        if (!Beschikbaar) throw new InvalidOperationException("Er is geen database.");
+        await using var cn = new MySqlConnection(_cs);
+        await cn.OpenAsync();
+        await using var tx = await cn.BeginTransactionAsync();
+        await using (var van = new MySqlCommand("SELECT `CreatedBy` FROM `InventorAssemblyExport` WHERE `InventorAssemblyExportID` = @e FOR UPDATE", cn, tx))
+        {
+            van.Parameters.AddWithValue("@e", exportId);
+            var door = await van.ExecuteScalarAsync();
+            if (door is null) throw new InvalidOperationException($"Export {exportId} bestaat niet meer.");
+            if (door is DBNull || Convert.ToInt32(door) != werknemerId) throw new InvalidOperationException("Je kunt alleen je eigen exports wissen.");
+        }
+        int regels;
+        // de boom eerst zelf weghalen: zo hangt het niet af van de verwijzing in de database (die neemt hem anders ook mee)
+        await using (var boom = new MySqlCommand("DELETE FROM `InventorAssemblyTree` WHERE `InventorAssemblyExportID` = @e", cn, tx))
+        {
+            boom.Parameters.AddWithValue("@e", exportId);
+            regels = await boom.ExecuteNonQueryAsync();
+        }
+        await using (var kop = new MySqlCommand("DELETE FROM `InventorAssemblyExport` WHERE `InventorAssemblyExportID` = @e AND `CreatedBy` = @w", cn, tx))
+        {
+            kop.Parameters.AddWithValue("@e", exportId);
+            kop.Parameters.AddWithValue("@w", werknemerId);
+            if (await kop.ExecuteNonQueryAsync() != 1) throw new InvalidOperationException("Wissen is niet gelukt.");   // de transactie wordt dan teruggedraaid
+        }
+        await tx.CommitAsync();
+        return regels;
     }
 
     /// <summary>De boom van één export, in de volgorde van de boom (ouders voor kinderen).</summary>

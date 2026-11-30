@@ -26,7 +26,11 @@
                 @if (_fout is not null) { <p class="uitleg">Lezen is niet gelukt: @_fout</p> }
                 else if (!_geladen) { <p class="uitleg">Laden…</p> }
                 else if (!_hoofdtabel) { <p class="uitleg">De hoofdtabel InventorAssemblyExport ontbreekt nog: draai eerst het script van de Inventor-add-in (<code>2026-11-26-stuklijst-exports.sql</code>).</p> }
-                else if (_exports.Count == 0) { <p class="uitleg">Er staat nog geen export uit Inventor. Exporteer een samenstelling met de knop Stuklijst in Inventor.</p> }
+                else if (_exports.Count == 0)
+                {
+                    @if (_melding is not null) { <div class="melding @(_meldingFout ? "fout" : "ok")" style="position:static;max-width:none;margin:0 0 8px" @onclick="() => _melding = null">@_melding</div> }
+                    <p class="uitleg">Er staat nog geen export uit Inventor. Exporteer een samenstelling met de knop Stuklijst in Inventor.</p>
+                }
                 else
                 {
                     @if (_melding is not null)
@@ -34,12 +38,12 @@
                         <div class="melding @(_meldingFout ? "fout" : "ok")" style="position:static;max-width:none;margin:0 0 8px" @onclick="() => _melding = null">@_melding</div>
                     }
                     <div class="ib-balk">
-                        <select value="@_gekozen" @onchange="Kies" aria-label="Welke export">
-                            @foreach (var e in _exports)
-                            {
-                                <option value="@e.Id">#@e.Id · @Titel(e) — @(e.Door.Length > 0 ? e.Door : "onbekend"), @(e.Op?.ToString("d-M-yyyy HH:mm") ?? "zonder datum") (@e.Regels regels)</option>
-                            }
-                        </select>
+                        @* de gekozen export op een regel, met een knop die het keuzevenster opent: daar zoeken, filteren op
+                           wie hem maakte en eigen exports wissen (wens gebruiker 30-11-2026; voorheen een keuzelijst) *@
+                        <button type="button" class="ib-keuze" title="Een andere export kiezen" @onclick="OpenKiezer">
+                            @(_exports.FirstOrDefault(x => x.Id == _gekozen) is { } nu ? Regel(nu) : "Geen export gekozen")
+                        </button>
+                        <button type="button" class="klein" @onclick="OpenKiezer">Selecteer…</button>
                         <button type="button" class="klein" @onclick="AllesOpen">Alles uitvouwen</button>
                         <button type="button" class="klein" @onclick="() => _open.Clear()">Alles inklappen</button>
                         @* een plaatje op elke regel; uit te zetten (wens gebruiker 29-11-2026). Alleen als de export plaatjes heeft *@
@@ -67,11 +71,12 @@
                     <div class="ib-schuif">
                         <table class="kiezer-tabel ib-tabel">
                             @* de velden van InventorAssemblyTree (wens gebruiker 25-11-2026), de boom vooraan; de tabel schuift opzij.
-                               Zonder Volgnr, Parent, Level, CreatedAt, last_updated en ID: die zeggen de gebruiker niets (wens gebruiker 29-11-2026) *@
+                               Zonder Volgnr, Parent, Level, CreatedAt, last_updated en ID: die zeggen de gebruiker niets (wens gebruiker 29-11-2026).
+                               Ook isAssy, inInVault en VaultVersion zijn weg (wens gebruiker 30-11-2026) *@
                             <thead><tr>
                                 <th>Onderdeel</th><th class="ib-getal">Aantal</th><th>Artikel</th>
                                 <th>Partnumber</th><th>Description</th><th>Material</th>
-                                <th class="ib-getal">ArtikelID</th><th>isAssy</th><th>inInVault</th><th class="ib-getal">VaultVersion</th>
+                                <th>ArtikelID</th>
                             </tr></thead>
                             <tbody>
                                 @foreach (var (r, diepte) in Zichtbaar())
@@ -107,19 +112,87 @@
                                         <td>@r.Partnummer</td>
                                         <td>@r.Omschrijving</td>
                                         <td>@r.Materiaal</td>
-                                        <td class="ib-getal">
-                                            @* klik = het artikel bekijken in een venster, met foto en gegevens (wens gebruiker 29-11-2026) *@
-                                            @if (r.ArtikelId is int bekijk) { <button type="button" class="ib-link" title="Het artikel bekijken" @onclick="() => _bekeken = bekijk">@bekijk</button> }
+                                        <td>
+                                            @* het nummer in een ovaal kader, zoals de kolom MDE nr in Collect Parts van de Inventor-add-in:
+                                               groen = de regel is zelf dit artikel, oranje = via een alias (wens gebruiker 30-11-2026).
+                                               Klik = het artikel bekijken in een venster, met foto en gegevens (wens gebruiker 29-11-2026) *@
+                                            @if (r.ArtikelId is int bekijk)
+                                            {
+                                                <button type="button" class="ib-nr @(r.ViaAlias ? "ib-nr-alias" : "ib-nr-eigen")" @onclick="() => _bekeken = bekijk"
+                                                        title="@(r.ViaAlias ? "Bekend via een alias: de naam van dit part is een alias van dit artikel. Klik om het artikel te bekijken" : "Dit onderdeel is zelf dit artikel. Klik om het artikel te bekijken")">@bekijk</button>
+                                            }
                                         </td>
-                                        <td>@(r.Samenstelling ? "ja" : "nee")</td>
-                                        <td>@(r.InVault is null ? "" : r.InVault == true ? "ja" : "nee")</td>
-                                        <td class="ib-getal">@r.VaultVersie</td>
                                     </tr>
                                 }
                             </tbody>
                         </table>
                     </div>
                 }
+            </div>
+        </div>
+    </div>
+}
+
+@* het keuzevenster van de exports (wens gebruiker 30-11-2026): zoeken, filteren op wie hem maakte, klik = kiezen;
+   bij je eigen exports een knop Wissen *@
+@if (Open && _kiezer)
+{
+    var lijst = Gefilterd().ToList();
+    <div class="cmdk-overlay midden laag2" @onclick="() => _kiezer = false">
+        <div class="factuurvenster ib-venster" @onclick:stopPropagation role="dialog" aria-label="Export kiezen"
+             @onkeydown='e => { if (e.Key == "Escape") _kiezer = false; }'>
+            <header class="bijlagekop">
+                <h2>Export uit Inventor kiezen</h2>
+                <button type="button" class="klein" title="Sluiten (Esc)" @onclick="() => _kiezer = false">✕</button>
+            </header>
+            <div class="factuurvenster-inhoud">
+                @if (_kzMelding is not null)
+                {
+                    <div class="melding @(_kzFout ? "fout" : "ok")" style="position:static;max-width:none;margin:0 0 8px" @onclick="() => _kzMelding = null">@_kzMelding</div>
+                }
+                <div class="ib-balk">
+                    <input type="search" class="ib-zoek" placeholder="Zoek op nummer, samenstelling, bestand of commentaar" autofocus
+                           value="@_kzZoek" @oninput='e => _kzZoek = (string?)e.Value ?? ""' aria-label="Zoeken in de exports" />
+                    <select class="ib-door" value="@_kzDoor" @onchange='e => _kzDoor = (string?)e.Value ?? ""' aria-label="Gemaakt door">
+                        <option value="">Iedereen</option>
+                        @foreach (var (id, naam) in Makers())
+                        {
+                            <option value="@id">@naam@(id == Ik.WerknemerId ? " (ik)" : "")</option>
+                        }
+                    </select>
+                    <span class="ib-tel">@lijst.Count van @_exports.Count exports</span>
+                </div>
+                <div class="ib-schuif">
+                    <table class="kiezer-tabel ib-tabel ib-kiestabel">
+                        <thead><tr>
+                            <th class="ib-getal">Nr</th><th>Samenstelling</th><th>Commentaar</th><th>Gemaakt door</th><th>Wanneer</th><th class="ib-getal">Regels</th><th></th>
+                        </tr></thead>
+                        <tbody>
+                            @foreach (var e in lijst)
+                            {
+                                <tr @key="e.Id" class="klikbaar @(e.Id == _gekozen ? "gekozen" : "")" title="Deze export tonen" @onclick="() => Kies(e.Id)">
+                                    <td class="ib-getal">@e.Id</td>
+                                    <td>
+                                        <span>@Titel(e)</span>
+                                        @if (e.Artikel.Length > 0 && e.Samenstelling.Length > 0) { <small>@e.Samenstelling</small> }
+                                    </td>
+                                    <td class="ib-kzcommentaar" title="@e.Commentaar">@e.Commentaar</td>
+                                    <td>@(e.Door.Length > 0 ? e.Door : "onbekend")</td>
+                                    <td>@(e.Op?.ToString("d-M-yyyy HH:mm") ?? "")</td>
+                                    <td class="ib-getal">@e.Regels</td>
+                                    <td class="ib-getal">
+                                        @if (IsVanMij(e))
+                                        {
+                                            <button type="button" class="klein" disabled="@_bezig" title="Deze export van jou wissen, met zijn boom"
+                                                    @onclick="() => Wis(e)" @onclick:stopPropagation>Wissen</button>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                    @if (lijst.Count == 0) { <p class="uitleg">Geen export gevonden met deze zoektekst of dit filter.</p> }
+                </div>
             </div>
         </div>
     </div>
@@ -141,11 +214,10 @@
     </div>
 }
 
-@* het plaatje uit de export van de regel waar de muis op staat, groot op een vaste plek rechtsboven
-   zodat het niet over de regel valt (wens gebruiker 29-11-2026) *@
+@* het plaatje groot, bij de muis naast de miniatuur waar je op staat (wens gebruiker 29-11-2026) *@
 @if (Open && _plaatje is { } pl && _menu is null)
 {
-    <div class="ib-plaatje">
+    <div class="ib-plaatje" style="@($"left:min({pl.X + 26}px, calc(100vw - 290px));top:clamp(8px, {pl.Y - 135}px, calc(100vh - 290px))")">
         <img src="@pl.Bron" alt="" />
     </div>
 }
@@ -164,7 +236,7 @@
     private bool _meldingFout, _bezig;
 
     // ---- het plaatje van de regel onder de muis (wens gebruiker 29-11-2026) ----
-    private (int Id, string Bron)? _plaatje;
+    private (int Id, string Bron, int X, int Y)? _plaatje;
     /// <summary>Op elke regel een miniatuur; de gebruiker kan dat uitzetten.</summary>
     private bool _mini = true;
     /// <summary>Deze export heeft plaatjes (bekend zodra ze voor de miniaturen geladen zijn).</summary>
@@ -204,7 +276,7 @@
             _plaatjes[r.Id] = bron;
             if (_muisOp != r.Id) return;
         }
-        _plaatje = bron is null ? null : (r.Id, bron);
+        _plaatje = bron is null ? null : (r.Id, bron, (int)e.ClientX, (int)e.ClientY);
     }
 
     private void VerbergPlaatje(InventorRegel r)
@@ -296,11 +368,68 @@
         _geladen = true;
     }
 
-    private async Task Kies(ChangeEventArgs e)
+    // ---- het keuzevenster van de exports (wens gebruiker 30-11-2026) ----
+    private bool _kiezer, _kzFout;
+    private string _kzZoek = "", _kzDoor = "";
+    private string? _kzMelding;
+
+    private void OpenKiezer() { _kiezer = true; _kzMelding = null; _plaatje = null; _menu = null; }
+
+    /// <summary>De gekozen export op één regel, zoals hij boven de boom staat.</summary>
+    private static string Regel(InventorExport e)
+        => $"#{e.Id} · {Titel(e)} — {(e.Door.Length > 0 ? e.Door : "onbekend")}, {e.Op?.ToString("d-M-yyyy HH:mm") ?? "zonder datum"} ({e.Regels} regels)";
+
+    /// <summary>Wie er exports gemaakt hebben, op naam; 0 = onbekend.</summary>
+    private IEnumerable<(int Id, string Naam)> Makers()
+        => _exports.GroupBy(e => e.DoorId ?? 0).Select(g => (g.Key, g.First().Door.Length > 0 ? g.First().Door : "onbekend")).OrderBy(m => m.Item2);
+
+    private IEnumerable<InventorExport> Gefilterd()
     {
-        if (!int.TryParse((string?)e.Value, out var w)) return;
-        _gekozen = w;
+        var woorden = _kzZoek.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var door = int.TryParse(_kzDoor, out var d) ? d : (int?)null;
+        return _exports.Where(e => (door is null || (e.DoorId ?? 0) == door)
+                                && woorden.All(w => ("#" + e.Id).Contains(w, StringComparison.OrdinalIgnoreCase) || e.Artikel.Contains(w, StringComparison.OrdinalIgnoreCase)
+                                                 || e.Samenstelling.Contains(w, StringComparison.OrdinalIgnoreCase) || e.Commentaar.Contains(w, StringComparison.OrdinalIgnoreCase)
+                                                 || e.Door.Contains(w, StringComparison.OrdinalIgnoreCase)));
+    }
+
+    /// <summary>Wissen mag alleen bij een export die je zelf gemaakt hebt.</summary>
+    private bool IsVanMij(InventorExport e) => Ik.WerknemerId is int ik && e.DoorId == ik;
+
+    private async Task Kies(int id)
+    {
+        _kiezer = false;
+        if (id == _gekozen) return;
+        _gekozen = id;
         try { await Laad(); } catch (Exception ex) { _fout = ex.GetBaseException().Message; }
+    }
+
+    /// <summary>Een eigen export wissen, na een vraag. Het venster blijft open; stond deze export in beeld, dan komt de nieuwste ervoor in de plaats.</summary>
+    private async Task Wis(InventorExport e)
+    {
+        if (!IsVanMij(e) || _bezig || Ik.WerknemerId is not int ik) return;
+        try
+        {
+            if (!await JS.InvokeAsync<bool>("mdeBevestig",
+                    $"Export #{e.Id} ({Titel(e)}, {e.Regels} regels) wissen? De boom van deze export gaat ook weg. Dit kan niet ongedaan gemaakt worden.",
+                    new { kop = "Export wissen", ja = "Wissen" })) return;
+        }
+        catch { return; }
+        _bezig = true;
+        try
+        {
+            var regels = await Boom.ExportWissenAsync(e.Id, ik);
+            _kzMelding = $"Export #{e.Id} is gewist ({regels} regels)."; _kzFout = false;
+            _exports = await Boom.ExportsAsync();
+            if (_exports.Count == 0)
+            {
+                _kiezer = false; _gekozen = 0; _regels = new(); _top = new(); _kinderen = new(); _zonder = 0;
+                _melding = _kzMelding; _meldingFout = false;
+            }
+            else if (_gekozen == e.Id) { _gekozen = _exports[0].Id; await Laad(); }
+        }
+        catch (Exception ex) { _kzMelding = ex.GetBaseException().Message; _kzFout = true; }
+        _bezig = false;
     }
 
     private async Task Laad()

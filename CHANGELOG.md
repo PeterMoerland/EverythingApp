@@ -5,6 +5,11 @@ app staat hij meestal dezelfde of de volgende werkdag. Ideeën of fouten? Gebrui
 
 Opbouw van een regel: `- **Onderdeel** — Nieuw/Verbeterd/Opgelost: wat er veranderd is (verzoek van …)`.
 
+## 30-11-2026
+
+- **Artikelen ▸ Inventor-boom** — Verbeterd: het **ArtikelID staat in een ovaal kader**, zoals in Collect Parts van de Inventor-add-in: **groen** als het onderdeel zelf een artikel is, **oranje** als het artikel bekend is via een alias. De kolommen isAssy, inInVault en VaultVersion zijn weg (verzoek van Peter)
+- **Artikelen ▸ Inventor-boom** — Verbeterd: de export kies je niet meer uit een keuzelijst. De gekozen export staat op een regel met de knop **Selecteer…** erachter; die opent een venster waarin je kunt **zoeken** (nummer, samenstelling, bestand, commentaar), kunt **filteren op wie de export gemaakt heeft** en je **eigen exports kunt wissen** (na een vraag; de boom gaat mee) (verzoek van Peter)
+
 ## 29-11-2026
 
 - **Bestellingen** — Verbeterd: de knop om het PO-nummer te kopiëren staat nu direct achter het nummer, vóór de naam van de leverancier (verzoek van Peter)
@@ -12,7 +17,7 @@ Opbouw van een regel: `- **Onderdeel** — Nieuw/Verbeterd/Opgelost: wat er vera
 - **Inventor-export** — Verbeterd: in de boom van een export staan de kolommen Volgnr, Parent, Level, CreatedAt, last_updated en ID niet meer; wat overblijft past beter op het scherm (verzoek van Peter)
 - **Inventor-export** — Verbeterd: een regel zonder artikel is nu helemaal rood. Met de rechtermuisknop op zo'n regel kies je: koppelen aan een bestaand artikel, koppelen aan een nieuw artikel, of negeren. Koppelen aan een bestaand artikel werkt; de andere twee staan er al maar worden nog uitgewerkt. De knop Zoek artikel in de regel is daarmee vervallen (verzoek van Peter)
 - **Inventor-export** — Nieuw: klik in de boom op een ArtikelID of op de artikelcode en je ziet het artikel in een venster, met foto en gegevens (verzoek van Peter)
-- **Inventor-export** — Nieuw: in de boom staat op elke regel een klein plaatje van het onderdeel uit Inventor (uit te zetten met het vinkje Miniaturen). Sta je met de muis op zo'n plaatje, dan zie je het groot rechtsboven. Dat werkt voor exports die met de nieuwe Inventor-add-in gemaakt zijn; oudere exports hebben geen plaatjes (verzoek van Peter)
+- **Inventor-export** — Nieuw: in de boom staat op elke regel een klein plaatje van het onderdeel uit Inventor (uit te zetten met het vinkje Miniaturen). Sta je met de muis op zo'n plaatje, dan zie je het groot ernaast. Dat werkt voor exports die met de nieuwe Inventor-add-in gemaakt zijn; oudere exports hebben geen plaatjes (verzoek van Peter)
 
 ## 28-11-2026
 

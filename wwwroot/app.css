@@ -4678,6 +4678,15 @@ html[data-thema="donker"] button.plb-wis { color: #ffb4ae; border-color: #a8443d
 .ib-venster .factuurvenster-inhoud { display: flex; flex-direction: column; min-height: 0; }
 .ib-balk { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 8px; }
 .ib-balk select { flex: 1 1 320px; min-width: 0; width: auto; }
+/* de gekozen export op een regel; klik of de knop Selecteer opent het keuzevenster (30-11-2026) */
+.ib-keuze { flex: 1 1 320px; min-width: 0; padding: .3rem .55rem; border: 1px solid rgba(128, 128, 128, .45); border-radius: 4px; background: none;
+            font: inherit; color: inherit; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+.ib-keuze:hover, .ib-keuze:focus-visible { border-color: var(--accent); }
+.ib-balk .ib-zoek { flex: 2 1 320px; min-width: 0; width: auto; }
+.ib-balk select.ib-door { flex: 0 1 220px; }
+.ib-kiestabel th, .ib-kiestabel td { padding-left: .5rem; padding-right: .5rem; text-align: left; }
+.ib-kiestabel .ib-getal { text-align: right; }
+.ib-kiestabel td.ib-kzcommentaar { max-width: 320px; overflow: hidden; text-overflow: ellipsis; }
 .ib-tel { margin-left: auto; font-size: 13px; opacity: .7; }
 .ib-tabel .ib-zoek { padding: 0 6px; font-size: 12px; line-height: 18px; }
 .ib-tabel td small.ib-alias { margin-left: 6px; padding: 0 5px; border: 1px solid currentColor; border-radius: 8px; font-size: 10.5px; opacity: .7; }
@@ -4696,7 +4705,7 @@ html[data-thema="donker"] .ib-tabel th { background: var(--d1); }
 .ib-tabel .ib-getal { text-align: right; }
 .ib-tabel tr.ib-assy td:first-child span { font-weight: 600; }
 /* het plaatje uit de export bij de regel onder de muis (29-11-2026); wit, want de JPEG heeft een witte achtergrond */
-.ib-plaatje { position: fixed; right: 28px; top: 84px; z-index: 950; pointer-events: none; padding: 6px; background: #fff; border: 1px solid #c9d1d9; border-radius: 6px; box-shadow: 0 4px 14px rgba(0, 0, 0, .18); }
+.ib-plaatje { position: fixed; z-index: 950; pointer-events: none; padding: 6px; background: #fff; border: 1px solid #c9d1d9; border-radius: 6px; box-shadow: 0 4px 14px rgba(0, 0, 0, .18); }
 /* de miniatuur op elke regel (uit te zetten met het vinkje Miniaturen) */
 .ib-mini { display: inline-block; width: 30px; height: 30px; margin: -3px 6px -3px 0; vertical-align: middle; background: #fff; border-radius: 3px; overflow: hidden; }
 .ib-mini img { display: block; width: 100%; height: 100%; object-fit: contain; }
@@ -4705,6 +4714,16 @@ html[data-thema="donker"] .ib-tabel th { background: var(--d1); }
 /* het ArtikelID en de artikelcode zijn aan te klikken: het artikel in een venster (29-11-2026) */
 .ib-link { border: none; background: none; padding: 0; font: inherit; color: var(--accent); cursor: pointer; }
 .ib-link:hover, .ib-link:focus-visible { text-decoration: underline; }
+/* het ArtikelID in een ovaal kader, zoals de kolom MDE nr in Collect Parts van de Inventor-add-in (30-11-2026):
+   dunne rand in de tekstkleur, groen = eigen artikel, oranje = via een alias */
+.ib-nr { display: inline-block; min-width: 3.4rem; padding: 0 .55rem; border: 1px solid #222; border-radius: 999px; font: inherit; line-height: 1.35; color: #111; text-align: center; cursor: pointer; }
+.ib-nr-eigen { background: #d5ecd4; }
+.ib-nr-alias { background: #fbd5ae; }
+.ib-nr:hover, .ib-nr:focus-visible { filter: brightness(.94); }
+html[data-thema="donker"] .ib-nr { border-color: #e6e6e6; color: #f2f2f2; }
+html[data-thema="donker"] .ib-nr-eigen { background: #2f5a34; }
+html[data-thema="donker"] .ib-nr-alias { background: #7a4a16; }
+html[data-thema="donker"] .ib-nr:hover, html[data-thema="donker"] .ib-nr:focus-visible { filter: brightness(1.15); }
 /* een regel zonder artikel: de hele regel rood, niet alleen de letters (29-11-2026) */
 .ib-tabel tr.ib-zonder td { color: #b3261e; background: #fde7e5; }
 html[data-thema="donker"] .ib-tabel tr.ib-zonder td { color: #ffb4ae; background: #4a2422; }
