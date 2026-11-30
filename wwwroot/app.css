@@ -5937,5 +5937,13 @@ rect.en-gas { fill: #7a5fb0; }
 rect.en-vak { fill: transparent; }
 rect.en-vak:hover { fill: currentColor; fill-opacity: .08; }
 .en-tabelvak { margin-top: 1rem; }
+/* piekstroom per fase per dag (30-11-2026): het getal met een balkje ervoor, het tijdstip klein erachter */
+.en-piek { width: auto; }
+.en-piek td.r { white-space: nowrap; }
+.en-piekbalk { display: inline-block; height: 8px; margin-right: 6px; border-radius: 2px; background: var(--accent); opacity: .45; vertical-align: middle; }
+.en-piektop { font-weight: 700; }
+.en-piektop .en-piekbalk { opacity: .9; }
+.en-piektijd { font-size: 12px; opacity: .65; padding-left: 0; }
+.en-piek td.en-piekvolt { padding-left: 1rem; }
 .en-tabelvak summary { cursor: pointer; font-weight: 600; margin-bottom: .4rem; }
 .en-nieuw input[type="number"] { width: 6rem; text-align: right; }

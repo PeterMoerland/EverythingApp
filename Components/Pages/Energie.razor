@@ -40,7 +40,7 @@
                     <p class="en-klein">
                         @for (var f = 0; f < 3; f++)
                         {
-                            <span>L@(f + 1): @Kw(nu.Fase[f]) kW@(nu.Spanning[f] > 0 ? $" · {nu.Spanning[f].ToString("0", Nl)} V" : "")</span>
+                            <span>L@(f + 1): @Kw(nu.Fase[f]) kW@(nu.Spanning[f] > 0 ? $" · {nu.Spanning[f].ToString("0", Nl)} V" : "") · @Amp(nu.Stroom[f], nu.StroomBerekend) A</span>
                         }
                     </p>
                     <p class="en-klein">@(nu.Tarief == 1 ? "tarief 1 (dal)" : nu.Tarief == 2 ? "tarief 2 (normaal)" : "")</p>
@@ -166,6 +166,50 @@
                 </details>
             }
 
+            @* ----- de hoogste stroom per fase per dag, laatste 31 dagen (wens gebruiker 30-11-2026) ----- *@
+            <details class="en-tabelvak" open="@(_pieken.Count > 0)">
+                <summary>Piekstroom en spanning per fase (laatste 31 dagen)</summary>
+                @if (!_piekTabel)
+                {
+                    <p class="uitleg">De piekstroom wordt bewaard zodra het script <code>Energie_Piekstroom_MariaDB.sql</code> op de database gedraaid is.</p>
+                }
+                else if (_pieken.Count == 0) { <p class="uitleg">Er zijn nog geen pieken bewaard; de eerste komt binnen vijf minuten.</p> }
+                else
+                {
+                    var hoogst = Enumerable.Range(0, 3).Select(f => _pieken.Max(p => p.Stroom[f])).ToArray();
+                    var top = hoogst.Max();
+                    <p class="uitleg">
+                        De hoogste stroom die op een dag gemeten is, met het tijdstip. De meter wordt elke paar seconden gelezen; een piek die korter duurt kan gemist zijn.
+                        @if (_pieken[0].Berekend) { <text> De meter geeft geen stroom per fase: de waarden zijn vermogen gedeeld door spanning en vallen bij motoren en omvormers te laag uit.</text> }
+                        Vetgedrukt = de hoogste van de periode per fase. Daarachter de laagste en de hoogste spanning van die dag.
+                    </p>
+                    <table class="vl-tabel en-piek">
+                        <thead><tr><th>Dag</th><th class="r">L1 (A)</th><th></th><th class="r">L2 (A)</th><th></th><th class="r">L3 (A)</th><th></th>
+                            <th class="r">L1 (V)</th><th class="r">L2 (V)</th><th class="r">L3 (V)</th></tr></thead>
+                        <tbody>
+                            @foreach (var p in _pieken)
+                            {
+                                <tr @key="p.Datum">
+                                    <td>@p.Datum.ToString("ddd d MMM", Nl)@(p.Datum.Date == DateTime.Today ? " (tot nu)" : "")</td>
+                                    @for (var f = 0; f < 3; f++)
+                                    {
+                                        var a = p.Stroom[f];
+                                        <td class="r @(a > 0 && a >= hoogst[f] ? "en-piektop" : "")">
+                                            <span class="en-piekbalk" style="@FormattableString.Invariant($"width:{(top > 0 ? a / top * 60 : 0):0.#}px")"></span>@Amp(a, p.Berekend)
+                                        </td>
+                                        <td class="en-piektijd">@(p.Tijd[f] is { } t ? t.ToString(@"hh\:mm") : "")</td>
+                                    }
+                                    @for (var f = 0; f < 3; f++)
+                                    {
+                                        <td class="r en-piekvolt">@(p.SpanningMin[f] is double laag && p.SpanningMax[f] is double hoog ? $"{laag.ToString("0.0", Nl)} – {hoog.ToString("0.0", Nl)}" : "")</td>
+                                    }
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                }
+            </details>
+
             @* ----- tarieven ----- *@
             <details class="en-tabelvak">
                 <summary>Tarieven (voor de kosten)</summary>
@@ -219,6 +263,8 @@
     private List<EnergieBlok> _blokken = new();
     private EnergieBlok? _vandaag;
     private List<EnergieTarief> _tarieven = new();
+    private List<EnergiePiek> _pieken = new();
+    private bool _piekTabel;
     private EnergieTarief _nieuw = new(0, DateTime.Today, 0, 0, 0, 0, 0);
 
     /// <summary>De tarieven wijzigen: Directie; lokaal testen (niemand ingelogd, geen werkplek) ook.</summary>
@@ -249,6 +295,8 @@
         };
         _vandaag = (await Meter.BlokkenAsync(DateTime.Today, "dag", 1)).FirstOrDefault();
         _tarieven = await Meter.TarievenAsync();
+        try { _piekTabel = await Meter.PiekAanwezigAsync(); _pieken = _piekTabel ? await Meter.PiekenAsync(31) : new(); }
+        catch { _pieken = new(); }       // de pieken mogen de rest van het scherm niet tegenhouden
         _geladenOp = DateTime.Now;
     }
 
@@ -346,6 +394,8 @@
     private static string F(double d) => d.ToString("0.#", CultureInfo.InvariantCulture);
     private static string Inv(double d) => d.ToString("0.#####", CultureInfo.InvariantCulture);
     private static string Kw(double watt) => (watt / 1000).ToString("0.00", Nl);
+    /// <summary>Ampère: uit het telegram hele ampères, berekend met één decimaal.</summary>
+    private static string Amp(double a, bool berekend) => a.ToString(berekend ? "0.0" : "0.##", Nl);
     private static string Kwh(double d) => d.ToString(d >= 100 ? "#,0" : "0.0", Nl);
     /// <summary>Gas altijd met drie decimalen, zoals de meter het geeft: het verbruik is vaak maar een fractie van een m³ (wens gebruiker 30-11-2026).</summary>
     private static string Gas(double d) => d.ToString("#,0.000", Nl);

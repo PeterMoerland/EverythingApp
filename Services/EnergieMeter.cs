@@ -10,7 +10,21 @@ namespace EverythingApp.Services;
 public record EnergieStand(DateTime Tijd, double AfnameT1, double AfnameT2, double TerugT1, double TerugT2, double? Gas, int Vermogen);
 
 /// <summary>De laatste uitlezing: de standen plus wat alleen op dit moment geldt (per fase, spanning, welk tarief loopt).</summary>
-public record EnergieNu(EnergieStand Stand, int[] Fase, double[] Spanning, int Tarief);
+public record EnergieNu(EnergieStand Stand, int[] Fase, double[] Spanning, int Tarief)
+{
+    /// <summary>De stroom per fase in ampère (30-11-2026).</summary>
+    public double[] Stroom { get; init; } = new double[3];
+    /// <summary>De meter geeft geen stroom per fase: <see cref="Stroom"/> is vermogen gedeeld door spanning (alleen het werkzame deel).</summary>
+    public bool StroomBerekend { get; init; }
+}
+
+/// <summary>De hoogste stroom per fase op één dag, met het tijdstip waarop die viel (null = onbekend).</summary>
+public record EnergiePiek(DateTime Datum, double[] Stroom, TimeSpan?[] Tijd, bool Berekend)
+{
+    /// <summary>De laagste en de hoogste spanning per fase op die dag, in volt; null = niet gemeten.</summary>
+    public double?[] SpanningMin { get; init; } = new double?[3];
+    public double?[] SpanningMax { get; init; } = new double?[3];
+}
 
 /// <summary>De prijzen vanaf een datum: euro per kWh (afname en teruglevering, tarief 1 = dal, 2 = normaal) en per m3 gas.</summary>
 public record EnergieTarief(int Id, DateTime Vanaf, double StroomT1, double StroomT2, double TerugT1, double TerugT2, double Gas);
@@ -164,12 +178,19 @@ public class EnergieMeter : BackgroundService
                  (tekst.Trim().Length == 0 ? " (het antwoord is leeg: is de P1-kabel van de meter aangesloten?)" : $" (begin van het antwoord: {Begin(tekst)})"));
         Nu = nu;
         Fout = "";
+        // een nieuwe dag: eerst de pieken van gisteren wegschrijven
+        if (TelPiek(nu) is { } gisteren)
+        {
+            try { await BewaarPiekAsync(gisteren); } catch (Exception ex) { _log.LogWarning(ex, "Energie: piekstroom bewaren mislukt"); }
+        }
         if (DateTime.Now >= _volgendeOpslag)
         {
             var n = DateTime.Now;
             _volgendeOpslag = new DateTime(n.Year, n.Month, n.Day, n.Hour, n.Minute / _opslaanMinuten * _opslaanMinuten, 0).AddMinutes(_opslaanMinuten);
             try { await BewaarAsync(nu.Stand); }
             catch (Exception ex) { _log.LogWarning(ex, "Energie: stand bewaren mislukt"); Fout = "De meterstand kon niet bewaard worden: " + ex.GetBaseException().Message; }
+            try { if (PiekVandaag() is { } piek) await BewaarPiekAsync(piek); }
+            catch (Exception ex) { _log.LogWarning(ex, "Energie: piekstroom bewaren mislukt"); }
         }
     }
 
@@ -211,10 +232,16 @@ public class EnergieMeter : BackgroundService
         double W(string code) => w.GetValueOrDefault(code);
         int Watt(string af, string terug) => (int)Math.Round((W(af) - W(terug)) * 1000);
         var stand = new EnergieStand(nu, W("1-0:1.8.1"), W("1-0:1.8.2"), W("1-0:2.8.1"), W("1-0:2.8.2"), gas, Watt("1-0:1.7.0", "1-0:2.7.0"));
-        return new EnergieNu(stand,
-            new[] { Watt("1-0:21.7.0", "1-0:22.7.0"), Watt("1-0:41.7.0", "1-0:42.7.0"), Watt("1-0:61.7.0", "1-0:62.7.0") },
-            new[] { W("1-0:32.7.0"), W("1-0:52.7.0"), W("1-0:72.7.0") },
-            (int)W("0-0:96.14.0"));
+        var fase = new[] { Watt("1-0:21.7.0", "1-0:22.7.0"), Watt("1-0:41.7.0", "1-0:42.7.0"), Watt("1-0:61.7.0", "1-0:62.7.0") };
+        var spanning = new[] { W("1-0:32.7.0"), W("1-0:52.7.0"), W("1-0:72.7.0") };
+        // de stroom per fase: 1-0:31.7.0, 51.7.0 en 71.7.0 (A; bij de meeste meters hele ampères). Geeft de meter die niet,
+        // dan vermogen gedeeld door spanning: fijner, maar alleen het werkzame deel
+        var codes = new[] { "1-0:31.7.0", "1-0:51.7.0", "1-0:71.7.0" };
+        var gemeten = codes.Any(w.ContainsKey);
+        var stroom = new double[3];
+        for (var f = 0; f < 3; f++)
+            stroom[f] = gemeten ? W(codes[f]) : spanning[f] > 50 ? Math.Round(Math.Abs(fase[f]) / spanning[f], 2) : 0;
+        return new EnergieNu(stand, fase, spanning, (int)W("0-0:96.14.0")) { Stroom = stroom, StroomBerekend = !gemeten };
     }
 
     // ------------------------------------------------------------------ bewaren en lezen van de standen
@@ -362,6 +389,162 @@ public class EnergieMeter : BackgroundService
         _tarieven = null;
     }
 
+    // ------------------------------------------------------------------ de hoogste stroom per fase per dag (30-11-2026)
+
+    private DateTime _piekDag;
+    private readonly double[] _piek = new double[3];
+    private readonly TimeSpan?[] _piekTijd = new TimeSpan?[3];
+    private readonly double?[] _uMin = new double?[3], _uMax = new double?[3];
+    private bool _piekBerekend, _piekTabel;
+
+    /// <summary>
+    /// De uitlezing meetellen in het maximum van vandaag. Geeft de pieken van de vorige dag terug als de dag net om is
+    /// (om nog weg te schrijven), anders null.
+    /// </summary>
+    private EnergiePiek? TelPiek(EnergieNu nu)
+    {
+        lock (_slot)
+        {
+            EnergiePiek? vorige = null;
+            var dag = nu.Stand.Tijd.Date;
+            if (dag != _piekDag)
+            {
+                if (_piekDag != default && (_piek.Any(a => a > 0) || _uMax.Any(u => u is not null))) vorige = Momentopname();
+                _piekDag = dag;
+                Array.Clear(_piek); Array.Clear(_piekTijd); Array.Clear(_uMin); Array.Clear(_uMax);
+            }
+            _piekBerekend = nu.StroomBerekend;
+            for (var f = 0; f < 3; f++)
+            {
+                if (nu.Stroom[f] > _piek[f]) { _piek[f] = nu.Stroom[f]; _piekTijd[f] = new TimeSpan(nu.Stand.Tijd.Hour, nu.Stand.Tijd.Minute, nu.Stand.Tijd.Second); }
+                // de spanning: 0 (of bijna) betekent dat de meter die fase niet geeft, niet dat de spanning weg is
+                var u = nu.Spanning[f];
+                if (u <= 50) continue;
+                if (_uMin[f] is not double laag || u < laag) _uMin[f] = u;
+                if (_uMax[f] is not double hoog || u > hoog) _uMax[f] = u;
+            }
+            return vorige;
+        }
+    }
+
+    /// <summary>De pieken van vandaag sinds de app draait; null = nog niets gelezen.</summary>
+    private EnergiePiek? PiekVandaag()
+    {
+        lock (_slot) return _piekDag == default ? null : Momentopname();
+    }
+
+    /// <summary>Een kopie van wat er voor <see cref="_piekDag"/> is bijgehouden. Alleen binnen het slot aanroepen.</summary>
+    private EnergiePiek Momentopname()
+        => new(_piekDag, (double[])_piek.Clone(), (TimeSpan?[])_piekTijd.Clone(), _piekBerekend)
+           { SpanningMin = (double?[])_uMin.Clone(), SpanningMax = (double?[])_uMax.Clone() };
+
+    /// <summary>Staat de tabel EnergiePiekstroom er (Energie_Piekstroom_MariaDB.sql)? In de proefstand altijd ja.</summary>
+    public async Task<bool> PiekAanwezigAsync()
+    {
+        if (_geheugen) return true;
+        if (_piekTabel || !Live) return _piekTabel;
+        await using var cn = new MySqlConnection(_cs);
+        await cn.OpenAsync();
+        await using var cmd = new MySqlCommand(
+            "SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'EnergiePiekstroom'", cn);
+        return _piekTabel = Convert.ToInt32(await cmd.ExecuteScalarAsync()) == 1;
+    }
+
+    /// <summary>
+    /// De pieken van een dag wegschrijven. Wat er al hoger stond blijft staan (de app kan die dag herstart zijn): per fase
+    /// telt het hoogste, met zijn eigen tijdstip. De tijd staat vóór de waarde: MariaDB rekent de toewijzingen op volgorde.
+    /// </summary>
+    private async Task BewaarPiekAsync(EnergiePiek p)
+    {
+        if (_geheugen || !await PiekAanwezigAsync()) return;
+        await using var cn = new MySqlConnection(_cs);
+        await cn.OpenAsync();
+        await using var cmd = new MySqlCommand(
+            "INSERT INTO `EnergiePiekstroom` (`Datum`, `L1`, `L2`, `L3`, `L1Tijd`, `L2Tijd`, `L3Tijd`, `Berekend`, `U1Min`, `U1Max`, `U2Min`, `U2Max`, `U3Min`, `U3Max`) " +
+            "VALUES (@d, @a1, @a2, @a3, @t1, @t2, @t3, @b, @n1, @x1, @n2, @x2, @n3, @x3) " +
+            "ON DUPLICATE KEY UPDATE " +
+            // de spanning: het laagste en het hoogste van wat er stond en wat er nu komt; een lege waarde telt niet mee
+            " `U1Min` = COALESCE(LEAST(`U1Min`, VALUES(`U1Min`)), `U1Min`, VALUES(`U1Min`)), `U1Max` = COALESCE(GREATEST(`U1Max`, VALUES(`U1Max`)), `U1Max`, VALUES(`U1Max`)), " +
+            " `U2Min` = COALESCE(LEAST(`U2Min`, VALUES(`U2Min`)), `U2Min`, VALUES(`U2Min`)), `U2Max` = COALESCE(GREATEST(`U2Max`, VALUES(`U2Max`)), `U2Max`, VALUES(`U2Max`)), " +
+            " `U3Min` = COALESCE(LEAST(`U3Min`, VALUES(`U3Min`)), `U3Min`, VALUES(`U3Min`)), `U3Max` = COALESCE(GREATEST(`U3Max`, VALUES(`U3Max`)), `U3Max`, VALUES(`U3Max`)), " +
+            " `L1Tijd` = IF(VALUES(`L1`) > `L1`, VALUES(`L1Tijd`), `L1Tijd`), `L1` = GREATEST(`L1`, VALUES(`L1`)), " +
+            " `L2Tijd` = IF(VALUES(`L2`) > `L2`, VALUES(`L2Tijd`), `L2Tijd`), `L2` = GREATEST(`L2`, VALUES(`L2`)), " +
+            " `L3Tijd` = IF(VALUES(`L3`) > `L3`, VALUES(`L3Tijd`), `L3Tijd`), `L3` = GREATEST(`L3`, VALUES(`L3`)), " +
+            " `Berekend` = VALUES(`Berekend`)", cn);
+        cmd.Parameters.AddWithValue("@d", p.Datum.Date);
+        for (var f = 0; f < 3; f++)
+        {
+            cmd.Parameters.AddWithValue("@a" + (f + 1), Math.Round(p.Stroom[f], 2));
+            cmd.Parameters.AddWithValue("@t" + (f + 1), (object?)p.Tijd[f] ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@n" + (f + 1), p.SpanningMin[f] is double laag ? Math.Round(laag, 1) : DBNull.Value);
+            cmd.Parameters.AddWithValue("@x" + (f + 1), p.SpanningMax[f] is double hoog ? Math.Round(hoog, 1) : DBNull.Value);
+        }
+        cmd.Parameters.AddWithValue("@b", p.Berekend);
+        await cmd.ExecuteNonQueryAsync();
+    }
+
+    /// <summary>
+    /// De hoogste stroom per fase per dag over de laatste <paramref name="dagen"/> dagen, nieuwste eerst. Vandaag telt
+    /// mee met wat er sinds het laatste bewaren nog bij kwam.
+    /// </summary>
+    public async Task<List<EnergiePiek>> PiekenAsync(int dagen = 31)
+    {
+        var lijst = new List<EnergiePiek>();
+        dagen = Math.Clamp(dagen, 1, 366);
+        if (_geheugen)
+        {
+            // de proefstand: nagemaakte pieken uit het nagemaakte verbruik
+            for (var i = 1; i < dagen; i++)
+            {
+                var dag = DateTime.Today.AddDays(-i);
+                var (last, _, _) = Sim(dag.AddHours(11));
+                var a = last / 3 / 230;
+                lijst.Add(new(dag, new[] { Math.Round(a * 1.25), Math.Round(a * 1.05), Math.Round(a * 1.4) },
+                              new TimeSpan?[] { new TimeSpan(10, 12 + i % 40, 0), new TimeSpan(11, 3 + i % 50, 0), new TimeSpan(14, i % 55, 0) }, false)
+                          { SpanningMin = new double?[] { 224.1 + i % 4, 223.6 + i % 3, 225.0 + i % 5 }, SpanningMax = new double?[] { 236.2 + i % 3, 235.4 + i % 4, 237.1 + i % 2 } });
+            }
+        }
+        else if (await PiekAanwezigAsync())
+        {
+            await using var cn = new MySqlConnection(_cs);
+            await cn.OpenAsync();
+            await using var cmd = new MySqlCommand(
+                "SELECT `Datum`, `L1`, `L2`, `L3`, `L1Tijd`, `L2Tijd`, `L3Tijd`, `Berekend`, `U1Min`, `U2Min`, `U3Min`, `U1Max`, `U2Max`, `U3Max` " +
+                "  FROM `EnergiePiekstroom` WHERE `Datum` > @van ORDER BY `Datum` DESC", cn);
+            cmd.Parameters.AddWithValue("@van", DateTime.Today.AddDays(-dagen));
+            await using var r = await cmd.ExecuteReaderAsync();
+            while (await r.ReadAsync())
+            {
+                TimeSpan? T(int i) => r.IsDBNull(i) ? null : r.GetTimeSpan(i);
+                double? U(int i) => r.IsDBNull(i) ? null : Convert.ToDouble(r.GetValue(i));
+                lijst.Add(new(r.GetDateTime(0), new[] { Convert.ToDouble(r.GetValue(1)), Convert.ToDouble(r.GetValue(2)), Convert.ToDouble(r.GetValue(3)) },
+                              new[] { T(4), T(5), T(6) }, Convert.ToInt64(r.GetValue(7)) != 0)
+                          { SpanningMin = new[] { U(8), U(9), U(10) }, SpanningMax = new[] { U(11), U(12), U(13) } });
+            }
+        }
+        else return lijst;
+
+        // vandaag: het hoogste van wat bewaard is en wat er sindsdien gelezen is
+        if (PiekVandaag() is { } nu && nu.Datum == DateTime.Today)
+        {
+            var i = lijst.FindIndex(p => p.Datum.Date == nu.Datum);
+            if (i < 0) lijst.Insert(0, nu);
+            else
+            {
+                var er = lijst[i];
+                var a = new double[3]; var t = new TimeSpan?[3]; var laag = new double?[3]; var hoog = new double?[3];
+                for (var f = 0; f < 3; f++)
+                {
+                    (a[f], t[f]) = nu.Stroom[f] > er.Stroom[f] ? (nu.Stroom[f], nu.Tijd[f]) : (er.Stroom[f], er.Tijd[f]);
+                    laag[f] = er.SpanningMin[f] is double x && nu.SpanningMin[f] is double y ? Math.Min(x, y) : er.SpanningMin[f] ?? nu.SpanningMin[f];
+                    hoog[f] = er.SpanningMax[f] is double p && nu.SpanningMax[f] is double q ? Math.Max(p, q) : er.SpanningMax[f] ?? nu.SpanningMax[f];
+                }
+                lijst[i] = new(er.Datum, a, t, nu.Berekend) { SpanningMin = laag, SpanningMax = hoog };
+            }
+        }
+        return lijst;
+    }
+
     // ------------------------------------------------------------------ de proefstand: een nagemaakte meter
 
     /// <summary>Wat een nagemaakt bedrijfspand op dit moment doet: verbruik en zonnestroom in W, gas in m3 per uur.</summary>
@@ -415,6 +598,9 @@ public class EnergieMeter : BackgroundService
         var (last, zon, _) = Sim(DateTime.Now);
         var netto = (int)Math.Round(last - zon);
         var dal = DateTime.Now.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday || DateTime.Now.Hour < 7 || DateTime.Now.Hour >= 23;
-        Nu = new EnergieNu(nu with { Vermogen = netto }, new[] { netto / 2, netto / 3, netto - netto / 2 - netto / 3 }, new[] { 231.4, 229.8, 232.1 }, dal ? 1 : 2);
+        var perFase = new[] { netto / 2, netto / 3, netto - netto / 2 - netto / 3 };
+        Nu = new EnergieNu(nu with { Vermogen = netto }, perFase, new[] { 231.4, 229.8, 232.1 }, dal ? 1 : 2)
+        { Stroom = perFase.Select(w => Math.Round(Math.Abs(w) / 230.0)).ToArray() };
+        TelPiek(Nu);
     }
 }
