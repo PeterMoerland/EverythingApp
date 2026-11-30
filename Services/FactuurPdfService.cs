@@ -61,6 +61,14 @@ public class FactuurPdfService
                     if (a.Btw.Length == 0) a.Btw = Tekst("btw") ?? "";
                     if (bv.TryGetProperty("regels", out var regels))
                         a.Regels = regels.EnumerateArray().Select(r => r.GetString() ?? "").Where(r => r.Length > 0).ToList();
+                    // het logo voor de rode balk boven een offerte (punt van Edwin, 30-11-2026); alleen een bestandsnaam, geen pad
+                    if (Tekst("offerteLogo") is { Length: > 0 } balk && balk == Path.GetFileName(balk))
+                    {
+                        var balkPad = Path.Combine(_sjablonen, "logos", balk);
+                        if (File.Exists(balkPad))
+                            a.BalkLogoDataUri = $"data:{(balk.EndsWith(".png", StringComparison.OrdinalIgnoreCase) ? "image/png" : "image/jpeg")};base64," +
+                                                Convert.ToBase64String(File.ReadAllBytes(balkPad));
+                    }
                 }
             }
         }

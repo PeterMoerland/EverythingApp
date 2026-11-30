@@ -104,7 +104,7 @@
                                             @if (r.ArtikelId is int a)
                                             {
                                                 <button type="button" class="ib-link" title="Het artikel bekijken" @onclick="() => _bekeken = a">@(r.ArtikelCode.Length > 0 ? r.ArtikelCode : "#" + a)</button>
-                                                @if (r.ViaAlias) { <small class="ib-alias" title="Gekoppeld via de aliaslijst: de naam van dit part is een alias van dit artikel">alias</small> }
+                                                @* het lapje "alias" is weg: het oranje kader om het ArtikelID zegt het al (wens gebruiker 30-11-2026) *@
                                             }
                                             @* koppelen gaat via de rechtermuisknop op de regel; de knop Zoek artikel is weg (wens gebruiker 29-11-2026) *@
                                             else { <text>geen artikel</text> }

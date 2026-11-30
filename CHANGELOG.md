@@ -7,7 +7,8 @@ Opbouw van een regel: `- **Onderdeel** — Nieuw/Verbeterd/Opgelost: wat er vera
 
 ## 30-11-2026
 
-- **Artikelen ▸ Inventor-boom** — Verbeterd: het **ArtikelID staat in een ovaal kader**, zoals in Collect Parts van de Inventor-add-in: **groen** als het onderdeel zelf een artikel is, **oranje** als het artikel bekend is via een alias. De kolommen isAssy, inInVault en VaultVersion zijn weg (verzoek van Peter)
+- **Offertes** — Verbeterd: bij een offerte van **M-Pede Robotics B.V.** is het briefhoofd van de offerte en van het offertedocument een **rode balk** met het M-Pede-logo (M-PEDE wit, ROBOTICS zwart) en de afzender uit Relaties in wit. De andere BV's houden hun eigen briefhoofd (verzoek van Edwin)
+- **Artikelen ▸ Inventor-boom** — Verbeterd: het **ArtikelID staat in een ovaal kader**, zoals in Collect Parts van de Inventor-add-in: **groen** als het onderdeel zelf een artikel is, **oranje** als het artikel bekend is via een alias. De kolommen isAssy, inInVault en VaultVersion zijn weg, net als het lapje "alias" (verzoek van Peter)
 - **Artikelen ▸ Inventor-boom** — Verbeterd: de export kies je niet meer uit een keuzelijst. De gekozen export staat op een regel met de knop **Selecteer…** erachter; die opent een venster waarin je kunt **zoeken** (nummer, samenstelling, bestand, commentaar), kunt **filteren op wie de export gemaakt heeft** en je **eigen exports kunt wissen** (na een vraag; de boom gaat mee) (verzoek van Peter)
 
 ## 29-11-2026

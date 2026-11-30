@@ -52,6 +52,12 @@ public class FactuurAfzender
 
     /// <summary>Het logo als data-URI, zodat de PDF geen bestanden van buiten nodig heeft.</summary>
     public string LogoDataUri { get; set; } = "";
+
+    /// <summary>
+    /// Het logo voor de rode balk boven een offerte, als data-URI (bedrijven.json: "offerteLogo" = bestand in logos).
+    /// Leeg = het gewone briefhoofd met <see cref="LogoDataUri"/>.
+    /// </summary>
+    public string BalkLogoDataUri { get; set; } = "";
 }
 
 /// <summary>Eén uur in de urenbijlage.</summary>

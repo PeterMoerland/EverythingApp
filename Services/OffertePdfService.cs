@@ -100,8 +100,15 @@ public class OffertePdfService
         var sb = new StringBuilder();
 
         // ---- kop: logo en afzender (Access: logo per BV links, adresrapport rechts) ----
-        sb.Append("<header class='kop'>");
-        sb.Append(a.LogoDataUri.Length > 0 ? $"<img class='logo' src='{a.LogoDataUri}' alt=''>" : $"<div class='logo-tekst'>{H(a.Naam)}</div>");
+        // Heeft de BV een logo voor de balk (bedrijven.json: offerteLogo), dan een rode balk over de breedte van het vel
+        // met dat logo en de afzender in wit (punt van Edwin, 30-11-2026); anders het briefhoofd zoals het was.
+        if (a.BalkLogoDataUri.Length > 0)
+            sb.Append($"<header class='kop balk'><img class='logo' src='{a.BalkLogoDataUri}' alt=''>");
+        else
+        {
+            sb.Append("<header class='kop'>");
+            sb.Append(a.LogoDataUri.Length > 0 ? $"<img class='logo' src='{a.LogoDataUri}' alt=''>" : $"<div class='logo-tekst'>{H(a.Naam)}</div>");
+        }
         sb.Append("<div class='afzender'>");
         sb.Append($"<div class='afz-naam'>{H(a.Naam)}</div>");
         sb.Append($"<div>{H(a.Adres)}</div><div>{H($"{a.Postcode}  {a.Plaats}".Trim())}</div>");
@@ -309,6 +316,11 @@ public class OffertePdfService
             .logo-tekst { font-size: 16pt; font-weight: 700; color: var(--kleur); }
             .afzender { font-size: 8pt; line-height: 1.45; color: #555; text-align: right; }
             .afz-naam { font-weight: 600; color: var(--kleur); font-size: 8.5pt; }
+            /* de rode balk: zo breed als de tekst. Tot de rand van het vel kan niet: Edge knipt bij het afdrukken alles in de paginamarge weg (geprobeerd 30-11-2026) */
+            .kop.balk { background: #ED1C24; padding: 5mm 6mm; align-items: center;
+                        -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+            .kop.balk .logo { max-height: 15mm; max-width: 80mm; }
+            .kop.balk .afzender, .kop.balk .afz-naam { color: #fff; }
             .adresrij { display: flex; justify-content: space-between; align-items: flex-start; margin-top: 14mm; min-height: 28mm; }
             .adres { font-size: 10.5pt; line-height: 1.4; padding-top: 2mm; }
             .klantnaam { font-weight: 600; }
