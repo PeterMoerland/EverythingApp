@@ -16,8 +16,9 @@ public interface IArtikelRepository
     /// niet altijd in de tabel terug te vinden, met id's klopt de selectie altijd.
     /// </param>
     /// <param name="nieuwsteEerst">Aflopend op artikelnummer (laatst aangemaakt boven) in plaats van op code.</param>
+    /// <param name="alleSoorten">Maakdelen en koopdelen samen; <paramref name="maakdelen"/> telt dan niet (wens gebruiker 30-11-2026).</param>
     Task<List<ArtikelRegel>> ZoekAsync(string? zoek, string? groepspad, bool maakdelen, int max,
-                                       IReadOnlyCollection<int>? groepIds = null, bool nieuwsteEerst = false);
+                                       IReadOnlyCollection<int>? groepIds = null, bool nieuwsteEerst = false, bool alleSoorten = false);
 
     /// <summary>
     /// De artikelen met precies deze code (bestelregel, wens gebruiker 23-11-2026): de MDE-code, de fabrikantcode, het
@@ -140,7 +141,7 @@ public class GeenArtikelRepository : IArtikelRepository
     public bool Beschikbaar => false;
     public Task<List<ArtikelRegel>> ZoekOpCodeAsync(string code, int? leverancierId, int max, bool begin = false) => Task.FromResult(new List<ArtikelRegel>());
     public Task<List<ArtikelRegel>> ZoekAsync(string? zoek, string? groepspad, bool maakdelen, int max,
-                                              IReadOnlyCollection<int>? groepIds = null, bool nieuwsteEerst = false)
+                                              IReadOnlyCollection<int>? groepIds = null, bool nieuwsteEerst = false, bool alleSoorten = false)
         => Task.FromResult(new List<ArtikelRegel>());
     public Task<Artikel?> GetAsync(int artikelId) => Task.FromResult<Artikel?>(null);
     public Task<List<ArtikelGroep>> GetGroepenAsync(int artikelId) => Task.FromResult(new List<ArtikelGroep>());
@@ -255,7 +256,7 @@ public class MySqlArtikelRepository : IArtikelRepository
     //  Zoeken
     // ============================================================
     public async Task<List<ArtikelRegel>> ZoekAsync(string? zoek, string? groepspad, bool maakdelen, int max,
-                                                    IReadOnlyCollection<int>? groepIds = null, bool nieuwsteEerst = false)
+                                                    IReadOnlyCollection<int>? groepIds = null, bool nieuwsteEerst = false, bool alleSoorten = false)
     {
         // '#4528' betekent: dít artikelnummer, verder niet zoeken.
         var kort = (zoek ?? "").Trim();
@@ -277,7 +278,7 @@ public class MySqlArtikelRepository : IArtikelRepository
         // Is de zoektekst alleen een nummer, dan komt het artikel met dat nummer altijd mee, ook als het aan de andere
         // kant van het vinkje Maakdelen staat (Sjoerd 27-11-2026: een samenstelling werd alleen met # ervoor gevonden).
         // Het getal komt uit int.TryParse en kan dus zo in de query.
-        var soort = maakdelen ? "(a.`Maakdeel` <> 0)" : "(a.`Maakdeel` = 0 OR a.`Maakdeel` IS NULL)";
+        var soort = alleSoorten ? "(1 = 1)" : maakdelen ? "(a.`Maakdeel` <> 0)" : "(a.`Maakdeel` = 0 OR a.`Maakdeel` IS NULL)";
         var delen = new List<string>
         {
             int.TryParse(kort, out var alsNummer) && alsNummer > 0 ? $"({soort} OR a.`ArtikelID` = {alsNummer})" : soort,

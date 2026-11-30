@@ -9,17 +9,20 @@
     <div class="cmdk-overlay" @onclick="Sluit">
         <div class="fusion-kijker ec-venster artzoek-venster" role="dialog" aria-modal="true" @onclick:stopPropagation="true">
             <div class="fusion-kijker-kop">
-                <b>Artikel zoeken</b>
-                <div class="artzoek-soort">
-                    <button class="klein @(_maakdelen ? "" : "actief")" @onclick="() => Wissel(false)">Standaard</button>
-                    <button class="klein @(_maakdelen ? "actief" : "")" @onclick="() => Wissel(true)">Maakdelen</button>
-                </div>
+                <b>@(Titel.Length > 0 ? Titel : "Artikel zoeken")</b>
+                @if (!Alle)
+                {
+                    <div class="artzoek-soort">
+                        <button class="klein @(_maakdelen ? "" : "actief")" @onclick="() => Wissel(false)">Standaard</button>
+                        <button class="klein @(_maakdelen ? "actief" : "")" @onclick="() => Wissel(true)">Maakdelen</button>
+                    </div>
+                }
                 <span style="flex:1"></span>
                 <button class="klein" @onclick="Sluit">✕</button>
             </div>
             <div class="fusion-kijker-inhoud">
                 <input @ref="_veld" class="artzoek-zoek" value="@_zoek" @oninput="Getypt" @onkeydown="Toets"
-                       placeholder="@(_maakdelen ? "Steekwoorden of nummer, bv. beugel 3mm rvs of 56083" : "Code, fabrikantcode, omschrijving of merk")" />
+                       placeholder="@(Alle ? "Nummer, code, fabrikantcode, omschrijving of merk; maak- en koopdelen" : _maakdelen ? "Steekwoorden of nummer, bv. beugel 3mm rvs of 56083" : "Code, fabrikantcode, omschrijving of merk")" />
                 <div class="uitleg artzoek-status">@_status</div>
                 <div class="artzoek-lijst-omhulsel">
                     <table class="kiezer-tabel artzoek-lijst">
@@ -50,6 +53,7 @@
             <div class="artzoek-voet">
                 <span class="uitleg">Dubbelklik of Enter = kiezen · ↑↓ = bladeren · Esc = sluiten</span>
                 <span style="flex:1"></span>
+                @if (OpNieuw.HasDelegate) { <button class="klein" title="Staat het artikel er niet bij: een nieuw artikel aanmaken" @onclick="() => OpNieuw.InvokeAsync()">Nieuw artikel…</button> }
                 <button class="klein" @onclick="Sluit">Annuleren</button>
                 <button class="primair" disabled="@(_index < 0 || _index >= _lijst.Count)" @onclick="KiesGeselecteerd">Kiezen</button>
             </div>
@@ -68,6 +72,12 @@
     /// wens gebruiker 23-11-2026). Typen of wisselen zoekt daarna gewoon.
     /// </summary>
     [Parameter] public List<ArtikelRegel>? Voorstel { get; set; }
+    /// <summary>In alle artikelen zoeken, maak- en koopdelen samen, zonder de knoppen Standaard/Maakdelen (Inventor-boom, wens gebruiker 30-11-2026).</summary>
+    [Parameter] public bool Alle { get; set; }
+    /// <summary>Een eigen titel in de kop; leeg = "Artikel zoeken".</summary>
+    [Parameter] public string Titel { get; set; } = "";
+    /// <summary>Met een ontvanger staat onderin de knop Nieuw artikel…</summary>
+    [Parameter] public EventCallback OpNieuw { get; set; }
     [Parameter] public EventCallback<int> OpGekozen { get; set; }
     [Parameter] public EventCallback OpGesloten { get; set; }
 
@@ -127,7 +137,7 @@
     {
         var mijn = ++_teller;
         var zoek = _zoek.Trim();
-        if (zoek.Length == 0 && !_maakdelen)
+        if (zoek.Length == 0 && (Alle || !_maakdelen))
         {
             // standaardartikelen zijn er duizenden: eerst iets typen
             _lijst = new(); _index = -1; _status = "Typ een code, fabrikantcode, omschrijving of merk.";
@@ -137,11 +147,11 @@
         try
         {
             // maakdelen: laatst aangemaakt boven (wens gebruiker)
-            var lijst = await Artikelen.ZoekAsync(zoek, null, _maakdelen, 100, nieuwsteEerst: _maakdelen);
+            var lijst = await Artikelen.ZoekAsync(zoek, null, _maakdelen, 100, nieuwsteEerst: _maakdelen && !Alle, alleSoorten: Alle);
             if (mijn != _teller) return;
             _lijst = lijst;
             _index = _lijst.Count > 0 ? 0 : -1;
-            _status = _lijst.Count == 0 ? $"Niets gevonden bij de {(_maakdelen ? "maakdelen" : "standaardartikelen")}."
+            _status = _lijst.Count == 0 ? $"Niets gevonden bij de {(Alle ? "artikelen" : _maakdelen ? "maakdelen" : "standaardartikelen")}."
                     : _lijst.Count >= 100 ? "De eerste 100; typ meer om te verfijnen." : $"{_lijst.Count} gevonden.";
         }
         catch (Exception ex) { _lijst = new(); _index = -1; _status = "Zoeken mislukt: " + ex.Message; }

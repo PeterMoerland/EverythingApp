@@ -1,5 +1,6 @@
 ﻿@inject InventorBoom Boom
 @inject InventorSamenstellingen Samenstellingen
+@inject IArtikelRepository Artikelen
 @inject HuidigeGebruiker Ik
 @inject IJSRuntime JS
 
@@ -91,11 +92,11 @@
                                 {
                                     var groep = _kinderen.ContainsKey(r.Volgnummer);
                                     var open = groep && _open.Contains(r.Volgnummer);
-                                    @* een regel zonder artikel is helemaal rood; de rechtermuisknop geeft daar de keuzes (wens gebruiker 29-11-2026) *@
+                                    @* een regel zonder artikel is helemaal rood; dubbelklik of het vraagteken opent het zoekscherm om te koppelen (wens gebruiker 30-11-2026) *@
                                     var zonder = r.ArtikelId is null;
-                                    <tr @key="r.Volgnummer" class="@(r.Samenstelling ? "ib-assy" : "") @(zonder ? "ib-zonder" : "") @(_menu?.Regel == r ? "ib-menurij" : "")"
-                                        title="@(zonder && MagKoppelen ? "Rechtermuisknop: koppelen aan een artikel of negeren" : null)"
-                                        @oncontextmenu="e => OpenMenu(e, r)" @oncontextmenu:preventDefault="zonder && MagKoppelen">
+                                    <tr @key="r.Volgnummer" class="@(r.Samenstelling ? "ib-assy" : "") @(zonder ? "ib-zonder" : "") @(_zoekVoor == r || _nieuwVoor == r ? "ib-menurij" : "")"
+                                        title="@(zonder && MagKoppelen ? "Dubbelklik of klik op het vraagteken: koppelen aan een artikel" : null)"
+                                        @ondblclick="() => OpenKoppelen(r, false)">
                                         <td style="@($"padding-left:{diepte * 16 + 6}px")">
                                             @if (groep) { <button type="button" class="ib-pijl" aria-expanded="@open" title="@(open ? "Dichtklappen" : "Openklappen")" @onclick="() => Wissel(r.Volgnummer)">@(open ? "▾" : "▸")</button> }
                                             else { <span class="ib-pijl"></span> }
@@ -114,7 +115,7 @@
                                                 <button type="button" class="ib-link" title="Het artikel bekijken" @onclick="() => _bekeken = a">@(r.ArtikelCode.Length > 0 ? r.ArtikelCode : "#" + a)</button>
                                                 @* het lapje "alias" is weg: het oranje kader om het ArtikelID zegt het al (wens gebruiker 30-11-2026) *@
                                             }
-                                            @* koppelen gaat via de rechtermuisknop op de regel; de knop Zoek artikel is weg (wens gebruiker 29-11-2026) *@
+                                            @* koppelen gaat via een dubbelklik op de regel of het vraagteken achteraan (wens gebruiker 30-11-2026) *@
                                             else { <text>geen artikel</text> }
                                         </td>
                                         <td>@r.Partnummer</td>
@@ -128,6 +129,12 @@
                                             {
                                                 <button type="button" class="ib-nr @(r.ViaAlias ? "ib-nr-alias" : "ib-nr-eigen")" @onclick="() => _bekeken = bekijk"
                                                         title="@(r.ViaAlias ? "Bekend via een alias: de naam van dit part is een alias van dit artikel. Klik om het artikel te bekijken" : "Dit onderdeel is zelf dit artikel. Klik om het artikel te bekijken")">@bekijk</button>
+                                            }
+                                            else
+                                            {
+                                                @* geen artikel: een ovaal met een vraagteken; klik = koppelen aan een bestaand of een nieuw artikel (wens gebruiker 30-11-2026) *@
+                                                <button type="button" class="ib-nr ib-nr-vraag" @onclick="() => OpenKoppelen(r, true)" @ondblclick:stopPropagation
+                                                        title="@(MagKoppelen ? "Geen artikel. Klik om een artikel te zoeken en te koppelen, of een nieuw artikel aan te maken" : "Geen artikel. Koppelen mag alleen Artikelbeheer of Directie")">?</button>
                                             }
                                         </td>
                                     </tr>
@@ -235,7 +242,7 @@
                     @if (plan.Zonder.Count > 0)
                     {
                         <div class="ib-impblok">
-                            <b>@plan.Zonder.Count regels hebben geen artikel</b> en kunnen niet in de artikeldatabase. Koppel ze in de boom (rechtermuisknop), of sla ze over.
+                            <b>@plan.Zonder.Count regels hebben geen artikel</b> en kunnen niet in de artikeldatabase. Koppel ze in de boom (dubbelklik op de regel of het vraagteken), of sla ze over.
                             <ul>
                                 @foreach (var z in plan.Zonder.Take(_impAlles ? 500 : 8)) { <li>@z</li> }
                             </ul>
@@ -299,36 +306,53 @@
     </div>
 }
 
-@* het rechtermuismenu van een regel zonder artikel. Koppelen aan een bestaand artikel werkt (via de aliaslijst);
-   een nieuw artikel maken en negeren staan er al, maar worden later uitgewerkt (wens gebruiker 29-11-2026) *@
-@if (Open && _menu is { } mn)
-{
-    <div class="wk-menuscherm" @onclick="() => _menu = null" @oncontextmenu="() => _menu = null" @oncontextmenu:preventDefault="true"></div>
-    <div class="wk-menu" role="menu" style="@($"left:min({mn.X}px, calc(100vw - 350px));top:min({mn.Y}px, calc(100vh - 170px))")">
-        <div class="wk-menukop">@Naam(mn.Regel)</div>
-        <button type="button" role="menuitem" disabled="@(_bezig || mn.Regel.Partnummer.Length == 0)"
-                title="@(mn.Regel.Partnummer.Length == 0 ? "Deze regel heeft geen naam om als alias te gebruiken" : "Het artikel opzoeken; de naam van dit part wordt een alias van dat artikel")"
-                @onclick="() => { _zoekVoor = mn.Regel; _menu = null; }">Koppelen aan een bestaand artikel…</button>
-        <button type="button" role="menuitem" @onclick='() => NogNiet("Een nieuw artikel maken en koppelen")'>Koppelen aan een nieuw artikel…</button>
-        <div class="wk-menustreep" role="separator"></div>
-        <button type="button" role="menuitem" @onclick='() => NogNiet("Negeren")'>Negeren</button>
-    </div>
-}
-
 @* het plaatje groot, bij de muis naast de miniatuur waar je op staat (wens gebruiker 29-11-2026) *@
-@if (Open && _plaatje is { } pl && _menu is null)
+@if (Open && _plaatje is { } pl)
 {
     <div class="ib-plaatje" style="@($"left:min({pl.X + 26}px, calc(100vw - 290px));top:clamp(8px, {pl.Y - 135}px, calc(100vh - 290px))")">
         <img src="@pl.Bron" alt="" />
     </div>
 }
 
+@* een nieuw artikel voor een regel zonder artikel; daarna wordt de naam van het part een alias van dat artikel (wens gebruiker 30-11-2026) *@
+@if (Open && _nieuwVoor is { } nv)
+{
+    <div class="cmdk-overlay midden">
+        <div class="factuurvenster of-nieuw" role="dialog" aria-label="Nieuw artikel">
+            <header class="bijlagekop"><h2>Nieuw artikel</h2><button class="klein" disabled="@_bezig" @onclick="TerugNaarZoeken">✕</button></header>
+            <div class="factuurvenster-inhoud">
+                <p class="ib-nieuwuitleg">Voor <b>@nv.Partnummer</b> uit Inventor. Na het aanmaken wordt die naam een alias van het nieuwe artikel, zodat alle regels met deze naam als dit artikel tellen.</p>
+                @if (_nieuwFout is { Length: > 0 }) { <p class="melding fout">@_nieuwFout</p> }
+                <div class="wn-velden een-kolom">
+                    <div class="wn-veld"><label>MDE-artikelcode</label><input value="@_nieuwCode" maxlength="45" @oninput="e => _nieuwCode = (string?)e.Value ?? string.Empty" /></div>
+                    <div class="wn-veld"><label>Omschrijving</label><input value="@_nieuwOmschrijving" maxlength="250" @oninput="e => _nieuwOmschrijving = (string?)e.Value ?? string.Empty" /></div>
+                    <div class="wn-veld"><label>Code fabrikant</label><input value="@_nieuwFabrikant" maxlength="45" @oninput="e => _nieuwFabrikant = (string?)e.Value ?? string.Empty" /></div>
+                    <div class="wn-veld"><label>Merk</label><MerkKiezer @bind-Waarde="_nieuwMerk" /></div>
+                    <div class="wn-veld">
+                        <label>Groep</label>
+                        <span class="po-regel"><span>@(_nieuwGroepNaam.Length > 0 ? _nieuwGroepNaam : "— geen groep —")</span>
+                            <button class="klein" @onclick="() => _groepKiezerOpen = true">Kies…</button></span>
+                    </div>
+                </div>
+                <div class="btngroep-rand">
+                    <span class="groei"></span>
+                    <button class="klein" disabled="@_bezig" title="Terug naar het zoekscherm" @onclick="TerugNaarZoeken">Annuleren</button>
+                    <button class="primair" disabled="@(_bezig || _nieuwCode.Trim().Length == 0 || _nieuwOmschrijving.Trim().Length == 0)" @onclick="MaakNieuw">Aanmaken en koppelen</button>
+                </div>
+            </div>
+        </div>
+    </div>
+    <GroepenKiezer Open="_groepKiezerOpen" Titel="Groep van het nieuwe artikel" OpKeuze="GroepGekozen" OpSluiten="() => _groepKiezerOpen = false" />
+}
+
 @* het artikel van een regel bekijken: het gewone artikelvenster (ook in Bestellingen) *@
 <ArtikelVenster ArtikelId="@(Open ? _bekeken : null)" Sluiten="() => _bekeken = null" />
 
-@* het bestaande artikelzoekvenster (ook bij bestelregels); begint met de naam van het part *@
-<ArtikelZoekVenster Open="_zoekVoor is not null" Zoek="@(_zoekVoor?.Partnummer ?? string.Empty)" Maakdelen="false"
-                    OpGekozen="KoppelAlias" OpGesloten="() => _zoekVoor = null" />
+@* het ene scherm voor het koppelen: het artikelzoekvenster (ook bij bestelregels), hier over alle artikelen (maak- en
+   koopdelen) en met de knop Nieuw artikel; begint met de naam van het part (wens gebruiker 30-11-2026) *@
+<ArtikelZoekVenster Open="_zoekVoor is not null" Zoek="@(_zoekVoor?.Partnummer ?? string.Empty)" Alle="true"
+                    Titel="@("Koppelen aan een artikel: " + (_zoekVoor?.Partnummer ?? string.Empty))"
+                    OpGekozen="KoppelAlias" OpNieuw="NieuwVanuitZoeken" OpGesloten="() => _zoekVoor = null" />
 
 @code {
     // ---- de artikeldatabase bijwerken met deze export (wens gebruiker 30-11-2026) ----
@@ -339,7 +363,7 @@
     private async Task OpenImport()
     {
         if (!MagKoppelen || _gekozen == 0) return;
-        _imp = true; _impOverslaan = false; _impAlles = false; _menu = null; _plaatje = null;
+        _imp = true; _impOverslaan = false; _impAlles = false; _plaatje = null;
         await LaadPlan();
     }
 
@@ -438,21 +462,104 @@
     /// <summary>Het artikel dat in het artikelvenster bekeken wordt; null = dicht.</summary>
     private int? _bekeken;
 
-    // ---- het rechtermuismenu van een regel zonder artikel (wens gebruiker 29-11-2026) ----
-    private (InventorRegel Regel, int X, int Y)? _menu;
-
-    private void OpenMenu(MouseEventArgs e, InventorRegel r)
+    /// <summary>Het zoekscherm openen voor een regel zonder artikel: dubbelklik op de regel of klik op het vraagteken.
+    /// Het rechtermuismenu en de keuze Negeren zijn vervallen (wens gebruiker 30-11-2026).</summary>
+    private void OpenKoppelen(InventorRegel r, bool zegWaarom)
     {
-        if (r.ArtikelId is not null || !MagKoppelen) return;
-        _menu = (r, (int)e.ClientX, (int)e.ClientY);
+        if (r.ArtikelId is not null || _bezig) return;
+        if (!MagKoppelen)
+        {
+            if (zegWaarom) { _melding = "Koppelen aan een artikel mag alleen wie Artikelbeheer of Directie heeft."; _meldingFout = false; }
+            return;
+        }
+        if (r.Partnummer.Length == 0)
+        {
+            _melding = "Deze regel heeft geen naam om als alias te gebruiken en kan niet gekoppeld worden."; _meldingFout = false;
+            return;
+        }
+        _plaatje = null;
+        _zoekVoor = r;
     }
 
-    /// <summary>Een keuze die al in het menu staat maar nog uitgewerkt moet worden.</summary>
-    private void NogNiet(string wat)
+    // ---- een nieuw artikel voor een regel zonder artikel (wens gebruiker 30-11-2026) ----
+    private InventorRegel? _nieuwVoor;
+    private string _nieuwCode = "", _nieuwOmschrijving = "", _nieuwFabrikant = "", _nieuwGroepNaam = "";
+    private int? _nieuwMerk, _nieuwGroep;
+    private bool _groepKiezerOpen;
+    private string? _nieuwFout;
+
+    /// <summary>Het formulier openen met een voorstel uit Inventor: de code is de naam van het part, de omschrijving die van het model.</summary>
+    private void OpenNieuw(InventorRegel r)
     {
-        _menu = null;
-        _melding = wat + " is nog niet gebouwd; dat komt later.";
-        _meldingFout = false;
+        if (!MagKoppelen || r.Partnummer.Length == 0) return;
+        _nieuwCode = r.Partnummer.Length <= 45 ? r.Partnummer : "";
+        _nieuwOmschrijving = r.Omschrijving.Length > 0 ? r.Omschrijving : r.Partnummer;
+        _nieuwFabrikant = ""; _nieuwMerk = null; _nieuwGroep = null; _nieuwGroepNaam = ""; _nieuwFout = null;
+        _nieuwVoor = r;
+    }
+
+    /// <summary>De knop Nieuw artikel… in het zoekscherm: het zoekscherm maakt plaats voor het formulier.</summary>
+    private void NieuwVanuitZoeken()
+    {
+        var regel = _zoekVoor;
+        _zoekVoor = null;
+        if (regel is not null) OpenNieuw(regel);
+    }
+
+    /// <summary>Annuleren in het formulier: terug naar het zoekscherm van dezelfde regel.</summary>
+    private void TerugNaarZoeken()
+    {
+        if (_bezig) return;
+        var regel = _nieuwVoor;
+        _nieuwVoor = null;
+        _groepKiezerOpen = false;
+        _zoekVoor = regel;
+    }
+
+    private void GroepGekozen(Groepknoop? g)
+    {
+        _groepKiezerOpen = false;
+        if (g is null) return;
+        _nieuwGroep = g.Id;
+        _nieuwGroepNaam = g.Naam;
+    }
+
+    /// <summary>Het artikel aanmaken en daarna de naam van het part als alias erbij zetten. Het zijn twee stappen:
+    /// lukt de alias niet, dan bestaat het artikel wel en zegt de melding dat.</summary>
+    private async Task MaakNieuw()
+    {
+        var regel = _nieuwVoor;
+        if (regel is null || !MagKoppelen || _bezig) return;
+        _bezig = true;
+        _nieuwFout = null;
+        int id;
+        try
+        {
+            id = await Artikelen.NieuwArtikelAsync(_nieuwCode.Trim(), _nieuwOmschrijving.Trim(), _nieuwMerk,
+                                                   _nieuwFabrikant.Trim().Length > 0 ? _nieuwFabrikant.Trim() : null, _nieuwGroep, Ik.WerknemerId);
+        }
+        catch (Exception ex) { _nieuwFout = "Aanmaken mislukt: " + ex.GetBaseException().Message; _bezig = false; return; }
+        _nieuwVoor = null;
+        try
+        {
+            await Boom.AliasToevoegenAsync(id, regel.Partnummer, Ik.WerknemerId);
+            _melding = $"Artikel {id} ({_nieuwCode.Trim()}) aangemaakt en gekoppeld aan \"{regel.Partnummer}\".";
+            _meldingFout = false;
+        }
+        catch (Exception ex)
+        {
+            _melding = $"Artikel {id} is aangemaakt, maar koppelen lukte niet: {ex.GetBaseException().Message} Koppel de regel via Koppelen aan een bestaand artikel.";
+            _meldingFout = true;
+        }
+        try
+        {
+            var open = _open.ToList();
+            await Laad();
+            _open.Clear();
+            foreach (var o in open) _open.Add(o);      // de boom blijft staan zoals hij stond
+        }
+        catch (Exception ex) { _melding += " De boom kon niet opnieuw geladen worden: " + ex.GetBaseException().Message; _meldingFout = true; }
+        _bezig = false;
     }
 
     /// <summary>Aliassen toevoegen mag wie artikelen mag bewerken (Artikelbeheer of Directie), zoals in Artikelen.</summary>
@@ -523,7 +630,7 @@
     private string _kzZoek = "", _kzDoor = "";
     private string? _kzMelding;
 
-    private void OpenKiezer() { _kiezer = true; _kzMelding = null; _plaatje = null; _menu = null; }
+    private void OpenKiezer() { _kiezer = true; _kzMelding = null; _plaatje = null; }
 
     /// <summary>De gekozen export op één regel, zoals hij boven de boom staat.</summary>
     private static string Regel(InventorExport e)
