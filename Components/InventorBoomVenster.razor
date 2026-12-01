@@ -805,11 +805,28 @@
     private string _kzZoek = "", _kzDoor = "";
     private string? _kzMelding;
 
-    private void OpenKiezer() { _kiezer = true; _kzMelding = null; _plaatje = null; }
+    /// <summary>
+    /// Het keuzevenster openen en de lijst opnieuw ophalen: er kan intussen een export uit Inventor bij gekomen zijn
+    /// (wens gebruiker 1-12-2026). Het venster staat er meteen met de oude lijst; lukt ophalen niet, dan blijft die staan.
+    /// </summary>
+    private async Task OpenKiezer()
+    {
+        _kiezer = true; _kzMelding = null; _plaatje = null;
+        try { _exports = await Boom.ExportsAsync(); }
+        catch (Exception ex) { _kzMelding = "De lijst verversen lukte niet: " + ex.GetBaseException().Message; _kzFout = true; }
+    }
 
     /// <summary>De gekozen export op één regel, zoals hij boven de boom staat.</summary>
     private static string Regel(InventorExport e)
-        => $"#{e.Id} · {Titel(e)} — {(e.Door.Length > 0 ? e.Door : "onbekend")}, {e.Op?.ToString("d-M-yyyy HH:mm") ?? "zonder datum"} ({e.Regels} regels)";
+        => $"#{e.Id} · {Titel(e)} — {(e.Door.Length > 0 ? e.Door : "onbekend")}, {e.Op?.ToString("d-M-yyyy HH:mm") ?? "zonder datum"} ({e.Regels} regels)"
+           + (KortCommentaar(e) is { Length: > 0 } c ? " · " + c : "");
+
+    /// <summary>Het commentaar op één regel (regeleinden worden spaties), hooguit 80 tekens; voor het keuzevak (wens gebruiker 1-12-2026).</summary>
+    private static string KortCommentaar(InventorExport e)
+    {
+        var t = string.Join(' ', (e.Commentaar ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        return t.Length <= 80 ? t : t[..79] + "…";
+    }
 
     /// <summary>Wie er exports gemaakt hebben, op naam; 0 = onbekend.</summary>
     private IEnumerable<(int Id, string Naam)> Makers()
