@@ -20,6 +20,13 @@ public record InventorRegel(int Volgnummer, int? Ouder, int Niveau, int Aantal, 
 }
 
 /// <summary>
+/// Een eerdere bestelregel met dezelfde code, om bij een nieuw artikel de omschrijving, de leverancier en de prijs
+/// over te nemen (wens gebruiker 1-12-2026). <see cref="Prijs"/> = wat er per eenheid betaald is (na korting).
+/// </summary>
+public record EerderBesteld(int OrderId, DateTime? Datum, int LeverancierId, string Leverancier, string Partnummer,
+                            string Omschrijving, decimal Aantal, string Eenheid, decimal Prijs);
+
+/// <summary>
 /// De samenstellingen die uit Inventor zijn geëxporteerd (knop Stuklijst van de Inventor-add-in), om te bekijken in
 /// Artikelen ▸ Inventor-boom (wens gebruiker 25-11-2026). Twee tabellen (26-11-2026): InventorAssemblyExport = een
 /// regel per export (wie, wanneer, welke samenstelling, commentaar) en InventorAssemblyTree = de boom, met
@@ -183,6 +190,46 @@ public class InventorBoom
         await using var cmd = new MySqlCommand("SELECT `Thumbnail` FROM `InventorAssemblyTree` WHERE `InventorAssemblyTreeID` = @id", cn);
         cmd.Parameters.AddWithValue("@id", regelId);
         return await cmd.ExecuteScalarAsync() as byte[];
+    }
+
+    /// <summary>
+    /// Bestelregels waar deze tekst in het bestelnummer of de omschrijving staat, nieuwste eerst; geannuleerde orders
+    /// (status 7) doen niet mee. De prijs is het regeltotaal gedeeld door het aantal, anders de brutoprijs. Alleen lezen.
+    /// </summary>
+    public async Task<List<EerderBesteld>> EerderBesteldAsync(string zoek, int max = 8)
+    {
+        var lijst = new List<EerderBesteld>();
+        zoek = (zoek ?? "").Trim();
+        if (zoek.Length < 2 || !Beschikbaar) return lijst;
+        // in een LIKE zijn %, _ en de backslash stuurtekens
+        var patroon = "%" + zoek.Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_") + "%";
+        await using var cn = new MySqlConnection(_cs);
+        await cn.OpenAsync();
+        await using var cmd = new MySqlCommand(
+            "SELECT i.`Order-id`, COALESCE(o.`Ordered date`, o.`Creation date`), COALESCE(o.`Supplier`, 0), COALESCE(r.`name`, ''), " +
+            "       COALESCE(i.`Partnumber`, ''), COALESCE(i.`Description`, ''), COALESCE(i.`Quantity ordered`, 0), COALESCE(v.`Units`, ''), " +
+            "       COALESCE(i.`Grossprice per VE`, 0), COALESCE(i.`Totalprice`, 0) " +
+            "  FROM `Orderitems` i " +
+            "  JOIN `Orders` o ON o.`Order-id` = i.`Order-id` " +
+            "  LEFT JOIN `Relations` r ON r.`id_supplier` = o.`Supplier` " +
+            "  LEFT JOIN `VE` v ON v.`VE-ID` = i.`VE-id` " +
+            " WHERE (i.`Partnumber` LIKE @p OR i.`Description` LIKE @p) AND COALESCE(o.`Status`, 0) <> 7 " +
+            "   AND COALESCE(i.`ToBeDeleted`, 0) = 0 " +
+            " ORDER BY (i.`Partnumber` = @x) DESC, i.`Orderitem-id` DESC LIMIT @max", cn);
+        cmd.Parameters.AddWithValue("@p", patroon);
+        cmd.Parameters.AddWithValue("@x", zoek);
+        cmd.Parameters.AddWithValue("@max", max);
+        await using var rd = await cmd.ExecuteReaderAsync();
+        while (await rd.ReadAsync())
+        {
+            var aantal = Convert.ToDecimal(rd.GetValue(6));
+            var bruto = Convert.ToDecimal(rd.GetValue(8));
+            var totaal = Convert.ToDecimal(rd.GetValue(9));
+            var prijs = aantal > 0 && totaal > 0 ? Math.Round(totaal / aantal, 4) : bruto;
+            lijst.Add(new EerderBesteld(Convert.ToInt32(rd.GetValue(0)), rd.IsDBNull(1) ? null : rd.GetDateTime(1), Convert.ToInt32(rd.GetValue(2)),
+                                        rd.GetString(3), rd.GetString(4), rd.GetString(5), aantal, Convert.ToString(rd.GetValue(7)) ?? "", prijs));
+        }
+        return lijst;
     }
 
     /// <summary>

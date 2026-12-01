@@ -5,6 +5,10 @@ app staat hij meestal dezelfde of de volgende werkdag. Ideeën of fouten? Gebrui
 
 Opbouw van een regel: `- **Onderdeel** — Nieuw/Verbeterd/Opgelost: wat er veranderd is (verzoek van …)`.
 
+## 1-12-2026
+
+- **Artikelen ▸ Inventor-boom** — Nieuw: bij **Nieuw artikel** zoekt de app in de **bestellingen** naar de code; van een eerdere bestelregel neem je met één klik de omschrijving, de leverancier, zijn artikelnummer en de prijs over (verzoek van Peter)
+
 ## 30-11-2026
 
 - **Artikelen** — Opgelost: het tabblad **Alias** van een artikel was altijd leeg; het toont nu de aliassen, ook die uit de Inventor-boom, en je kunt er een alias **wissen** (melding en verzoek van Peter)

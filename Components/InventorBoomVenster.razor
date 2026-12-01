@@ -324,6 +324,35 @@
             <div class="factuurvenster-inhoud">
                 <p class="ib-nieuwuitleg">Voor <b>@nv.Partnummer</b> uit Inventor. Na het aanmaken wordt die naam een alias van het nieuwe artikel, zodat alle regels met deze naam als dit artikel tellen.</p>
                 @if (_nieuwFout is { Length: > 0 }) { <p class="melding fout">@_nieuwFout</p> }
+                @* eerdere bestelregels met deze code: omschrijving, leverancier en prijs overnemen (wens gebruiker 1-12-2026) *@
+                <div class="ib-besteld">
+                    <div class="ib-besteldkop">
+                        <b>Eerder besteld</b>
+                        <button class="klein" disabled="@(_besteldBezig || _nieuwCode.Trim().Length < 2)" title="In de bestellingen zoeken naar de MDE-artikelcode hierboven"
+                                @onclick="ZoekBesteld">@(_besteldBezig ? "Zoeken…" : "Zoek in bestellingen")</button>
+                        <span class="uitleg">@_besteldStatus</span>
+                    </div>
+                    @if (_besteld.Count > 0)
+                    {
+                        <table class="kiezer-tabel ib-besteldtabel">
+                            <thead><tr><th>Datum</th><th>Leverancier</th><th>Bestelnummer</th><th>Omschrijving</th><th class="ib-getal">Aantal</th><th class="ib-getal">Prijs</th><th></th></tr></thead>
+                            <tbody>
+                                @foreach (var b in _besteld)
+                                {
+                                    <tr>
+                                        <td>@(b.Datum?.ToString("d-M-yyyy"))</td>
+                                        <td>@b.Leverancier</td>
+                                        <td>@b.Partnummer</td>
+                                        <td>@b.Omschrijving</td>
+                                        <td class="ib-getal">@b.Aantal.ToString("0.##", Nl) @b.Eenheid</td>
+                                        <td class="ib-getal">€ @b.Prijs.ToString("N2", Nl)</td>
+                                        <td><button class="klein" title="Omschrijving, leverancier, artikelnummer en prijs van deze regel in het formulier zetten" @onclick="() => NeemOver(b)">Overnemen</button></td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    }
+                </div>
                 <div class="wn-velden een-kolom">
                     <div class="wn-veld"><label>MDE-artikelcode</label><input value="@_nieuwCode" maxlength="45" @oninput="e => _nieuwCode = (string?)e.Value ?? string.Empty" /></div>
                     <div class="wn-veld"><label>Omschrijving</label><input value="@_nieuwOmschrijving" maxlength="250" @oninput="e => _nieuwOmschrijving = (string?)e.Value ?? string.Empty" /></div>
@@ -545,6 +574,40 @@
         return decimal.TryParse(t, System.Globalization.NumberStyles.Number, Nl, out var d) && d >= 0 ? d : null;
     }
 
+    // ---- eerdere bestelregels met deze code (wens gebruiker 1-12-2026) ----
+    private List<EerderBesteld> _besteld = new();
+    private string _besteldStatus = "";
+    private bool _besteldBezig;
+
+    /// <summary>In de bestellingen zoeken naar de code in het formulier (bestelnummer of omschrijving van een bestelregel).</summary>
+    private async Task ZoekBesteld()
+    {
+        var zoek = _nieuwCode.Trim();
+        if (zoek.Length < 2 || _besteldBezig) return;
+        _besteldBezig = true;
+        _besteldStatus = "";
+        try
+        {
+            _besteld = await Boom.EerderBesteldAsync(zoek);
+            _besteldStatus = _besteld.Count == 0 ? $"Niets gevonden in de bestellingen bij \"{zoek}\"."
+                           : _besteld.Count >= 8 ? "De laatste 8 bestelregels; kies er een om over te nemen."
+                           : $"{_besteld.Count} bestelregel{(_besteld.Count == 1 ? "" : "s")} gevonden; kies er een om over te nemen.";
+        }
+        catch (Exception ex) { _besteld = new(); _besteldStatus = "Zoeken mislukt: " + ex.GetBaseException().Message; }
+        _besteldBezig = false;
+        StateHasChanged();
+    }
+
+    /// <summary>De gegevens van een bestelregel in het formulier zetten; daarna kan alles nog aangepast worden.</summary>
+    private void NeemOver(EerderBesteld b)
+    {
+        if (b.Omschrijving.Length > 0) _nieuwOmschrijving = b.Omschrijving.Length <= 250 ? b.Omschrijving : b.Omschrijving[..250];
+        if (b.LeverancierId > 0) { _nieuwLev = new Keuze(b.LeverancierId, b.Leverancier); _levZoek = ""; _levTreffers = new(); }
+        if (b.Partnummer.Length > 0) _nieuwLevNr = b.Partnummer.Length <= 100 ? b.Partnummer : b.Partnummer[..100];
+        if (b.Prijs > 0) _nieuwPrijs = b.Prijs.ToString("0.00##", Nl);
+        _besteldStatus = $"Overgenomen van order {b.OrderId}; pas aan wat niet klopt.";
+    }
+
     /// <summary>Leveranciers zoeken terwijl je typt, zoals op het tabblad Leveranciers van een artikel.</summary>
     private async Task LeverancierZoekGetypt(ChangeEventArgs e)
     {
@@ -564,6 +627,8 @@
         _nieuwOmschrijving = r.Omschrijving.Length > 0 ? r.Omschrijving : r.Partnummer;
         _nieuwFabrikant = ""; _nieuwMerk = null; _nieuwGroep = null; _nieuwGroepNaam = ""; _nieuwFout = null;
         _nieuwLev = null; _nieuwLevNr = ""; _nieuwPrijs = ""; _levZoek = ""; _levTreffers = new();
+        _besteld = new(); _besteldStatus = "";
+        _ = ZoekBesteld();                              // meteen kijken of deze code al eens besteld is
         _nieuwVoor = r;
     }
 

@@ -4747,6 +4747,11 @@ html[data-thema="donker"] .ib-impchip.anders { color: #f0b860; }
 html[data-thema="donker"] .ib-nr.ib-nr-vraag { background: #2a1615; border-color: #ffb4ae; color: #ffb4ae; }
 .ib-nieuwuitleg { margin: 0 0 .7rem; }
 .ib-prijs { max-width: 8rem; text-align: right; }
+/* Nieuw artikel: eerdere bestelregels met deze code (wens gebruiker 1-12-2026) */
+.ib-besteld { margin: 0 0 .8rem; }
+.ib-besteldkop { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; margin-bottom: .3rem; }
+.ib-besteldtabel { width: 100%; font-size: .9em; }
+.ib-besteldtabel td { vertical-align: top; }
 .ib-nr:hover, .ib-nr:focus-visible { filter: brightness(.94); }
 html[data-thema="donker"] .ib-nr { border-color: #e6e6e6; color: #f2f2f2; }
 html[data-thema="donker"] .ib-nr-eigen { background: #2f5a34; }
