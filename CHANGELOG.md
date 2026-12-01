@@ -7,6 +7,7 @@ Opbouw van een regel: `- **Onderdeel** — Nieuw/Verbeterd/Opgelost: wat er vera
 
 ## 1-12-2026
 
+- **Artikelen ▸ Inventor-boom** — Nieuw: een onderdeel dat geen artikel hoeft te zijn kun je **negeren (dummy)**. In het koppelscherm van een rode regel staat de knop **Negeren (dummy)…**; je kiest of het alleen onder die samenstelling geldt of overal, en kunt een reden opgeven. De regel is daarna grijs met een ovaal **dummy** en komt niet in de artikelsamenstelling; een genegeerde samenstelling neemt alles eronder mee. Het geldt ook voor volgende exports. **Herstellen**: klik op het ovaal. Eerst het script `InventorNegeer_MariaDB.sql` draaien (verzoek van Peter)
 - **Artikelen ▸ Inventor-boom** — Verbeterd: een **dubbelklik op een regel met een artikel** toont dat artikel met foto en gegevens, zoals een klik op het groene of oranje ovaal; een dubbelklik op een rode regel opent nog steeds het koppelscherm (verzoek van Peter)
 - **Artikelen ▸ Inventor-boom** — Verbeterd: het **commentaar** van de export staat ook in het keuzevak boven de boom, en de lijst met exports wordt opnieuw opgehaald als je hem opent, zodat een nieuwe export uit Inventor er meteen bij staat (verzoek van Peter)
 - **Artikelen ▸ Inventor-boom** — Verbeterd: het koppelscherm toont rechts het **plaatje** van het gekozen artikel (met het plaatje uit Inventor erboven) en de kolommen **Materiaal** en **Bewerkingen**; ook het formulier **Nieuw artikel** toont het plaatje en het materiaal uit Inventor (verzoek van Peter)

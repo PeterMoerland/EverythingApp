@@ -63,7 +63,7 @@ public class InventorSamenstellingen
         }
 
         var invoer = regels.Select(r => new InvImpInvoer(r.Volgnummer, r.Ouder, r.Aantal,
-                                                       r.ArtikelId is int a && bestaat.Contains(a) ? a : null, Naam(r))).ToList();
+                                                       r.ArtikelId is int a && bestaat.Contains(a) ? a : null, Naam(r), r.Dummy)).ToList();
 
         // wat er nu onder de samenstellingen van deze export staat
         var nummers = invoer.Select(r => r.Volgnummer).ToHashSet();

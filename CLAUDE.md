@@ -586,6 +586,26 @@ i.v.m. 1Password".
   bij een ander artikel staat wordt geweigerd. Recht: Artikelbeheer of Directie. **Niet getest:** het schrijven
   (lokaal geen login, en het zou in de echte aliaslijst schrijven).
   **Later:** hieruit artikelsamenstellingen maken, aangevuld met wat niet in Inventor getekend is (kabels).
+  **Negeren, "dummy" (wens gebruiker 1-12-2026; script `InventorNegeer_MariaDB.sql`, zelf draaien):** een rode regel
+  kan genegeerd worden: knop **Negeren (dummy)…** in het koppelscherm (`ArtikelZoekVenster.OpNegeer`), dan een
+  dialoogje met **alleen onder deze samenstelling** of **overal** en een optionele reden. De regel is dan grijs
+  (`ib-dummy`), heeft een ovaal "dummy" (klik of dubbelklik = herstellen, na een vraag) en doet niet mee in
+  Artikeldatabase bijwerken (`InvImpInvoer.Genegeerd`; `InvImpPlan.Genegeerd` telt ze). Tabel **`InventorNegeer`**
+  (`OuderReferentie`, `Referentie`, `Partnummer`, `Reden`, `Door`, `Op`): de sleutel is het **bestand uit Inventor**
+  (`InventorAssemblyTree.InventorReference` = GUID + bestandsnaam, sinds 30-11-2026), niet de regel van een export, zodat
+  het voor elke volgende export geldt. Bewust niet de GUID alleen: een kopie van een part houdt de GUID van het
+  origineel. `OuderReferentie` leeg = overal; `Referentie` leeg = op naam, voor een regel zonder bestand (virtuele
+  component, of een export van voor 30-11-2026). De hoofdsamenstelling van de export staat er bewust niet in (voorstel
+  van de gebruiker was assembly + ouder + part): een dummy onder samenstelling P is dat in elke machine waar P in zit.
+  Het rekenwerk staat in `Services/InventorNegeren.cs` (`Past`, `Bepaal`; zonder database): `RegelsAsync` zet per
+  regel `Negeer` (zelf genegeerd) of `DummyVia` (hangt onder een genegeerde samenstelling: **die neemt alles eronder
+  mee**), `Dummy` = een van beide; de regel voor deze samenstelling gaat voor op "overal"; de samenstelling van de
+  export zelf wordt nooit genegeerd. Zonder de tabel of de kolom werkt de boom gewoon (`NegeerTabelAanwezigAsync`).
+  Negeren wint van een artikel of alias die de regel later krijgt (hij blijft dummy tot hij hersteld is); het scherm
+  biedt negeren alleen aan bij een regel zonder artikel. Recht: Artikelbeheer of Directie.
+  **Getoetst:** het rekenwerk en het importplan met een los proefprogramma tegen de gebouwde dll (19 controles), de
+  leesquery's tegen de echte tabel (het script is op 1-12-2026 door Peter gedraaid; de tabel is nog leeg).
+  **Niet getest:** het scherm in de browser, en negeren en herstellen (het schrijven) tegen de database.
 - **Tools ▸ Licenties** (wens gebruiker 25-11-2026; script **`Licenties_MariaDB.sql`**, zelf draaien):
   `/tools/licenties`, `Components/Pages/LicentiesPagina.razor`, `Services/Licenties.cs` (`MPedeLicenties`, singleton;
   `Licenties:Geheugen` = alles in het geheugen met een testsleutel). Een **tegel per product** (`?product=`): nu

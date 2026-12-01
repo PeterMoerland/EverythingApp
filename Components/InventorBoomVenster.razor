@@ -63,7 +63,7 @@
                                 <input type="checkbox" checked="@_mini" @onchange="WisselMini" /> Miniaturen
                             </label>
                         }
-                        <span class="ib-tel">@_regels.Count regels@(_zonder > 0 ? $", {_zonder} zonder artikel" : "")</span>
+                        <span class="ib-tel">@_regels.Count regels@(_zonder > 0 ? $", {_zonder} zonder artikel" : "")@(_dummy > 0 ? $", {_dummy} genegeerd (dummy)" : "")</span>
                     </div>
                     @if (_exports.FirstOrDefault(e => e.Id == _gekozen) is { } kop)
                     {
@@ -94,10 +94,11 @@
                                     var groep = _kinderen.ContainsKey(r.Volgnummer);
                                     var open = groep && _open.Contains(r.Volgnummer);
                                     @* een regel zonder artikel is helemaal rood; dubbelklik of het vraagteken opent het zoekscherm om te koppelen (wens gebruiker 30-11-2026).
-                                       Dubbelklik op een regel met een artikel toont dat artikel, zoals een klik op het ovaal (wens gebruiker 1-12-2026) *@
-                                    var zonder = r.ArtikelId is null;
-                                    <tr @key="r.Volgnummer" class="@(r.Samenstelling ? "ib-assy" : "") @(zonder ? "ib-zonder" : "") @(_zoekVoor == r || _nieuwVoor == r ? "ib-menurij" : "")"
-                                        title="@(zonder ? (MagKoppelen ? "Dubbelklik of klik op het vraagteken: koppelen aan een artikel" : null) : "Dubbelklik: het artikel bekijken")"
+                                       Dubbelklik op een regel met een artikel toont dat artikel, zoals een klik op het ovaal (wens gebruiker 1-12-2026).
+                                       Een genegeerde regel (dummy) is grijs in plaats van rood, ook zonder artikel (wens gebruiker 1-12-2026) *@
+                                    var zonder = r.ArtikelId is null && !r.Dummy;
+                                    <tr @key="r.Volgnummer" class="@(r.Samenstelling ? "ib-assy" : "") @(zonder ? "ib-zonder" : "") @(r.Dummy ? "ib-dummy" : "") @(_zoekVoor == r || _nieuwVoor == r || _negeerVoor == r ? "ib-menurij" : "")"
+                                        title="@RijTitel(r)"
                                         @ondblclick="() => Dubbelklik(r)">
                                         <td style="@($"padding-left:{diepte * 16 + 6}px")">
                                             @* twee keer snel op het pijltje klapt open en weer dicht; dat is geen dubbelklik op de regel *@
@@ -119,6 +120,7 @@
                                                 @* het lapje "alias" is weg: het oranje kader om het ArtikelID zegt het al (wens gebruiker 30-11-2026) *@
                                             }
                                             @* koppelen gaat via een dubbelklik op de regel of het vraagteken achteraan (wens gebruiker 30-11-2026) *@
+                                            else if (r.Dummy) { <text>genegeerd</text> }
                                             else { <text>geen artikel</text> }
                                         </td>
                                         <td>@r.Partnummer</td>
@@ -128,10 +130,21 @@
                                             @* het nummer in een ovaal kader, zoals de kolom MDE nr in Collect Parts van de Inventor-add-in:
                                                groen = de regel is zelf dit artikel, oranje = via een alias (wens gebruiker 30-11-2026).
                                                Klik = het artikel bekijken in een venster, met foto en gegevens (wens gebruiker 29-11-2026) *@
-                                            @if (r.ArtikelId is int bekijk)
+                                            @* genegeerd: een grijs ovaal met "dummy"; klik = herstellen (wens gebruiker 1-12-2026) *@
+                                            @if (r.Negeer is not null)
+                                            {
+                                                <button type="button" class="ib-nr ib-nr-dummy" @onclick="() => Herstel(r)" @ondblclick:stopPropagation
+                                                        title="@DummyTitel(r)">dummy</button>
+                                            }
+                                            else if (r.ArtikelId is int bekijk)
                                             {
                                                 <button type="button" class="ib-nr @(r.ViaAlias ? "ib-nr-alias" : "ib-nr-eigen")" @onclick="() => _bekeken = bekijk"
                                                         title="@(r.ViaAlias ? "Bekend via een alias: de naam van dit part is een alias van dit artikel. Klik om het artikel te bekijken" : "Dit onderdeel is zelf dit artikel. Klik om het artikel te bekijken")">@bekijk</button>
+                                            }
+                                            else if (r.DummyVia is { } via)
+                                            {
+                                                @* hangt onder een genegeerde samenstelling: telt niet mee; herstellen kan bij die samenstelling *@
+                                                <span class="ib-nr ib-nr-dummy ib-nr-via" title="@($"Valt onder de genegeerde samenstelling {via} en telt daardoor niet mee. Herstellen kan bij die samenstelling")">dummy</span>
                                             }
                                             else
                                             {
@@ -236,6 +249,10 @@
                         Export #@_gekozen: @plan.Samenstellingen.Count samenstellingen, waarvan @gewijzigd met een verandering.
                         Elke samenstelling krijgt zijn directe onderdelen. Regels die met de hand zijn toegevoegd blijven staan.
                     </p>
+                    @if (plan.Genegeerd > 0)
+                    {
+                        <p class="uitleg">@(plan.Genegeerd == 1 ? "1 regel is" : plan.Genegeerd + " regels zijn") genegeerd (dummy) en @(plan.Genegeerd == 1 ? "doet" : "doen") niet mee.</p>
+                    }
                     @if (!_impKolommen)
                     {
                         <div class="melding waarschuwing" style="position:static;max-width:none;margin:0 0 8px">
@@ -245,7 +262,7 @@
                     @if (plan.Zonder.Count > 0)
                     {
                         <div class="ib-impblok">
-                            <b>@plan.Zonder.Count regels hebben geen artikel</b> en kunnen niet in de artikeldatabase. Koppel ze in de boom (dubbelklik op de regel of het vraagteken), of sla ze over.
+                            <b>@plan.Zonder.Count regels hebben geen artikel</b> en kunnen niet in de artikeldatabase. Koppel of negeer ze in de boom (dubbelklik op de regel of het vraagteken), of sla ze hier over.
                             <ul>
                                 @foreach (var z in plan.Zonder.Take(_impAlles ? 500 : 8)) { <li>@z</li> }
                             </ul>
@@ -431,6 +448,63 @@
     <GroepenKiezer Open="_groepKiezerOpen" Titel="Groep van het nieuwe artikel" OpKeuze="GroepGekozen" OpSluiten="() => _groepKiezerOpen = false" />
 }
 
+@* een regel zonder artikel negeren, "dummy" (wens gebruiker 1-12-2026): onder deze samenstelling of overal *@
+@if (Open && _negeerVoor is { } ng)
+{
+    var ngOuder = OuderVan(ng);
+    var kanOnder = ngOuder is { Referentie.Length: > 0 };
+    var eronder = Eronder(ng);
+    <div class="cmdk-overlay midden">
+        <div class="factuurvenster of-nieuw" role="dialog" aria-label="Negeren">
+            <header class="bijlagekop"><h2>Negeren (dummy)</h2><button class="klein" disabled="@_bezig" @onclick="TerugVanNegeren">✕</button></header>
+            <div class="factuurvenster-inhoud">
+                <p class="ib-nieuwuitleg">
+                    <b>@Naam(ng)</b> telt daarna niet meer mee: de regel is niet meer rood, krijgt een ovaal met "dummy" en komt niet in de artikelsamenstelling.
+                    @if (eronder > 0) { <text>De @eronder regels eronder tellen dan ook niet mee. </text> }
+                    Dat geldt ook voor volgende exports. Herstellen kan altijd met een klik op het ovaal.
+                </p>
+                @if (!_negeerTabel)
+                {
+                    <div class="melding waarschuwing" style="position:static;max-width:none;margin:0 0 8px">
+                        Negeren kan nog niet: draai eerst het script <code>InventorNegeer_MariaDB.sql</code>.
+                    </div>
+                }
+                @if (_negeerFout is { Length: > 0 }) { <p class="melding fout">@_negeerFout</p> }
+                <div class="wn-velden een-kolom">
+                    <div class="wn-veld">
+                        <label>Waar</label>
+                        <label class="ib-vink">
+                            <input type="radio" name="ib-negeer-waar" checked="@(!_negeerOveral)" disabled="@(!kanOnder || _bezig)" @onchange="() => _negeerOveral = false" />
+                            Alleen onder @(ngOuder is null ? "deze samenstelling" : Naam(ngOuder))
+                        </label>
+                        <label class="ib-vink">
+                            <input type="radio" name="ib-negeer-waar" checked="@_negeerOveral" disabled="@_bezig" @onchange="() => _negeerOveral = true" />
+                            Overal: in elke samenstelling waar dit onderdeel in zit
+                        </label>
+                        @if (!kanOnder)
+                        {
+                            <small class="uitleg">Van de samenstelling erboven staat geen bestand in deze export (een export van voor 30-11-2026); daarom kan het alleen overal. Exporteer opnieuw uit Inventor om het per samenstelling te doen.</small>
+                        }
+                        @if (ng.Referentie.Length == 0)
+                        {
+                            <small class="uitleg">Deze regel heeft geen bestand in de export (een virtuele component, of een export van voor 30-11-2026): hij wordt op zijn naam genegeerd.</small>
+                        }
+                    </div>
+                    <div class="wn-veld">
+                        <label>Reden <small>(optioneel)</small></label>
+                        <input value="@_negeerReden" maxlength="250" placeholder="Bijvoorbeeld: hulpgeometrie, of zit al in het inkoopdeel" @oninput="e => _negeerReden = (string?)e.Value ?? string.Empty" />
+                    </div>
+                </div>
+                <div class="btngroep-rand">
+                    <span class="groei"></span>
+                    <button class="klein" disabled="@_bezig" title="Terug naar het zoekscherm" @onclick="TerugVanNegeren">Annuleren</button>
+                    <button class="primair" disabled="@(_bezig || !_negeerTabel)" @onclick="Negeer">Negeren</button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
 @* het artikel van een regel bekijken: het gewone artikelvenster (ook in Bestellingen) *@
 <ArtikelVenster ArtikelId="@(Open ? _bekeken : null)" Sluiten="() => _bekeken = null" />
 
@@ -439,7 +513,8 @@
 <ArtikelZoekVenster Open="_zoekVoor is not null" Zoek="@(_zoekVoor?.Partnummer ?? string.Empty)" Alle="true"
                     Titel="@("Koppelen aan een artikel: " + (_zoekVoor?.Partnummer ?? string.Empty))"
                     Vergelijk="@(_zoekVoor is { } zv ? _plaatjes.GetValueOrDefault(zv.Id) : null)"
-                    OpGekozen="KoppelAlias" OpNieuw="NieuwVanuitZoeken" OpGesloten="() => _zoekVoor = null" />
+                    OpGekozen="KoppelAlias" OpNieuw="NieuwVanuitZoeken" OpGesloten="() => _zoekVoor = null"
+                    OpNegeer="@(_zoekVoor is { } zn && OuderVan(zn) is not null ? EventCallback.Factory.Create(this, NegeerVanuitZoeken) : default(EventCallback))" />
 
 @code {
     // ---- de artikeldatabase bijwerken met deze export (wens gebruiker 30-11-2026) ----
@@ -551,17 +626,129 @@
 
     /// <summary>Dubbelklik op een regel: met een artikel het artikel bekijken (zoals een klik op het ovaal),
     /// zonder artikel het zoekscherm om te koppelen (wens gebruiker 1-12-2026).</summary>
-    private void Dubbelklik(InventorRegel r)
+    private async Task Dubbelklik(InventorRegel r)
     {
-        if (r.ArtikelId is int artikel) { if (!_bezig) _bekeken = artikel; }
+        if (r.Negeer is not null) await Herstel(r);                 // een dummy: herstellen, zoals een klik op het ovaal
+        else if (r.ArtikelId is int artikel) { if (!_bezig) _bekeken = artikel; }
+        else if (r.DummyVia is { } via) { _melding = $"Deze regel valt onder de genegeerde samenstelling {via} en telt niet mee. Herstel die samenstelling om deze regel te koppelen."; _meldingFout = false; }
         else OpenKoppelen(r, false);
+    }
+
+    /// <summary>Het wolkje van een regel: wat een dubbelklik doet.</summary>
+    private string? RijTitel(InventorRegel r)
+        => r.Negeer is not null ? "Genegeerd (dummy). Dubbelklik of klik op het ovaal: herstellen"
+         : r.ArtikelId is not null ? "Dubbelklik: het artikel bekijken"
+         : r.DummyVia is { } via ? $"Valt onder de genegeerde samenstelling {via} en telt niet mee"
+         : MagKoppelen ? "Dubbelklik of klik op het vraagteken: koppelen aan een artikel, of negeren" : null;
+
+    // ---- een regel negeren, "dummy" (wens gebruiker 1-12-2026) ----
+    private InventorRegel? _negeerVoor;
+    private bool _negeerOveral, _negeerTabel;
+    private string _negeerReden = "";
+    private string? _negeerFout;
+    private int _dummy;
+
+    /// <summary>De regel erboven in de boom; null bij de samenstelling van de export zelf.</summary>
+    private InventorRegel? OuderVan(InventorRegel r)
+        => r.Ouder is int o && o != r.Volgnummer ? _regels.FirstOrDefault(x => x.Volgnummer == o) : null;
+
+    /// <summary>Het aantal regels onder deze regel, alle niveaus.</summary>
+    private int Eronder(InventorRegel r, int diepte = 0)
+        => diepte > 40 || !_kinderen.TryGetValue(r.Volgnummer, out var k) ? 0 : k.Sum(x => 1 + Eronder(x, diepte + 1));
+
+    /// <summary>De knop Negeren (dummy)… in het zoekscherm: het zoekscherm maakt plaats voor de vraag waar het geldt.</summary>
+    private async Task NegeerVanuitZoeken()
+    {
+        var regel = _zoekVoor;
+        _zoekVoor = null;
+        if (regel is null || !MagKoppelen || OuderVan(regel) is not { } ouder) return;
+        _negeerReden = ""; _negeerFout = null;
+        _negeerOveral = ouder.Referentie.Length == 0;       // zonder bestand van de samenstelling erboven kan het alleen overal
+        try { _negeerTabel = await Boom.NegeerTabelAanwezigAsync(); } catch { _negeerTabel = false; }
+        _negeerVoor = regel;
+    }
+
+    /// <summary>Annuleren in het dialoogje: terug naar het zoekscherm van dezelfde regel.</summary>
+    private void TerugVanNegeren()
+    {
+        if (_bezig) return;
+        var regel = _negeerVoor;
+        _negeerVoor = null;
+        _zoekVoor = regel;
+    }
+
+    private async Task Negeer()
+    {
+        var regel = _negeerVoor;
+        if (regel is null || !MagKoppelen || _bezig) return;
+        var ouderReferentie = _negeerOveral ? "" : OuderVan(regel)?.Referentie ?? "";
+        if (!_negeerOveral && ouderReferentie.Length == 0) { _negeerFout = "Van de samenstelling erboven is geen bestand bekend; kies Overal."; return; }
+        _bezig = true; _negeerFout = null;
+        try
+        {
+            _melding = await Boom.NegeerAsync(ouderReferentie, regel.Referentie, regel.Partnummer, _negeerReden, Ik.WerknemerId);
+            _meldingFout = false;
+        }
+        catch (Exception ex) { _negeerFout = ex.GetBaseException().Message; _bezig = false; return; }
+        _negeerVoor = null;
+        await HerlaadMetOpen();
+        _bezig = false;
+    }
+
+    /// <summary>Het wolkje van het ovaal "dummy": waar het geldt, wie het deed en waarom.</summary>
+    private static string DummyTitel(InventorRegel r)
+    {
+        if (r.Negeer is not { } n) return "";
+        var tekst = n.OuderReferentie.Length == 0 ? "Genegeerd in elke samenstelling" : "Genegeerd onder deze samenstelling";
+        if (n.Door.Length > 0) tekst += " door " + n.Door;
+        if (n.Op is { } op) tekst += " op " + op.ToString("d-M-yyyy");
+        if (n.Reden.Length > 0) tekst += ": " + n.Reden;
+        return tekst + ". Klik om te herstellen";
+    }
+
+    /// <summary>Een dummy herstellen, na een vraag: de regel uit InventorNegeer wissen. Hij telt daarna weer gewoon mee.</summary>
+    private async Task Herstel(InventorRegel r)
+    {
+        if (r.Negeer is not { } n || _bezig) return;
+        if (!MagKoppelen) { _melding = "Herstellen mag alleen wie Artikelbeheer of Directie heeft."; _meldingFout = false; return; }
+        var vraag = $"\"{Naam(r)}\" weer laten meetellen?"
+                  + (n.OuderReferentie.Length == 0 ? " Dit onderdeel is in elke samenstelling genegeerd; herstellen geldt dan ook overal." : "")
+                  + (n.Reden.Length > 0 ? $" Reden van het negeren: {n.Reden}." : "");
+        try
+        {
+            if (!await JS.InvokeAsync<bool>("mdeBevestig", vraag, new { kop = "Dummy herstellen", ja = "Herstellen" })) return;
+        }
+        catch { return; }
+        _bezig = true;
+        try
+        {
+            var weg = await Boom.HerstelAsync(n.Id);
+            _melding = weg ? $"\"{Naam(r)}\" telt weer mee." : $"\"{Naam(r)}\" was al hersteld.";
+            _meldingFout = false;
+        }
+        catch (Exception ex) { _melding = "Herstellen is niet gelukt: " + ex.GetBaseException().Message; _meldingFout = true; _bezig = false; return; }
+        await HerlaadMetOpen();
+        _bezig = false;
+    }
+
+    /// <summary>De boom opnieuw laden en laten staan zoals hij stond (open en dicht).</summary>
+    private async Task HerlaadMetOpen()
+    {
+        try
+        {
+            var open = _open.ToList();
+            await Laad();
+            _open.Clear();
+            foreach (var o in open) _open.Add(o);
+        }
+        catch (Exception ex) { _melding += " De boom kon niet opnieuw geladen worden: " + ex.GetBaseException().Message; _meldingFout = true; }
     }
 
     /// <summary>Het zoekscherm openen voor een regel zonder artikel: dubbelklik op de regel of klik op het vraagteken.
     /// Het rechtermuismenu en de keuze Negeren zijn vervallen (wens gebruiker 30-11-2026).</summary>
     private void OpenKoppelen(InventorRegel r, bool zegWaarom)
     {
-        if (r.ArtikelId is not null || _bezig) return;
+        if (r.ArtikelId is not null || r.Dummy || _bezig) return;
         if (!MagKoppelen)
         {
             if (zegWaarom) { _melding = "Koppelen aan een artikel mag alleen wie Artikelbeheer of Directie heeft."; _meldingFout = false; }
@@ -900,7 +1087,8 @@
         // een regel waarvan de ouder niet bestaat hoort bovenaan, anders is hij onvindbaar
         _top = _regels.Where(r => r.Ouder is not int o || !nummers.Contains(o) || o == r.Volgnummer).ToList();
         _kinderen = _regels.Where(r => r.Ouder is int o && nummers.Contains(o) && o != r.Volgnummer).GroupBy(r => r.Ouder!.Value).ToDictionary(g => g.Key, g => g.ToList());
-        _zonder = _regels.Count(r => r.ArtikelId is null);
+        _zonder = _regels.Count(r => r.ArtikelId is null && !r.Dummy);
+        _dummy = _regels.Count(r => r.Dummy);
         _open.Clear();
         // de samenstelling zelf en het eerste niveau eronder staan open
         foreach (var t in _top) { _open.Add(t.Volgnummer); if (_kinderen.TryGetValue(t.Volgnummer, out var k)) foreach (var x in k) _open.Add(x.Volgnummer); }

@@ -84,6 +84,8 @@
             <div class="artzoek-voet">
                 <span class="uitleg">Dubbelklik of Enter = kiezen · ↑↓ = bladeren · Esc = sluiten</span>
                 <span style="flex:1"></span>
+                @* Inventor-boom: dit onderdeel hoeft geen artikel te zijn (wens gebruiker 1-12-2026) *@
+                @if (OpNegeer.HasDelegate) { <button class="klein" title="Dit onderdeel hoeft geen artikel te zijn: negeren. Het telt dan niet meer mee" @onclick="() => OpNegeer.InvokeAsync()">Negeren (dummy)…</button> }
                 @if (OpNieuw.HasDelegate) { <button class="klein" title="Staat het artikel er niet bij: een nieuw artikel aanmaken" @onclick="() => OpNieuw.InvokeAsync()">Nieuw artikel…</button> }
                 <button class="klein" @onclick="Sluit">Annuleren</button>
                 <button class="primair" disabled="@(_index < 0 || _index >= _lijst.Count)" @onclick="KiesGeselecteerd">Kiezen</button>
@@ -111,6 +113,8 @@
     [Parameter] public string Titel { get; set; } = "";
     /// <summary>Met een ontvanger staat onderin de knop Nieuw artikel…</summary>
     [Parameter] public EventCallback OpNieuw { get; set; }
+    /// <summary>Met een ontvanger staat onderin de knop Negeren (dummy)…</summary>
+    [Parameter] public EventCallback OpNegeer { get; set; }
     [Parameter] public EventCallback<int> OpGekozen { get; set; }
     [Parameter] public EventCallback OpGesloten { get; set; }
 

@@ -4760,6 +4760,14 @@ html[data-thema="donker"] .ib-impchip.anders { color: #f0b860; }
 /* geen artikel: wit ovaal met een vraagteken op de rode regel; klik = koppelen (wens gebruiker 30-11-2026) */
 .ib-nr-vraag { background: #fff; border-color: #b3261e; color: #b3261e; font-weight: 700; }
 html[data-thema="donker"] .ib-nr.ib-nr-vraag { background: #2a1615; border-color: #ffb4ae; color: #ffb4ae; }
+/* een genegeerde regel, "dummy" (wens gebruiker 1-12-2026): grijs in plaats van rood; het ovaal zegt dummy, klik = herstellen.
+   Onder een genegeerde samenstelling is het ovaal geen knop (ib-nr-via) */
+.ib-nr-dummy { background: #e4e4e4; border-color: #777; color: #444; font-style: italic; }
+.ib-nr-via { cursor: default; opacity: .7; }
+span.ib-nr-via:hover { filter: none; }
+.ib-tabel tr.ib-dummy td { color: #777; }
+html[data-thema="donker"] .ib-nr.ib-nr-dummy { background: #3a3a3a; border-color: #9a9a9a; color: #d0d0d0; }
+html[data-thema="donker"] .ib-tabel tr.ib-dummy td { color: #9a9a9a; }
 .ib-nieuwuitleg { margin: 0 0 .5rem; }
 .ib-nieuwkop { display: flex; gap: 1rem; align-items: flex-start; margin-bottom: .8rem; }
 .ib-nieuwkop > div:first-child { flex: 1; min-width: 0; }

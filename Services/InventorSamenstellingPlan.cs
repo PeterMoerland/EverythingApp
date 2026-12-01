@@ -9,8 +9,9 @@ namespace EverythingApp.Services;
 //  toegevoegd (kabels en dergelijke) blijft altijd staan.
 // ============================================================================
 
-/// <summary>Een regel van de export: volgnummer, het volgnummer van de regel erboven, aantal en (als bekend) het artikel.</summary>
-public record InvImpInvoer(int Volgnummer, int? Ouder, int Aantal, int? ArtikelId, string Naam);
+/// <summary>Een regel van de export: volgnummer, het volgnummer van de regel erboven, aantal en (als bekend) het artikel.
+/// <see cref="Genegeerd"/> = een dummy (zelf genegeerd, of onder een genegeerde samenstelling): doet niet mee (1-12-2026).</summary>
+public record InvImpInvoer(int Volgnummer, int? Ouder, int Aantal, int? ArtikelId, string Naam, bool Genegeerd = false);
 
 /// <summary>Een regel die nu in ArtikelSamenstelling staat. <see cref="Inventor"/> = uit een eerdere import.</summary>
 public record InvImpBestaand(int Id, int OuderId, int ArtikelId, double Aantal, bool Inventor, string Naam);
@@ -42,6 +43,8 @@ public class InvImpPlan
     /// <summary>Regels zonder artikel: die kunnen niet in de artikeldatabase. Zonder "overslaan" houden ze de import tegen.</summary>
     public List<string> Zonder { get; } = new();
     public List<string> Waarschuwingen { get; } = new();
+    /// <summary>Het aantal regels dat genegeerd is (dummy) en daardoor niet meedoet.</summary>
+    public int Genegeerd { get; init; }
     public bool Overslaan { get; init; }
     public bool Geblokkeerd => Zonder.Count > 0 && !Overslaan;
     public bool IetsTeDoen => Samenstellingen.Any(s => s.Gewijzigd);
@@ -57,7 +60,7 @@ public static class InventorSamenstellingPlan
     /// </summary>
     public static InvImpPlan Maak(IReadOnlyList<InvImpInvoer> regels, IReadOnlyList<InvImpBestaand> bestaand, bool overslaan)
     {
-        var plan = new InvImpPlan { Overslaan = overslaan };
+        var plan = new InvImpPlan { Overslaan = overslaan, Genegeerd = regels.Count(r => r.Genegeerd) };
         var nummers = regels.Select(r => r.Volgnummer).ToHashSet();
         var kinderen = regels.Where(r => r.Ouder is int o && o != r.Volgnummer && nummers.Contains(o))
                              .GroupBy(r => r.Ouder!.Value).ToDictionary(g => g.Key, g => g.ToList());
@@ -67,6 +70,8 @@ public static class InventorSamenstellingPlan
         foreach (var ouder in regels)
         {
             if (!kinderen.TryGetValue(ouder.Volgnummer, out var onder)) continue;
+            // een genegeerde samenstelling (dummy) doet niet mee, met alles eronder
+            if (ouder.Genegeerd) continue;
             if (ouder.ArtikelId is not int ouderId)
             {
                 plan.Zonder.Add($"Samenstelling \"{ouder.Naam}\" heeft zelf geen artikel; de {onder.Count} onderdelen eronder kunnen nergens bij.");
@@ -77,6 +82,8 @@ public static class InventorSamenstellingPlan
             var gewenst = new Dictionary<int, (double Aantal, string Naam)>();
             foreach (var kind in onder)
             {
+                // een dummy komt niet in de artikelsamenstelling en houdt de import niet tegen
+                if (kind.Genegeerd) continue;
                 if (kind.ArtikelId is not int kindId)
                 {
                     // een samenstelling zonder artikel wordt hierboven al gemeld, met zijn onderdelen

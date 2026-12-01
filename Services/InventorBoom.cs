@@ -17,6 +17,19 @@ public record InventorRegel(int Volgnummer, int? Ouder, int Niveau, int Aantal, 
 {
     /// <summary>Het artikel komt niet uit de export zelf maar uit de aliaslijst (MDEalias): de naam van het part is een alias van dat artikel.</summary>
     public bool ViaAlias { get; init; }
+
+    /// <summary>Het bestand in Inventor: GUID + bestandsnaam (kolom InventorReference, sinds 30-11-2026). Leeg bij een
+    /// virtuele component, een bestand dat niet te lezen was, of een oudere export.</summary>
+    public string Referentie { get; init; } = "";
+
+    /// <summary>Deze regel is zelf genegeerd (dummy, wens gebruiker 1-12-2026): de regel uit InventorNegeer.</summary>
+    public InventorNegeerRegel? Negeer { get; init; }
+
+    /// <summary>De regel hangt onder een genegeerde samenstelling: de naam daarvan.</summary>
+    public string? DummyVia { get; init; }
+
+    /// <summary>Telt niet mee: niet rood in de boom en niet in de artikelsamenstelling.</summary>
+    public bool Dummy => Negeer is not null || DummyVia is not null;
 }
 
 /// <summary>
@@ -117,28 +130,138 @@ public class InventorBoom
         if (!Beschikbaar) return lijst;
         await using var cn = new MySqlConnection(_cs);
         await cn.OpenAsync();
-        await using var cmd = new MySqlCommand(
+        // het bestand uit Inventor (kolom 17), als de kolom er is: daarop wordt een onderdeel genegeerd
+        var referentie = await KolomReferentieAsync(cn) ? "COALESCE(t.`InventorReference`, '')" : "''";
+        await using (var cmd = new MySqlCommand(
             // Een regel zonder ArtikelID waarvan de naam (Partnumber) als alias bij een artikel staat, telt als dat artikel
             // (kolom 16 = via de alias). De export zelf wordt daarvoor niet gewijzigd.
             "SELECT t.`Volgnummer`, t.`ParentVolgnummer`, COALESCE(t.`Level`, 0), COALESCE(t.`Quantity`, 0), COALESCE(t.`ArtikelID`, al.`MDE_ID`), COALESCE(t.`isAssy`, 0), " +
             "       COALESCE(t.`Partnumber`, ''), COALESCE(t.`Description`, ''), COALESCE(t.`Material`, ''), t.`inInVault`, t.`VaultVersion`, " +
             "       COALESCE(a.`ArtikelCodeMDE`, ''), COALESCE(a.`OmschrijvingNL`, ''), t.`InventorAssemblyTreeID`, t.`CreatedAt`, t.`last_updated`, " +
-            "       (t.`ArtikelID` IS NULL AND al.`MDE_ID` IS NOT NULL) " +
+            "       (t.`ArtikelID` IS NULL AND al.`MDE_ID` IS NOT NULL), " + referentie +
             "  FROM `InventorAssemblyTree` t " +
             "  LEFT JOIN `MDEalias` al ON t.`ArtikelID` IS NULL AND COALESCE(t.`Partnumber`, '') <> '' AND al.`MDETranslatorID` = " +
             "       (SELECT MAX(m.`MDETranslatorID`) FROM `MDEalias` m WHERE m.`Alias` = t.`Partnumber`) " +
             "  LEFT JOIN `Artikelen` a ON a.`ArtikelID` = COALESCE(t.`ArtikelID`, al.`MDE_ID`) " +
-            " WHERE t.`InventorAssemblyExportID` = @e ORDER BY t.`Volgnummer`, t.`InventorAssemblyTreeID`", cn);
-        cmd.Parameters.AddWithValue("@e", exportId);
+            " WHERE t.`InventorAssemblyExportID` = @e ORDER BY t.`Volgnummer`, t.`InventorAssemblyTreeID`", cn))
+        {
+            cmd.Parameters.AddWithValue("@e", exportId);
+            await using var r = await cmd.ExecuteReaderAsync();
+            while (await r.ReadAsync())
+                lijst.Add(new InventorRegel(
+                    r.IsDBNull(0) ? 0 : r.GetInt32(0), r.IsDBNull(1) ? null : r.GetInt32(1), Convert.ToInt32(r.GetValue(2)), Convert.ToInt32(r.GetValue(3)),
+                    r.IsDBNull(4) ? null : r.GetInt32(4), Convert.ToInt32(r.GetValue(5)) != 0, r.GetString(6), r.GetString(7), r.GetString(8),
+                    r.IsDBNull(9) ? null : Convert.ToInt32(r.GetValue(9)) != 0, r.IsDBNull(10) ? null : r.GetInt32(10), r.GetString(11), r.GetString(12),
+                    r.GetInt32(13), r.IsDBNull(14) ? null : r.GetDateTime(14), r.IsDBNull(15) ? null : r.GetDateTime(15))
+                    { ViaAlias = Convert.ToInt32(r.GetValue(16)) != 0, Referentie = r.GetString(17).Trim() });
+        }
+        // wat genegeerd is (dummy): zelf, of doordat de regel onder een genegeerde samenstelling hangt
+        return InventorNegeren.Bepaal(lijst, await NegeerLijstAsync(cn));
+    }
+
+    // ---- onderdelen negeren, "dummy" (wens gebruiker 1-12-2026; tabel InventorNegeer, script InventorNegeer_MariaDB.sql) ----
+
+    private bool _referentie, _negeerTabel;
+
+    /// <summary>Staat de kolom InventorReference in InventorAssemblyTree (script van de Inventor-add-in, 30-11-2026)?</summary>
+    private async Task<bool> KolomReferentieAsync(MySqlConnection cn)
+    {
+        if (_referentie) return true;
+        await using var cmd = new MySqlCommand(
+            "SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'InventorAssemblyTree' AND COLUMN_NAME = 'InventorReference'", cn);
+        return _referentie = Convert.ToInt32(await cmd.ExecuteScalarAsync()) > 0;      // "nee" niet onthouden: het script kan nog gedraaid worden
+    }
+
+    private async Task<bool> NegeerTabelAsync(MySqlConnection cn)
+    {
+        if (_negeerTabel) return true;
+        await using var cmd = new MySqlCommand(
+            "SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'InventorNegeer'", cn);
+        return _negeerTabel = Convert.ToInt32(await cmd.ExecuteScalarAsync()) > 0;
+    }
+
+    /// <summary>Staat de tabel InventorNegeer er? Zonder kan er niets genegeerd worden; de boom werkt wel.</summary>
+    public async Task<bool> NegeerTabelAanwezigAsync()
+    {
+        if (_negeerTabel || !Beschikbaar) return _negeerTabel;
+        await using var cn = new MySqlConnection(_cs);
+        await cn.OpenAsync();
+        return await NegeerTabelAsync(cn);
+    }
+
+    /// <summary>Alles wat genegeerd is; leeg zonder de tabel. Het zijn er weinig, dus in één keer.</summary>
+    private async Task<List<InventorNegeerRegel>> NegeerLijstAsync(MySqlConnection cn)
+    {
+        var lijst = new List<InventorNegeerRegel>();
+        if (!await NegeerTabelAsync(cn)) return lijst;
+        await using var cmd = new MySqlCommand(
+            "SELECT n.`InventorNegeerID`, n.`OuderReferentie`, n.`Referentie`, n.`Partnummer`, COALESCE(n.`Reden`, ''), " +
+            "       COALESCE(w.`NaamVoluit`, CONCAT_WS(' ', w.`Voornaam`, w.`Achternaam`), ''), n.`Op` " +
+            "  FROM `InventorNegeer` n LEFT JOIN `Werknemers` w ON w.`Werknemer-id` = n.`Door` " +
+            " ORDER BY n.`InventorNegeerID`", cn);
         await using var r = await cmd.ExecuteReaderAsync();
         while (await r.ReadAsync())
-            lijst.Add(new InventorRegel(
-                r.IsDBNull(0) ? 0 : r.GetInt32(0), r.IsDBNull(1) ? null : r.GetInt32(1), Convert.ToInt32(r.GetValue(2)), Convert.ToInt32(r.GetValue(3)),
-                r.IsDBNull(4) ? null : r.GetInt32(4), Convert.ToInt32(r.GetValue(5)) != 0, r.GetString(6), r.GetString(7), r.GetString(8),
-                r.IsDBNull(9) ? null : Convert.ToInt32(r.GetValue(9)) != 0, r.IsDBNull(10) ? null : r.GetInt32(10), r.GetString(11), r.GetString(12),
-                r.GetInt32(13), r.IsDBNull(14) ? null : r.GetDateTime(14), r.IsDBNull(15) ? null : r.GetDateTime(15))
-                { ViaAlias = Convert.ToInt32(r.GetValue(16)) != 0 });
+            lijst.Add(new InventorNegeerRegel(r.GetInt32(0), r.GetString(1).Trim(), r.GetString(2).Trim(), r.GetString(3).Trim(), r.GetString(4),
+                                              r.IsDBNull(5) ? "" : r.GetString(5), r.IsDBNull(6) ? null : r.GetDateTime(6)));
         return lijst;
+    }
+
+    /// <summary>
+    /// Een onderdeel negeren: onder één samenstelling (<paramref name="ouderReferentie"/>) of overal (leeg). De sleutel
+    /// is het bestand uit Inventor (<paramref name="referentie"/>); zonder bestand de naam. Staat hij er al precies zo
+    /// in, dan gebeurt er niets. Geeft de melding voor de gebruiker.
+    /// </summary>
+    public async Task<string> NegeerAsync(string ouderReferentie, string referentie, string partnummer, string? reden, int? door)
+    {
+        ouderReferentie = (ouderReferentie ?? "").Trim();
+        referentie = (referentie ?? "").Trim();
+        partnummer = (partnummer ?? "").Trim();
+        reden = (reden ?? "").Trim();
+        if (referentie.Length == 0 && partnummer.Length == 0)
+            throw new InvalidOperationException("Deze regel heeft geen bestand en geen naam; er is niets om hem aan te herkennen.");
+        if (referentie.Length > 200 || ouderReferentie.Length > 200) throw new InvalidOperationException("Het bestandskenmerk uit Inventor is langer dan 200 tekens.");
+        if (partnummer.Length > 100)
+        {
+            if (referentie.Length == 0) throw new InvalidOperationException("De naam is langer dan 100 tekens en past niet in de lijst.");
+            partnummer = partnummer[..100];        // met een bestand is de naam alleen ter informatie
+        }
+        if (reden.Length > 250) reden = reden[..250];
+        if (!Beschikbaar) throw new InvalidOperationException("Er is geen database.");
+
+        await using var cn = new MySqlConnection(_cs);
+        await cn.OpenAsync();
+        if (!await NegeerTabelAsync(cn)) throw new InvalidOperationException("De tabel InventorNegeer ontbreekt nog: draai eerst InventorNegeer_MariaDB.sql.");
+
+        var waar = ouderReferentie.Length == 0 ? "in elke samenstelling" : "onder deze samenstelling";
+        await using (var al = new MySqlCommand(
+            "SELECT COUNT(*) FROM `InventorNegeer` WHERE `OuderReferentie` = @o AND `Referentie` = @r AND (@r <> '' OR `Partnummer` = @p)", cn))
+        {
+            al.Parameters.AddWithValue("@o", ouderReferentie);
+            al.Parameters.AddWithValue("@r", referentie);
+            al.Parameters.AddWithValue("@p", partnummer);
+            if (Convert.ToInt32(await al.ExecuteScalarAsync()) > 0) return $"\"{partnummer}\" was {waar} al genegeerd.";
+        }
+        await using var cmd = new MySqlCommand(
+            "INSERT INTO `InventorNegeer` (`OuderReferentie`, `Referentie`, `Partnummer`, `Reden`, `Door`, `Op`) VALUES (@o, @r, @p, @reden, @d, NOW())", cn);
+        cmd.Parameters.AddWithValue("@o", ouderReferentie);
+        cmd.Parameters.AddWithValue("@r", referentie);
+        cmd.Parameters.AddWithValue("@p", partnummer);
+        cmd.Parameters.AddWithValue("@reden", reden.Length > 0 ? (object)reden : DBNull.Value);
+        cmd.Parameters.AddWithValue("@d", (object?)door ?? DBNull.Value);
+        await cmd.ExecuteNonQueryAsync();
+        return $"\"{partnummer}\" wordt {waar} genegeerd (dummy). Herstellen: klik op het ovaal.";
+    }
+
+    /// <summary>Een genegeerd onderdeel herstellen: de regel uit InventorNegeer wissen. Geeft false als hij er al niet meer was.</summary>
+    public async Task<bool> HerstelAsync(int negeerId)
+    {
+        if (!Beschikbaar) throw new InvalidOperationException("Er is geen database.");
+        await using var cn = new MySqlConnection(_cs);
+        await cn.OpenAsync();
+        if (!await NegeerTabelAsync(cn)) return false;
+        await using var cmd = new MySqlCommand("DELETE FROM `InventorNegeer` WHERE `InventorNegeerID` = @id", cn);
+        cmd.Parameters.AddWithValue("@id", negeerId);
+        return await cmd.ExecuteNonQueryAsync() > 0;
     }
 
     private bool? _plaatjes;
