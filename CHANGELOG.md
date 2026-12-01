@@ -7,6 +7,7 @@ Opbouw van een regel: `- **Onderdeel** — Nieuw/Verbeterd/Opgelost: wat er vera
 
 ## 1-12-2026
 
+- **Artikelen ▸ Inventor-boom** — Verbeterd: een **dubbelklik op een regel met een artikel** toont dat artikel met foto en gegevens, zoals een klik op het groene of oranje ovaal; een dubbelklik op een rode regel opent nog steeds het koppelscherm (verzoek van Peter)
 - **Artikelen ▸ Inventor-boom** — Verbeterd: het **commentaar** van de export staat ook in het keuzevak boven de boom, en de lijst met exports wordt opnieuw opgehaald als je hem opent, zodat een nieuwe export uit Inventor er meteen bij staat (verzoek van Peter)
 - **Artikelen ▸ Inventor-boom** — Verbeterd: het koppelscherm toont rechts het **plaatje** van het gekozen artikel (met het plaatje uit Inventor erboven) en de kolommen **Materiaal** en **Bewerkingen**; ook het formulier **Nieuw artikel** toont het plaatje en het materiaal uit Inventor (verzoek van Peter)
 - **Artikelen ▸ Inventor-boom** — Nieuw: bij **Nieuw artikel** zoekt de app in de **bestellingen** naar de code; van een eerdere bestelregel neem je met één klik de omschrijving, de leverancier, zijn artikelnummer en de prijs over (verzoek van Peter)

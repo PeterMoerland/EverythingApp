@@ -93,13 +93,15 @@
                                 {
                                     var groep = _kinderen.ContainsKey(r.Volgnummer);
                                     var open = groep && _open.Contains(r.Volgnummer);
-                                    @* een regel zonder artikel is helemaal rood; dubbelklik of het vraagteken opent het zoekscherm om te koppelen (wens gebruiker 30-11-2026) *@
+                                    @* een regel zonder artikel is helemaal rood; dubbelklik of het vraagteken opent het zoekscherm om te koppelen (wens gebruiker 30-11-2026).
+                                       Dubbelklik op een regel met een artikel toont dat artikel, zoals een klik op het ovaal (wens gebruiker 1-12-2026) *@
                                     var zonder = r.ArtikelId is null;
                                     <tr @key="r.Volgnummer" class="@(r.Samenstelling ? "ib-assy" : "") @(zonder ? "ib-zonder" : "") @(_zoekVoor == r || _nieuwVoor == r ? "ib-menurij" : "")"
-                                        title="@(zonder && MagKoppelen ? "Dubbelklik of klik op het vraagteken: koppelen aan een artikel" : null)"
-                                        @ondblclick="() => OpenKoppelen(r, false)">
+                                        title="@(zonder ? (MagKoppelen ? "Dubbelklik of klik op het vraagteken: koppelen aan een artikel" : null) : "Dubbelklik: het artikel bekijken")"
+                                        @ondblclick="() => Dubbelklik(r)">
                                         <td style="@($"padding-left:{diepte * 16 + 6}px")">
-                                            @if (groep) { <button type="button" class="ib-pijl" aria-expanded="@open" title="@(open ? "Dichtklappen" : "Openklappen")" @onclick="() => Wissel(r.Volgnummer)">@(open ? "▾" : "▸")</button> }
+                                            @* twee keer snel op het pijltje klapt open en weer dicht; dat is geen dubbelklik op de regel *@
+                                            @if (groep) { <button type="button" class="ib-pijl" aria-expanded="@open" title="@(open ? "Dichtklappen" : "Openklappen")" @onclick="() => Wissel(r.Volgnummer)" @ondblclick:stopPropagation>@(open ? "▾" : "▸")</button> }
                                             else { <span class="ib-pijl"></span> }
                                             @if (_mini && _heeftPlaatjes)
                                             {
@@ -546,6 +548,14 @@
 
     /// <summary>Het artikel dat in het artikelvenster bekeken wordt; null = dicht.</summary>
     private int? _bekeken;
+
+    /// <summary>Dubbelklik op een regel: met een artikel het artikel bekijken (zoals een klik op het ovaal),
+    /// zonder artikel het zoekscherm om te koppelen (wens gebruiker 1-12-2026).</summary>
+    private void Dubbelklik(InventorRegel r)
+    {
+        if (r.ArtikelId is int artikel) { if (!_bezig) _bekeken = artikel; }
+        else OpenKoppelen(r, false);
+    }
 
     /// <summary>Het zoekscherm openen voor een regel zonder artikel: dubbelklik op de regel of klik op het vraagteken.
     /// Het rechtermuismenu en de keuze Negeren zijn vervallen (wens gebruiker 30-11-2026).</summary>
