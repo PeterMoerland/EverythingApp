@@ -1,6 +1,7 @@
 ﻿@inject InventorBoom Boom
 @inject InventorSamenstellingen Samenstellingen
 @inject IArtikelRepository Artikelen
+@inject IRelatieRepository Relaties
 @inject HuidigeGebruiker Ik
 @inject IJSRuntime JS
 
@@ -41,12 +42,12 @@
                         <div class="melding @(_meldingFout ? "fout" : "ok")" style="position:static;max-width:none;margin:0 0 8px" @onclick="() => _melding = null">@_melding</div>
                     }
                     <div class="ib-balk">
-                        @* de gekozen export op een regel, met een knop die het keuzevenster opent: daar zoeken, filteren op
-                           wie hem maakte en eigen exports wissen (wens gebruiker 30-11-2026; voorheen een keuzelijst) *@
+                        @* de gekozen export op een regel; een klik erop opent het keuzevenster: daar zoeken, filteren op
+                           wie hem maakte en eigen exports wissen (wens gebruiker 30-11-2026; voorheen een keuzelijst).
+                           De losse knop Selecteer erachter is weg: het vak zelf is de knop (wens gebruiker 30-11-2026) *@
                         <button type="button" class="ib-keuze" title="Een andere export kiezen" @onclick="OpenKiezer">
                             @(_exports.FirstOrDefault(x => x.Id == _gekozen) is { } nu ? Regel(nu) : "Geen export gekozen")
                         </button>
-                        <button type="button" class="klein" @onclick="OpenKiezer">Selecteer…</button>
                         <button type="button" class="klein" @onclick="AllesOpen">Alles uitvouwen</button>
                         <button type="button" class="klein" @onclick="() => _open.Clear()">Alles inklappen</button>
                         @* de samenstellingen van deze export in de artikeldatabase zetten; eerst een overzicht (wens gebruiker 30-11-2026) *@
@@ -327,17 +328,57 @@
                     <div class="wn-veld"><label>MDE-artikelcode</label><input value="@_nieuwCode" maxlength="45" @oninput="e => _nieuwCode = (string?)e.Value ?? string.Empty" /></div>
                     <div class="wn-veld"><label>Omschrijving</label><input value="@_nieuwOmschrijving" maxlength="250" @oninput="e => _nieuwOmschrijving = (string?)e.Value ?? string.Empty" /></div>
                     <div class="wn-veld"><label>Code fabrikant</label><input value="@_nieuwFabrikant" maxlength="45" @oninput="e => _nieuwFabrikant = (string?)e.Value ?? string.Empty" /></div>
-                    <div class="wn-veld"><label>Merk</label><MerkKiezer @bind-Waarde="_nieuwMerk" /></div>
+                    <div class="wn-veld">
+                        <label>Merk</label>
+                        <MerkKiezer @bind-Waarde="_nieuwMerk" />
+                        <small class="uitleg">Staat het merk er niet bij: typ de naam en druk op Enter; na een vraag wordt het toegevoegd.</small>
+                    </div>
                     <div class="wn-veld">
                         <label>Groep</label>
                         <span class="po-regel"><span>@(_nieuwGroepNaam.Length > 0 ? _nieuwGroepNaam : "— geen groep —")</span>
                             <button class="klein" @onclick="() => _groepKiezerOpen = true">Kies…</button></span>
                     </div>
+                    @* leverancier, bestelnummer en prijs zijn optioneel (wens gebruiker 30-11-2026) *@
+                    <div class="wn-veld">
+                        <label>Leverancier <small>(optioneel)</small></label>
+                        @if (_nieuwLev is { } gekozenLev)
+                        {
+                            <span class="po-regel"><span>@gekozenLev.Naam</span>
+                                <button class="klein" title="Geen leverancier" @onclick="() => _nieuwLev = null">✕</button></span>
+                        }
+                        else
+                        {
+                            <div class="al-nieuw">
+                                <input placeholder="Typ een naam…" value="@_levZoek" @oninput="LeverancierZoekGetypt" />
+                                @if (_levTreffers.Count > 0)
+                                {
+                                    <div class="al-treffers">
+                                        @foreach (var k in _levTreffers)
+                                        {
+                                            <button class="wn-naam" @onclick="() => { _nieuwLev = k; _levZoek = string.Empty; _levTreffers = new(); }">@k.Naam</button>
+                                        }
+                                    </div>
+                                }
+                            </div>
+                        }
+                    </div>
+                    @if (_nieuwLev is not null)
+                    {
+                        <div class="wn-veld"><label>Artikelnummer bij de leverancier <small>(optioneel)</small></label><input value="@_nieuwLevNr" maxlength="100" @oninput="e => _nieuwLevNr = (string?)e.Value ?? string.Empty" /></div>
+                    }
+                    <div class="wn-veld">
+                        <label>Prijs per stuk <small>(optioneel)</small></label>
+                        <span class="po-regel">
+                            <input class="ib-prijs" inputmode="decimal" placeholder="0,00" value="@_nieuwPrijs" @oninput="e => _nieuwPrijs = (string?)e.Value ?? string.Empty" />
+                            @if (_nieuwPrijs.Trim().Length > 0 && LeesPrijs(_nieuwPrijs) is null) { <span class="stand-chip s-rood">geen geldig bedrag</span> }
+                            else { <small class="uitleg">@(_nieuwLev is null ? "Zonder leverancier wordt dit de geschatte kostprijs." : "Wordt de inkoopprijs bij deze leverancier.")</small> }
+                        </span>
+                    </div>
                 </div>
                 <div class="btngroep-rand">
                     <span class="groei"></span>
                     <button class="klein" disabled="@_bezig" title="Terug naar het zoekscherm" @onclick="TerugNaarZoeken">Annuleren</button>
-                    <button class="primair" disabled="@(_bezig || _nieuwCode.Trim().Length == 0 || _nieuwOmschrijving.Trim().Length == 0)" @onclick="MaakNieuw">Aanmaken en koppelen</button>
+                    <button class="primair" disabled="@(_bezig || _nieuwCode.Trim().Length == 0 || _nieuwOmschrijving.Trim().Length == 0 || (_nieuwPrijs.Trim().Length > 0 && LeesPrijs(_nieuwPrijs) is null))" @onclick="MaakNieuw">Aanmaken en koppelen</button>
                 </div>
             </div>
         </div>
@@ -487,6 +528,33 @@
     private int? _nieuwMerk, _nieuwGroep;
     private bool _groepKiezerOpen;
     private string? _nieuwFout;
+    // optioneel bij een nieuw artikel: leverancier, zijn artikelnummer en een prijs (wens gebruiker 30-11-2026)
+    private Keuze? _nieuwLev;
+    private string _nieuwLevNr = "", _nieuwPrijs = "", _levZoek = "";
+    private List<Keuze> _levTreffers = new();
+    private CancellationTokenSource? _levPauze;
+    private static readonly System.Globalization.CultureInfo Nl = new("nl-NL");
+
+    /// <summary>Een bedrag zoals het getypt is ("12,50", "12.50", "€ 1.250,00"); null = geen geldig bedrag of negatief.</summary>
+    private static decimal? LeesPrijs(string tekst)
+    {
+        var t = (tekst ?? "").Replace("€", "").Trim();
+        if (t.Length == 0) return null;
+        // een punt zonder komma is een decimaalteken ("12.50"); met een komma erbij is de punt een duizendtal
+        if (!t.Contains(',') && t.Count(c => c == '.') == 1) t = t.Replace('.', ',');
+        return decimal.TryParse(t, System.Globalization.NumberStyles.Number, Nl, out var d) && d >= 0 ? d : null;
+    }
+
+    /// <summary>Leveranciers zoeken terwijl je typt, zoals op het tabblad Leveranciers van een artikel.</summary>
+    private async Task LeverancierZoekGetypt(ChangeEventArgs e)
+    {
+        _levZoek = (string?)e.Value ?? "";
+        _levPauze?.Cancel();
+        if (_levZoek.Trim().Length < 2) { _levTreffers = new(); return; }
+        var pauze = _levPauze = new CancellationTokenSource();
+        try { await Task.Delay(250, pauze.Token); } catch (TaskCanceledException) { return; }
+        try { _levTreffers = await Relaties.ZoekAsync(_levZoek.Trim(), false, true, 0, 12); } catch { _levTreffers = new(); }
+    }
 
     /// <summary>Het formulier openen met een voorstel uit Inventor: de code is de naam van het part, de omschrijving die van het model.</summary>
     private void OpenNieuw(InventorRegel r)
@@ -495,6 +563,7 @@
         _nieuwCode = r.Partnummer.Length <= 45 ? r.Partnummer : "";
         _nieuwOmschrijving = r.Omschrijving.Length > 0 ? r.Omschrijving : r.Partnummer;
         _nieuwFabrikant = ""; _nieuwMerk = null; _nieuwGroep = null; _nieuwGroepNaam = ""; _nieuwFout = null;
+        _nieuwLev = null; _nieuwLevNr = ""; _nieuwPrijs = ""; _levZoek = ""; _levTreffers = new();
         _nieuwVoor = r;
     }
 
@@ -548,7 +617,33 @@
         }
         catch (Exception ex)
         {
-            _melding = $"Artikel {id} is aangemaakt, maar koppelen lukte niet: {ex.GetBaseException().Message} Koppel de regel via Koppelen aan een bestaand artikel.";
+            _melding = $"Artikel {id} is aangemaakt, maar koppelen lukte niet: {ex.GetBaseException().Message} Zoek het artikel op in het zoekscherm om het te koppelen.";
+            _meldingFout = true;
+        }
+        // leverancier en prijs: het artikel bestaat al, dus een fout hier is alleen een opmerking in de melding
+        var prijs = LeesPrijs(_nieuwPrijs);
+        try
+        {
+            if (_nieuwLev is { } lev)
+            {
+                // zoals het tabblad Leveranciers: stuks (VE 2), 1 per verpakking, de eerste leverancier is de voorkeur
+                await Artikelen.BewaarLeverancierAsync(new ArtikelLeverancier
+                {
+                    ArtikelId = id, LeverancierId = lev.Id, Leverancier = lev.Naam, Artikelnummer = _nieuwLevNr.Trim(),
+                    VeId = 2, StuksPerVe = 1, PrijsPerVe = prijs ?? 0, Voorkeur = true,
+                });
+                _melding += $" Leverancier {lev.Naam} erbij{(prijs is { } p1 ? $" met € {p1.ToString("N2", Nl)}" : "")}.";
+            }
+            else if (prijs is { } p2 && p2 > 0 && await Artikelen.GetAsync(id) is { } nieuwArtikel)
+            {
+                nieuwArtikel.Schattingsprijs = p2;
+                await Artikelen.BewaarArtikelAsync(nieuwArtikel, Ik.WerknemerId);
+                _melding += $" Geschatte kostprijs € {p2.ToString("N2", Nl)}.";
+            }
+        }
+        catch (Exception ex)
+        {
+            _melding += " Leverancier of prijs bewaren lukte niet: " + ex.GetBaseException().Message + " Vul die in bij het artikel zelf.";
             _meldingFout = true;
         }
         try

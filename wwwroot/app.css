@@ -4746,6 +4746,7 @@ html[data-thema="donker"] .ib-impchip.anders { color: #f0b860; }
 .ib-nr-vraag { background: #fff; border-color: #b3261e; color: #b3261e; font-weight: 700; }
 html[data-thema="donker"] .ib-nr.ib-nr-vraag { background: #2a1615; border-color: #ffb4ae; color: #ffb4ae; }
 .ib-nieuwuitleg { margin: 0 0 .7rem; }
+.ib-prijs { max-width: 8rem; text-align: right; }
 .ib-nr:hover, .ib-nr:focus-visible { filter: brightness(.94); }
 html[data-thema="donker"] .ib-nr { border-color: #e6e6e6; color: #f2f2f2; }
 html[data-thema="donker"] .ib-nr-eigen { background: #2f5a34; }

@@ -753,15 +753,20 @@
                             Aliassen ontstaan tijdens dat importeren.
                         </p>
                         <table class="kiezer-tabel smal-tabel">
-                            <thead><tr><th>Alias</th><th style="width:8rem">Bron</th></tr></thead>
+                            <thead><tr><th>Alias</th><th style="width:8rem">Bron</th>@if (MagBewerken) { <th style="width:2.5rem"></th> }</tr></thead>
                             <tbody>
                                 @foreach (var a in _aliassen)
                                 {
-                                    <tr><td>@a.Alias</td><td>@a.Bron</td></tr>
+                                    var alias = a.Alias;
+                                    <tr>
+                                        <td>@a.Alias</td><td>@a.Bron</td>
+                                        @* een alias wissen (wens gebruiker 30-11-2026); alleen wie artikelen mag bewerken *@
+                                        @if (MagBewerken) { <td><button class="klein rood" title="Deze alias wissen" @onclick="() => VerwijderAlias(alias)">✕</button></td> }
+                                    </tr>
                                 }
                                 @if (_aliassen.Count == 0)
                                 {
-                                    <tr><td colspan="2" class="kiezer-info">Geen aliassen.</td></tr>
+                                    <tr><td colspan="3" class="kiezer-info">Geen aliassen.</td></tr>
                                 }
                             </tbody>
                         </table>
@@ -1348,6 +1353,26 @@
     // Recht Artikelbeheer (Werknemers_Artikelbeheer_MariaDB.sql) of Directie. Niet gekoppeld = alleen lezen (11-11-2026; de
     // kolommen Inkoop en Beheer bestonden niet, en wie niet aan een werknemer gekoppeld was mocht alles).
     private bool MagBewerken => Ik.Mag("Artikelbeheer") || Ik.Mag("Directie");
+
+    /// <summary>Een alias van het geopende artikel wissen, na een vraag (wens gebruiker 30-11-2026).</summary>
+    private async Task VerwijderAlias(string alias)
+    {
+        if (!MagBewerken || _artikel is not { } art) return;
+        try
+        {
+            if (!await JS.InvokeAsync<bool>("mdeBevestig",
+                    $"De alias \"{alias}\" wissen bij artikel {art.Id}? Regels met deze naam uit SEE Electrical of Inventor worden daarna niet meer als dit artikel herkend.",
+                    new { kop = "Alias wissen", ja = "Wissen" })) return;
+        }
+        catch { return; }                       // lukt de vraag niet, dan niet wissen
+        try
+        {
+            await Repo.VerwijderAliasAsync(art.Id, alias);
+            _aliassen = await Repo.GetAliassenAsync(art.Id);
+            Toon($"Alias \"{alias}\" gewist.", false);
+        }
+        catch (Exception ex) { Toon("Wissen mislukt: " + ex.GetBaseException().Message, true); }
+    }
 
     private bool _bewerken;
     private bool _batchOpen;          // venster 🛒 In orderbatch

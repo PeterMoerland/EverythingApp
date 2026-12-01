@@ -7,7 +7,9 @@ Opbouw van een regel: `- **Onderdeel** — Nieuw/Verbeterd/Opgelost: wat er vera
 
 ## 30-11-2026
 
-- **Artikelen ▸ Inventor-boom** — Nieuw: een rode regel zonder artikel heeft een **ovaal met een vraagteken**; een klik daarop of een **dubbelklik op de regel** opent één zoekscherm over **alle artikelen** (maak- en koopdelen) om te koppelen, met de knop **Nieuw artikel…** die het artikel aanmaakt en meteen koppelt. Het rechtermuismenu en Negeren zijn vervallen (verzoek van Peter)
+- **Artikelen** — Opgelost: het tabblad **Alias** van een artikel was altijd leeg; het toont nu de aliassen, ook die uit de Inventor-boom, en je kunt er een alias **wissen** (melding en verzoek van Peter)
+- **Artikelen ▸ Inventor-boom** — Verbeterd: de knop **Selecteer…** achter de gekozen export is weg; een klik op het vak zelf opent de keuze (verzoek van Peter)
+- **Artikelen ▸ Inventor-boom** — Nieuw: een rode regel zonder artikel heeft een **ovaal met een vraagteken**; een klik daarop of een **dubbelklik op de regel** opent één zoekscherm over **alle artikelen** (maak- en koopdelen) om te koppelen, met de knop **Nieuw artikel…** die het artikel aanmaakt en meteen koppelt; daarbij kun je optioneel een **leverancier, zijn artikelnummer en een prijs** opgeven en een nieuw merk toevoegen. Het rechtermuismenu en Negeren zijn vervallen (verzoek van Peter)
 - **Gebouwbeheer ▸ Energie** — Nieuw: **piekstroom en spanning per fase**. Per dag de hoogste stroom op L1, L2 en L3 met het tijdstip, en de laagste en hoogste spanning, over de laatste 31 dagen; de hoogste stroom van de periode staat vet. Bij Nu staat ook de stroom per fase. De historie begint na het draaien van het script `Energie_Piekstroom_MariaDB.sql` (verzoek van Peter)
 - **Gebouwbeheer ▸ Energie** — Verbeterd: gas staat overal met **drie decimalen**, zoals de meter het geeft (verzoek van Peter)
 - **Gebouwbeheer ▸ Energie** — Opgelost: de melding "geen P1-telegram" bij de echte meter. De module geeft over http alleen een verwijspagina; de app leest nu over https en logt in zoals de webpagina van de module. De melding zegt voortaan ook wat er wel terugkwam (verzoek van Peter)

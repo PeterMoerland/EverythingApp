@@ -65,6 +65,9 @@ public interface IArtikelRepository
     /// <summary>Aliassen uit SEE Electrical en Inventor.</summary>
     Task<List<(string Alias, string Bron)>> GetAliassenAsync(int artikelId);
 
+    /// <summary>Een alias van een artikel weghalen (wens gebruiker 30-11-2026). Geeft het aantal verwijderde regels.</summary>
+    Task<int> VerwijderAliasAsync(int artikelId, string alias);
+
     /// <summary>
     /// De onderdelen waaruit een artikel is samengesteld. Een onderdeel dat zelf
     /// een samenstelling is, kan opnieuw met deze methode worden uitgeklapt.
@@ -156,6 +159,7 @@ public class GeenArtikelRepository : IArtikelRepository
     public Task<int> NieuwMerkAsync(string naam) => Task.FromResult(0);
     public Task<List<(string Alias, string Bron)>> GetAliassenAsync(int artikelId)
         => Task.FromResult(new List<(string, string)>());
+    public Task<int> VerwijderAliasAsync(int artikelId, string alias) => Task.FromResult(0);
     public Task<List<Samenstellingregel>> GetSamenstellingAsync(int artikelId)
         => Task.FromResult(new List<Samenstellingregel>());
     public Task<int> BewaarSamenstellingregelAsync(int parentId, Samenstellingregel regel) => Task.FromResult(0);
@@ -1359,39 +1363,29 @@ public class MySqlArtikelRepository : IArtikelRepository
         return res is null or DBNull ? 0 : Convert.ToDecimal(res);
     }
 
-    /// <summary>Aliassen; de tabelnaam is niet zeker, dus een paar varianten proberen.</summary>
+    /// <summary>
+    /// De aliassen van een artikel uit de tabel MDEalias (kolom MDE_ID = het artikel), nieuwste boven. Voorheen werd
+    /// naar de tabelnaam geraden en vond dit nooit iets, waardoor het tabblad Alias altijd leeg was (opgelost 30-11-2026).
+    /// </summary>
     public async Task<List<(string Alias, string Bron)>> GetAliassenAsync(int artikelId)
     {
-        foreach (var tabel in new[] { "ArtikelAlias", "ArtikelAliassen", "Artikel_Alias", "Aliassen" })
-        {
-            var lijst = new List<(string, string)>();
-            try
-            {
-                await using var cn = await OpenAsync();
-                await using var cmd = new MySqlCommand(
-                    $"SELECT * FROM `{tabel}` WHERE `ArtikelID` = @id", cn);
-                cmd.Parameters.AddWithValue("@id", artikelId);
+        var lijst = new List<(string, string)>();
+        await using var cn = await OpenAsync();
+        await using var cmd = new MySqlCommand(
+            "SELECT `Alias`, COALESCE(`BronToevoeging`, '') FROM `MDEalias` WHERE `MDE_ID` = @id ORDER BY `MDETranslatorID` DESC", cn);
+        cmd.Parameters.AddWithValue("@id", artikelId);
+        await using var r = await cmd.ExecuteReaderAsync();
+        while (await r.ReadAsync()) lijst.Add((r.GetString(0), r.GetString(1)));
+        return lijst;
+    }
 
-                await using var r = await cmd.ExecuteReaderAsync();
-                while (await r.ReadAsync())
-                {
-                    string? alias = null, bron = null;
-                    for (var i = 0; i < r.FieldCount; i++)
-                    {
-                        var kolom = r.GetName(i);
-                        if (alias is null && kolom.Contains("alias", StringComparison.OrdinalIgnoreCase)
-                            && !kolom.Contains("id", StringComparison.OrdinalIgnoreCase) && !r.IsDBNull(i))
-                            alias = r.GetValue(i).ToString();
-                        if (bron is null && (kolom.Contains("bron", StringComparison.OrdinalIgnoreCase)
-                                          || kolom.Contains("source", StringComparison.OrdinalIgnoreCase))
-                            && !r.IsDBNull(i)) bron = r.GetValue(i).ToString();
-                    }
-                    if (alias is not null) lijst.Add((alias, bron ?? ""));
-                }
-                return lijst;
-            }
-            catch { /* volgende tabelnaam */ }
-        }
-        return new List<(string, string)>();
+    /// <summary>Een alias van dit artikel uit MDEalias halen; alleen de regels van dit artikel met precies deze tekst.</summary>
+    public async Task<int> VerwijderAliasAsync(int artikelId, string alias)
+    {
+        await using var cn = await OpenAsync();
+        await using var cmd = new MySqlCommand("DELETE FROM `MDEalias` WHERE `MDE_ID` = @id AND `Alias` = @x", cn);
+        cmd.Parameters.AddWithValue("@id", artikelId);
+        cmd.Parameters.AddWithValue("@x", alias);
+        return await cmd.ExecuteNonQueryAsync();
     }
 }
