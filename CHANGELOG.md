@@ -7,6 +7,7 @@ Opbouw van een regel: `- **Onderdeel** — Nieuw/Verbeterd/Opgelost: wat er vera
 
 ## 1-12-2026
 
+- **Artikelen ▸ Inventor-boom** — Verbeterd: het koppelscherm toont rechts het **plaatje** van het gekozen artikel (met het plaatje uit Inventor erboven) en de kolommen **Materiaal** en **Bewerkingen**; ook het formulier **Nieuw artikel** toont het plaatje en het materiaal uit Inventor (verzoek van Peter)
 - **Artikelen ▸ Inventor-boom** — Nieuw: bij **Nieuw artikel** zoekt de app in de **bestellingen** naar de code; van een eerdere bestelregel neem je met één klik de omschrijving, de leverancier, zijn artikelnummer en de prijs over (verzoek van Peter)
 
 ## 30-11-2026

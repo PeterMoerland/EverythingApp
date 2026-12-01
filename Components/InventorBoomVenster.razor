@@ -322,7 +322,21 @@
         <div class="factuurvenster of-nieuw" role="dialog" aria-label="Nieuw artikel">
             <header class="bijlagekop"><h2>Nieuw artikel</h2><button class="klein" disabled="@_bezig" @onclick="TerugNaarZoeken">✕</button></header>
             <div class="factuurvenster-inhoud">
-                <p class="ib-nieuwuitleg">Voor <b>@nv.Partnummer</b> uit Inventor. Na het aanmaken wordt die naam een alias van het nieuwe artikel, zodat alle regels met deze naam als dit artikel tellen.</p>
+                @* het plaatje en het materiaal uit Inventor erbij, zodat je ziet waar je een artikel voor maakt (wens gebruiker 1-12-2026) *@
+                <div class="ib-nieuwkop">
+                    <div>
+                        <p class="ib-nieuwuitleg">Voor <b>@nv.Partnummer</b> uit Inventor. Na het aanmaken wordt die naam een alias van het nieuwe artikel, zodat alle regels met deze naam als dit artikel tellen.</p>
+                        <dl class="artzoek-gegevens">
+                            @if (nv.Omschrijving.Length > 0) { <dt>Omschrijving</dt><dd>@nv.Omschrijving</dd> }
+                            @if (nv.Materiaal.Length > 0) { <dt>Materiaal</dt><dd>@nv.Materiaal</dd> }
+                            <dt>Aantal</dt><dd>@nv.Aantal</dd>
+                        </dl>
+                    </div>
+                    @if (_plaatjes.GetValueOrDefault(nv.Id) is { Length: > 0 } nvPlaatje)
+                    {
+                        <div class="artzoek-foto ib-nieuwfoto" title="Het plaatje uit Inventor"><img src="@nvPlaatje" alt="" /></div>
+                    }
+                </div>
                 @if (_nieuwFout is { Length: > 0 }) { <p class="melding fout">@_nieuwFout</p> }
                 @* eerdere bestelregels met deze code: omschrijving, leverancier en prijs overnemen (wens gebruiker 1-12-2026) *@
                 <div class="ib-besteld">
@@ -422,6 +436,7 @@
    koopdelen) en met de knop Nieuw artikel; begint met de naam van het part (wens gebruiker 30-11-2026) *@
 <ArtikelZoekVenster Open="_zoekVoor is not null" Zoek="@(_zoekVoor?.Partnummer ?? string.Empty)" Alle="true"
                     Titel="@("Koppelen aan een artikel: " + (_zoekVoor?.Partnummer ?? string.Empty))"
+                    Vergelijk="@(_zoekVoor is { } zv ? _plaatjes.GetValueOrDefault(zv.Id) : null)"
                     OpGekozen="KoppelAlias" OpNieuw="NieuwVanuitZoeken" OpGesloten="() => _zoekVoor = null" />
 
 @code {

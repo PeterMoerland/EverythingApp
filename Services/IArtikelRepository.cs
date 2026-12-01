@@ -340,7 +340,10 @@ public class MySqlArtikelRepository : IArtikelRepository
         await using var cn = await OpenAsync();
         await using var cmd = new MySqlCommand(
             "SELECT a.`ArtikelID`, COALESCE(a.`ArtikelCodeMDE`, ''), " +
-            "       COALESCE(a.`OmschrijvingNL`, ''), a.`BrandID` " +
+            "       COALESCE(a.`OmschrijvingNL`, ''), " +
+            "       a.`BrandID`, COALESCE(a.`Material`, ''), COALESCE(a.`Maakdeel`, 0), " +
+            "       COALESCE((SELECT GROUP_CONCAT(b.`InventorBewerkingsNaam` ORDER BY FIELD(b.`InventorBewerkingen_id`, a.`Bewerking1`, a.`Bewerking2`, a.`Bewerking3`) SEPARATOR ', ') " +
+            "                   FROM `InventorBewerkingen` b WHERE b.`InventorBewerkingen_id` IN (a.`Bewerking1`, a.`Bewerking2`, a.`Bewerking3`)), '') " +
             "  FROM `Artikelen` a " +
             " WHERE " + string.Join(" AND ", delen) +
             (nieuwsteEerst ? " ORDER BY a.`ArtikelID` DESC " : " ORDER BY a.`ArtikelCodeMDE` ") +
@@ -362,7 +365,12 @@ public class MySqlArtikelRepository : IArtikelRepository
                 r.GetInt32(0),
                 r.IsDBNull(1) ? "" : r.GetString(1),
                 r.IsDBNull(2) ? "" : r.GetString(2),
-                merkId is not null && namen.TryGetValue(merkId.Value, out var m) ? m : ""));
+                merkId is not null && namen.TryGetValue(merkId.Value, out var m) ? m : "")
+            {
+                Materiaal = Convert.ToString(r.GetValue(4)) ?? "",
+                Maakdeel = Convert.ToInt32(r.GetValue(5)) != 0,
+                Bewerkingen = Convert.ToString(r.GetValue(6)) ?? "",
+            });
         }
         return lijst;
     }
@@ -407,9 +415,12 @@ public class MySqlArtikelRepository : IArtikelRepository
 
         await using var cn = await OpenAsync();
         await using var cmd = new MySqlCommand(
-            "SELECT `ArtikelID`, COALESCE(`ArtikelCodeMDE`, ''), " +
-            "       COALESCE(`OmschrijvingNL`, ''), `BrandID` " +
-            "  FROM `Artikelen` WHERE `ArtikelID` = @id", cn);
+            "SELECT a.`ArtikelID`, COALESCE(a.`ArtikelCodeMDE`, ''), " +
+            "       COALESCE(a.`OmschrijvingNL`, ''), " +
+            "       a.`BrandID`, COALESCE(a.`Material`, ''), COALESCE(a.`Maakdeel`, 0), " +
+            "       COALESCE((SELECT GROUP_CONCAT(b.`InventorBewerkingsNaam` ORDER BY FIELD(b.`InventorBewerkingen_id`, a.`Bewerking1`, a.`Bewerking2`, a.`Bewerking3`) SEPARATOR ', ') " +
+            "                   FROM `InventorBewerkingen` b WHERE b.`InventorBewerkingen_id` IN (a.`Bewerking1`, a.`Bewerking2`, a.`Bewerking3`)), '') " +
+            "  FROM `Artikelen` a WHERE a.`ArtikelID` = @id", cn);
         cmd.Parameters.AddWithValue("@id", artikelId);
 
         await using var r = await cmd.ExecuteReaderAsync();
@@ -420,7 +431,12 @@ public class MySqlArtikelRepository : IArtikelRepository
                 r.GetInt32(0),
                 r.IsDBNull(1) ? "" : r.GetString(1),
                 r.IsDBNull(2) ? "" : r.GetString(2),
-                merkId is not null && namen.TryGetValue(merkId.Value, out var m) ? m : ""));
+                merkId is not null && namen.TryGetValue(merkId.Value, out var m) ? m : "")
+            {
+                Materiaal = Convert.ToString(r.GetValue(4)) ?? "",
+                Maakdeel = Convert.ToInt32(r.GetValue(5)) != 0,
+                Bewerkingen = Convert.ToString(r.GetValue(6)) ?? "",
+            });
         }
         return lijst;
     }

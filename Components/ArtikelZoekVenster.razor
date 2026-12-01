@@ -7,7 +7,7 @@
 @if (Open)
 {
     <div class="cmdk-overlay" @onclick="Sluit">
-        <div class="fusion-kijker ec-venster artzoek-venster" role="dialog" aria-modal="true" @onclick:stopPropagation="true">
+        <div class="fusion-kijker ec-venster artzoek-venster @(Alle ? "artzoek-breed" : "")" role="dialog" aria-modal="true" @onclick:stopPropagation="true">
             <div class="fusion-kijker-kop">
                 <b>@(Titel.Length > 0 ? Titel : "Artikel zoeken")</b>
                 @if (!Alle)
@@ -24,6 +24,7 @@
                 <input @ref="_veld" class="artzoek-zoek" value="@_zoek" @oninput="Getypt" @onkeydown="Toets"
                        placeholder="@(Alle ? "Nummer, code, fabrikantcode, omschrijving of merk; maak- en koopdelen" : _maakdelen ? "Steekwoorden of nummer, bv. beugel 3mm rvs of 56083" : "Code, fabrikantcode, omschrijving of merk")" />
                 <div class="uitleg artzoek-status">@_status</div>
+                <div class="@(Alle ? "artzoek-midden" : "artzoek-midden artzoek-alleenlijst")">
                 <div class="artzoek-lijst-omhulsel">
                     <table class="kiezer-tabel artzoek-lijst">
                         <thead>
@@ -32,6 +33,7 @@
                                 <th style="width:12rem">Code</th>
                                 <th>Omschrijving</th>
                                 <th style="width:9rem">Merk</th>
+                                @if (Alle) { <th style="width:9rem">Materiaal</th><th style="width:11rem">Bewerkingen</th> }
                             </tr>
                         </thead>
                         <tbody>
@@ -44,10 +46,39 @@
                                     <td>@a.Code</td>
                                     <td>@a.Omschrijving</td>
                                     <td>@a.Merk</td>
+                                    @if (Alle) { <td>@a.Materiaal</td><td>@a.Bewerkingen</td> }
                                 </tr>
                             }
                         </tbody>
                     </table>
+                </div>
+                @* rechts het plaatje van het gekozen artikel, met erboven het plaatje waar je voor zoekt (wens gebruiker 1-12-2026) *@
+                @if (Alle)
+                {
+                    <aside class="artzoek-zij">
+                        @if (Vergelijk is { Length: > 0 })
+                        {
+                            <div class="artzoek-zijkop">Uit Inventor</div>
+                            <div class="artzoek-foto"><img src="@Vergelijk" alt="" /></div>
+                        }
+                        <div class="artzoek-zijkop">Gekozen artikel</div>
+                        @if (_index >= 0 && _index < _lijst.Count)
+                        {
+                            var g = _lijst[_index];
+                            <div class="artzoek-foto">
+                                <span class="artzoek-geenfoto">geen plaatje</span>
+                                <img src="@($"artikelfoto/{g.Id}")" alt="" @key="g.Id" onload="this.style.display=''" onerror="this.style.display='none'" />
+                            </div>
+                            <dl class="artzoek-gegevens">
+                                <dt>MDE-nr</dt><dd>@g.Id</dd>
+                                <dt>Soort</dt><dd>@(g.Maakdeel ? "maakdeel" : "koopdeel")</dd>
+                                @if (g.Materiaal.Length > 0) { <dt>Materiaal</dt><dd>@g.Materiaal</dd> }
+                                @if (g.Bewerkingen.Length > 0) { <dt>Bewerkingen</dt><dd>@g.Bewerkingen</dd> }
+                            </dl>
+                        }
+                        else { <div class="artzoek-foto"><span class="artzoek-geenfoto">geen artikel gekozen</span></div> }
+                    </aside>
+                }
                 </div>
             </div>
             <div class="artzoek-voet">
@@ -74,6 +105,8 @@
     [Parameter] public List<ArtikelRegel>? Voorstel { get; set; }
     /// <summary>In alle artikelen zoeken, maak- en koopdelen samen, zonder de knoppen Standaard/Maakdelen (Inventor-boom, wens gebruiker 30-11-2026).</summary>
     [Parameter] public bool Alle { get; set; }
+    /// <summary>Een plaatje (data-adres) van waar je voor zoekt, rechts boven het plaatje van het gekozen artikel; alleen met <see cref="Alle"/>.</summary>
+    [Parameter] public string? Vergelijk { get; set; }
     /// <summary>Een eigen titel in de kop; leeg = "Artikel zoeken".</summary>
     [Parameter] public string Titel { get; set; } = "";
     /// <summary>Met een ontvanger staat onderin de knop Nieuw artikel…</summary>

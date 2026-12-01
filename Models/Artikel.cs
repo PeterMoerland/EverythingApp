@@ -1,7 +1,15 @@
 ﻿namespace EverythingApp.Models;
 
 /// <summary>Eén regel in de artikelenlijst.</summary>
-public record ArtikelRegel(int Id, string Code, string Omschrijving, string Merk);
+public record ArtikelRegel(int Id, string Code, string Omschrijving, string Merk)
+{
+    /// <summary>Materiaal uit Inventor (Artikelen.Material); alleen gevuld door het zoeken (wens gebruiker 1-12-2026).</summary>
+    public string Materiaal { get; init; } = "";
+    /// <summary>De namen van Bewerking 1-3, met komma's ertussen.</summary>
+    public string Bewerkingen { get; init; } = "";
+    /// <summary>Een maakdeel (uit Inventor); anders een koopdeel.</summary>
+    public bool Maakdeel { get; init; }
+}
 
 /// <summary>Alle velden van een artikel die het scherm laat zien.</summary>
 public class Artikel

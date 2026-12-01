@@ -1854,6 +1854,21 @@ html[data-thema="donker"] .wp-startcode-kaart { background: var(--d2); }
 .fusion-kijker.artzoek-venster { width: min(60rem, 96vw); min-width: 0; height: min(40rem, 86vh); }
 .artzoek-venster .fusion-kijker-inhoud { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: .3rem; padding: .6rem .8rem; }
 .artzoek-soort { display: flex; gap: .25rem; }
+/* koppelscherm van de Inventor-boom: breder, met rechts het plaatje van het gekozen artikel (wens gebruiker 1-12-2026) */
+.fusion-kijker.artzoek-venster.artzoek-breed { width: min(84rem, 97vw); }
+.artzoek-midden { flex: 1; min-height: 0; display: flex; gap: .8rem; }
+.artzoek-midden .artzoek-lijst-omhulsel { flex: 1; min-width: 0; }
+.artzoek-zij { flex: 0 0 15rem; overflow: auto; display: flex; flex-direction: column; gap: .3rem; }
+.artzoek-zijkop { font-weight: 600; font-size: .85em; color: #666; }
+.artzoek-foto { position: relative; height: 11rem; flex: 0 0 auto; border: 1px solid #e3e7ec; border-radius: 6px; background: #fff; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+.artzoek-foto img { position: relative; max-width: 100%; max-height: 100%; object-fit: contain; background: #fff; }
+.artzoek-geenfoto { position: absolute; color: #999; font-size: .85em; }
+.artzoek-gegevens { display: grid; grid-template-columns: auto 1fr; gap: .1rem .6rem; margin: .2rem 0 0; font-size: .9em; }
+.artzoek-gegevens dt { color: #666; }
+.artzoek-gegevens dd { margin: 0; }
+html[data-thema="donker"] .artzoek-foto { border-color: var(--d3); }
+html[data-thema="donker"] .artzoek-zijkop, html[data-thema="donker"] .artzoek-gegevens dt { color: #aaa; }
+@media (max-width: 760px) { .artzoek-zij { display: none; } }
 .artzoek-soort button.actief { background: var(--accent); color: #fff; border-color: var(--accent); }
 .artzoek-zoek { width: 100%; box-sizing: border-box; font-size: 1.05em; padding: .35rem .5rem; }
 .artzoek-lijst-omhulsel { flex: 1; min-height: 0; overflow: auto; }
@@ -4745,7 +4760,10 @@ html[data-thema="donker"] .ib-impchip.anders { color: #f0b860; }
 /* geen artikel: wit ovaal met een vraagteken op de rode regel; klik = koppelen (wens gebruiker 30-11-2026) */
 .ib-nr-vraag { background: #fff; border-color: #b3261e; color: #b3261e; font-weight: 700; }
 html[data-thema="donker"] .ib-nr.ib-nr-vraag { background: #2a1615; border-color: #ffb4ae; color: #ffb4ae; }
-.ib-nieuwuitleg { margin: 0 0 .7rem; }
+.ib-nieuwuitleg { margin: 0 0 .5rem; }
+.ib-nieuwkop { display: flex; gap: 1rem; align-items: flex-start; margin-bottom: .8rem; }
+.ib-nieuwkop > div:first-child { flex: 1; min-width: 0; }
+.ib-nieuwfoto { flex: 0 0 11rem; height: 9rem; }
 .ib-prijs { max-width: 8rem; text-align: right; }
 /* Nieuw artikel: eerdere bestelregels met deze code (wens gebruiker 1-12-2026) */
 .ib-besteld { margin: 0 0 .8rem; }
