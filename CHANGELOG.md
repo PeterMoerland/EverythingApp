@@ -7,6 +7,7 @@ Opbouw van een regel: `- **Onderdeel** — Nieuw/Verbeterd/Opgelost: wat er vera
 
 ## 2-12-2026
 
+- **Licenties** — Nieuw: de tegel **Padplanning** werkt. De License Manager van MPR PathPlanning zit nu in de app: klanten, projecten en machines met hun licentiestand, een aanvraag van de klant innemen, een volledige of proeflicentie ondertekenen, een licentiebestand opnieuw ophalen, een overzicht van alle machines (ook naar CSV), het logboek en het beheer van de sleutels. De sleutel staat op de server, zodat je bij het uitgeven geen wachtwoord hoeft te typen. De gegevens van het programma op de pc neem je een keer over; daarbij wordt elke licentie nagerekend (opzet van Arnold)
 - **Test PCB** — Nieuw: een testrecept kan een **beknopt venster** krijgen met de instelling `{"stap": "kort"}`: alleen de uitleg, Start/Stop, de stappen met hun uitslag en het logboek ingeklapt. Bedoeld voor een recept dat één handeling doet, zoals de nulpositie van de Swivel vastleggen; het recept daarvoor staat klaar in een script (verzoek van Peter Verschuure)
 - **Producten** — Verbeterd: het zoekvak zoekt nu ook in de **exemplaren**: op klant, project, werkorder en opmerking. Zoek je bijvoorbeeld op "Nomi", dan krijg je de types met een exemplaar bij Nomi en staan in de lijst alleen die exemplaren, met een knop om toch alles te tonen (verzoek van Tim)
 - **Activity board** — Nieuw: met **Ctrl+Enter** bij het typen van een nieuw kaartje wordt het bewaard zonder de eigenschappen te openen en typ je meteen het volgende; Enter opent de eigenschappen zoals voorheen (verzoek van Tim)

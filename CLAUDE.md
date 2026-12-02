@@ -639,6 +639,42 @@ i.v.m. 1Password".
   uitzondering "niet gekoppeld"); `WerknemerVelden`, `Menu`, `MainLayout`, `Module.razor` kennen het. Getoetst tegen
   de Python-berekening met een testsleutel (zelfde codes); **niet getest** met de echte sleutel, de echte tabel en
   het recht.
+- **Tools ▸ Licenties ▸ Padplanning** (2-12-2026, opzet van Arnold `LICENSE-WEB-SPEC.md`, buiten de repo; script
+  **`LicentiesPadplanning_MariaDB.sql`**, zelf draaien, **nog niet gedraaid**): de License Manager van MPR
+  PathPlanning in de app, `?product=padplanning`. `Services/PadplanningLicenties.cs` (singleton; alle regels, geen
+  WPF/Blazor) en `Components/PadplanningLicentieBeheer.razor` (tabs Klanten, Aanvraag innemen, Alle machines,
+  Logboek, Sleutels; parameter `Beheer` = Directie). Tabellen `PpLic*` (klant › project › machine › pc, aanvragen,
+  licenties met het bestand als BLOB, sleutels alleen publiek, logboek); id's zijn de GUID's van het
+  bureaubladprogramma. **Besluiten gebruiker:** in de MDE-app (geen eigen schil), wachtwoord bij elke
+  ondertekening, recht Licenties of Directie (sleutels maken/intrekken alleen Directie), alles in een keer.
+  - **Contract** (afgeleid uit de 14 bestaande licenties en nagerekend, want `LICENSE-TOOL-SPEC.md` en de broncode
+    van het bureaubladprogramma zijn niet gevonden): ondertekend wordt de payload-JSON op een regel zonder
+    witruimte, velden in vaste volgorde (Format, LicenseId, Type, MachineId, Integrator, MachineName, Location,
+    IssuedAt, ValidUntil, AllowVirtualMachine, KeyId); ECDSA P-256 + SHA-256, handtekening r‖s (64 bytes) Base64;
+    `PathPlanning.lic` = `{ "Payload": …, "Signature": … }` met 2 spaties, CRLF, geen BOM. `MaakPayload`,
+    `MaakBestand`, `Controleer`, `ControleerAlles` (knop "Alle licenties narekenen").
+  - **Sleutel in appsettings.json (besluit Peter na overleg met Arnold, later op 2-12)**:
+    `Licenties:PadplanningSleutels:<KeyId>` = de privésleutel **onversleuteld** (Base64 op een regel, PKCS#8 of EC,
+    of PEM); dan ondertekent de app zonder wachtwoord (`SleutelInInstellingen`, `LeesSleutel`) en is het recht
+    Licenties de enige drempel. Staat een KeyId er niet, dan geldt de route hieronder (bestand + wachtwoord).
+    Lokaal getest met een eigen testsleutel; niet met de echte.
+  - **Sleutel als bestand**: het versleutelde bestand `<Licenties:PadplanningMap>\keys\<KeyId>.key` op de server; het
+    wachtwoord typt de gebruiker en gaat alleen mee met de aanroep (`GeefUitAsync`), staat nergens. Na het
+    ondertekenen controleert de dienst met de publieke sleutel voor er iets bewaard wordt. Een oude actieve licentie
+    van hetzelfde soort op die pc wordt Superseded (met een vinkje vooraf). Status gaat alleen vooruit.
+  - **Overzetten** (een keer, alleen in een lege administratie): `LeesBron` leest `database.json` (Version 2),
+    `eventlog.txt` en `Licenses\…` uit dezelfde map en rekent elke licentie na; klopt er iets niet, dan niets.
+    De `.key`-bestanden worden daarbij niet geopend.
+  - **Eigen interpretatie, nakijken met Arnold**: teksten in een licentie alleen ASCII 0x20–0x7E zonder `"` en
+    `\` (anders geweigerd, omdat de escaperegels van het origineel onbekend zijn); de controle van een aanvraag
+    (Format 1, geldige Machine ID, hooguit 64 kB); de waarschuwingen (virtuele pc, zelfde MachineGuid of SMBIOS bij
+    een andere pc, oude rekenwijze); proef hoogstens 365 dagen. Geen testvectoren (§13), geen e-mail, geen slepen.
+  - **Getest lokaal in geheugenmodus** (`Licenties:Geheugen`, kopie van de gegevens zonder `keys`): overzetten
+    (2/4/8/12/17/14/2/86, alle 14 nagerekend), machinekaart, testsleutel maken, aanvraag innemen met
+    waarschuwingen, fout wachtwoord, volledige licentie ondertekenen en narekenen, Alle machines, Logboek.
+    **Niet getest:** alles tegen de echte database (de MySQL-kant van `Wijzig` en `LaadAsync` heeft nooit gedraaid),
+    ondertekenen met de echte sleutel, of de applicatie een hier gemaakte licentie aanneemt, proeflicentie en
+    vervangen, status wijzigen, de wijzigvensters, downloaden en CSV, donker thema, het recht.
 - **Wiki, fase 1** (opzet van Freek, prototype `wiki_prototype.html` buiten de repo; 25-11-2026; script
   **`Wiki_MariaDB.sql`**, zelf draaien): menu **Wiki** (`/wiki`, `Components/Pages/WikiPagina.razor`,
   `Services/Wiki.cs`, singleton; `Wiki:Geheugen` = alles in het geheugen). **Besluiten gebruiker:** de database is

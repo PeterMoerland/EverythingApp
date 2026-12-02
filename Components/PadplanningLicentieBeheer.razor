@@ -1,0 +1,897 @@
+@using System.Text
+@using Microsoft.AspNetCore.Components.Forms
+@inject PadplanningLicenties Pp
+@inject HuidigeGebruiker Ik
+@inject IJSRuntime JS
+
+@* Tools ▸ Licenties ▸ Padplanning (2-12-2026): de License Manager van MPR PathPlanning, naar de opzet van Arnold
+   (LICENSE-WEB-SPEC.md). Klant › project › machine met de licentiestand, een aanvraag innemen, een licentie
+   ondertekenen en opnieuw ophalen, een overzicht van alle machines, het logboek en de sleutels.
+   Alle regels zitten in Services/PadplanningLicenties.cs; dit scherm rekent zelf niets uit en ondertekent niets.
+   Het wachtwoord van de sleutel typt de gebruiker zelf en gaat alleen mee met de aanroep naar de server.
+   Toegang: het recht Licenties of Directie (dat regelt de pagina); sleutels maken en intrekken alleen Directie. *@
+
+@if (_melding is not null)
+{
+    <div class="melding @(_fout ? "fout" : "ok")" style="position:static;max-width:none" @onclick="() => _melding = null">@_melding</div>
+}
+
+@if (!_geladen)
+{
+    <p class="uitleg">Laden…</p>
+}
+else if (!_tabel)
+{
+    <section class="module-placeholder"><p>De tabellen voor de Padplanning-licenties bestaan nog niet (LicentiesPadplanning_MariaDB.sql).</p></section>
+}
+else if (S.Klanten.Count == 0 && S.Sleutels.Count == 0 && S.Logboek.Count == 0)
+{
+    @* ----- een lege administratie: de gegevens van het bureaubladprogramma een keer overnemen ----- *@
+    <section class="lc-kaart pp-overzet">
+        <h3>Gegevens van het bureaubladprogramma overzetten</h3>
+        <p class="uitleg">De licentiebeheerder is nog leeg. Neem een keer de gegevens over van de License Manager op de pc
+            (database.json, eventlog.txt en de map Licenses). Elke licentie wordt daarbij nagerekend: het bestand, de SHA-256,
+            de handtekening en de Machine ID. Klopt er iets niet, dan wordt er niets overgezet. De sleutelbestanden worden niet geopend.</p>
+        <dl class="lc-velden">
+            <dt>Map op de server</dt>
+            <dd class="lc-mono">@(Pp.Map.Length > 0 ? Pp.Map : "niet ingesteld (Licenties:PadplanningMap in appsettings.json)")</dd>
+            <dt>Bereikbaar</dt><dd>@(Pp.MapBereikbaar ? "ja" : "nee")</dd>
+        </dl>
+        @if (_bron is not null) { <p class="lc-info goed">Alles klopt: @_bron</p> }
+        <div class="cs-knoppen">
+            <button type="button" class="klein" disabled="@(_bezig || !Pp.MapBereikbaar)" @onclick="ControleerBron">Eerst controleren</button>
+            <button type="button" class="primair" disabled="@(_bezig || !Pp.MapBereikbaar)" @onclick="ZetOver">Overzetten</button>
+        </div>
+        <p class="cs-zacht">Stop met het bureaubladprogramma zodra je overzet: wat daar daarna nog gebeurt, komt hier niet meer bij.
+            Zonder overzetten beginnen kan ook: maak dan bij Sleutels een nieuwe sleutel.</p>
+        <div class="cs-knoppen"><button type="button" class="klein" @onclick='() => { _leegBegin = true; _tab = "sleutels"; }'>Leeg beginnen</button></div>
+    </section>
+    @if (_leegBegin) { @Sleutels() }
+}
+else
+{
+    <div class="pp-tabs">
+        <button type="button" class="klein @(_tab == "klanten" ? "aan" : "")" @onclick='() => _tab = "klanten"'>Klanten</button>
+        <button type="button" class="klein @(_tab == "aanvraag" ? "aan" : "")" @onclick='() => _tab = "aanvraag"'>Aanvraag innemen</button>
+        <button type="button" class="klein @(_tab == "machines" ? "aan" : "")" @onclick='() => _tab = "machines"'>Alle machines</button>
+        <button type="button" class="klein @(_tab == "logboek" ? "aan" : "")" @onclick='() => _tab = "logboek"'>Logboek</button>
+        <button type="button" class="klein @(_tab == "sleutels" ? "aan" : "")" @onclick='() => _tab = "sleutels"'>Sleutels</button>
+        <span class="cs-zacht pp-telling">@S.Machines.Count machines · @Verloopt(60) @(Verloopt(60) == 1 ? "proeflicentie verloopt" : "proeflicenties verlopen") binnen 60 dagen</span>
+    </div>
+
+    @if (_tab == "klanten")
+    {
+        <div class="lc-opmaak pp-opmaak">
+            <section class="lc-kaart pp-boom">
+                <input class="lc-zoek" type="search" placeholder="🔍 Klant, project, machine, Machine ID, pc…" value="@_zoek" @oninput="e => _zoek = (string?)e.Value ?? string.Empty" autocomplete="off" aria-label="Zoeken" />
+                @if (!BoomKlanten().Any()) { <p class="uitleg">Niets gevonden.</p> }
+                @foreach (var k in BoomKlanten())
+                {
+                    <button type="button" class="pp-knoop pp-klant @(Is("k", k.Id) ? "aan" : "")" @onclick='() => Kies("k", k.Id)'>@k.Naam</button>
+                    @foreach (var p in S.Projecten.Where(p => p.KlantId == k.Id && Past(p)))
+                    {
+                        <button type="button" class="pp-knoop pp-project @(Is("p", p.Id) ? "aan" : "")" @onclick='() => Kies("p", p.Id)'>@p.Naam</button>
+                        @foreach (var m in S.MachinesVan(p).Where(Past))
+                        {
+                            var st = S.Staat(m, DateTime.Today);
+                            <button type="button" class="pp-knoop pp-machine @(Is("m", m.Id) ? "aan" : "")" title="@st.Tekst" @onclick='() => Kies("m", m.Id)'>
+                                <span class="pp-stip @st.Kleur"></span>@m.Naam
+                            </button>
+                        }
+                    }
+                }
+                <div class="cs-knoppen"><button type="button" class="klein" @onclick="() => OpenKlant(null)">+ Klant</button></div>
+            </section>
+
+            <section class="lc-kaart pp-kaart">
+                @if (_sel.Soort == "m" && S.Machine(_sel.Id) is { } machine)
+                {
+                    var project = S.Project(machine.ProjectId);
+                    var klant = S.Klant(project?.KlantId);
+                    var pc = S.ActievePc(machine.Id);
+                    var staat = S.Staat(machine, DateTime.Today);
+                    var aanvragen = S.Aanvragen.Where(a => S.Pc(a.HardwareId)?.MachineRef == machine.Id).OrderByDescending(a => a.Ontvangen).ToList();
+                    var actieve = pc is null ? null : S.Licenties.Where(l => l.HardwareId == pc.Id && l.Actief).OrderByDescending(l => l.Type == "Full").FirstOrDefault();
+                    <div class="lc-kaartkop"><h3>@machine.Naam</h3></div>
+                    <p class="cs-zacht">@klant?.Naam · @project?.Naam · @project?.Locatie</p>
+                    <p class="pp-staat"><span class="pp-stip @staat.Kleur"></span> @staat.Tekst</p>
+                    <dl class="lc-velden">
+                        <dt>Integrator</dt><dd>@project?.Integrator</dd>
+                        <dt>Machine ID</dt><dd class="lc-mono">@(pc?.Vingerafdruk ?? "—")</dd>
+                        <dt>Pc</dt><dd>@(pc is null ? "—" : pc.Computernaam + (pc.Vm ? " (virtueel)" : ""))</dd>
+                        <dt>Laatste aanvraag</dt>
+                        <dd>@(aanvragen.Count == 0 ? "—" : $"{aanvragen[0].Ontvangen:d-M-yyyy HH:mm} · applicatie {aanvragen[0].AppVersie} ({aanvragen.Count} in totaal)")</dd>
+                        @if (S.Hardware.Count(h => h.MachineRef == machine.Id && !h.Actief) is > 0 and var oud)
+                        {
+                            <dt>Vervangen pc's</dt>
+                            <dd>@string.Join(", ", S.Hardware.Where(h => h.MachineRef == machine.Id && !h.Actief).Select(h => $"{h.Computernaam} (tot {h.Vervangen:d-M-yyyy})"))</dd>
+                        }
+                        @if (machine.Notities.Length > 0) { <dt>Notities</dt><dd>@machine.Notities</dd> }
+                    </dl>
+                    <div class="cs-knoppen">
+                        <button type="button" class="@(pc is not null && actieve is null ? "primair" : "klein")" disabled="@(pc is null)" @onclick="() => OpenUitgifte(machine.Id)">Licentie uitgeven…</button>
+                        <button type="button" class="klein" disabled="@(actieve is null)" @onclick="() => Haal(actieve!)">Licentiebestand opslaan…</button>
+                        <button type="button" class="klein" @onclick="() => OpenMachine(machine)">Wijzigen…</button>
+                    </div>
+                    <h3 class="pp-tussenkop">Licenties</h3>
+                    @if (S.LicentiesVan(machine.Id) is { Count: > 0 } lics)
+                    {
+                        <table class="cs-tabel">
+                            <thead><tr><th>Soort</th><th>Uitgegeven</th><th>Geldig tot</th><th>Status</th><th>Door</th><th>Pc</th><th></th></tr></thead>
+                            <tbody>
+                                @foreach (var l in lics)
+                                {
+                                    <tr @key="l.Id" class="@(l.Actief ? "" : "cs-vervallen")">
+                                        <td>@(l.Type == "Full" ? "Volledig" : "Proef")</td>
+                                        <td class="wk-smal">@l.Uitgegeven.ToString("d-M-yyyy")</td>
+                                        <td class="wk-smal">@(l.GeldigTot?.ToString("d-M-yyyy") ?? "—")</td>
+                                        <td><span class="stand-chip @StatusKleur(l.Status)">@StatusNaam(l.Status)</span></td>
+                                        <td class="cs-zacht">@l.Door</td>
+                                        <td class="cs-zacht">@S.Pc(l.HardwareId)?.Computernaam</td>
+                                        <td class="pp-rijknoppen">
+                                            <button type="button" class="klein" title="PathPlanning.lic opslaan, byte voor byte zoals uitgegeven" @onclick="() => Haal(l)">Bestand</button>
+                                            <button type="button" class="klein" title="De ondertekende tekst en de handtekening" @onclick="() => _detail = l">Details</button>
+                                            @if (l.Status == "Active") { <button type="button" class="klein" @onclick='() => VraagStatus(l, "Superseded")'>Vervangen…</button> }
+                                            @if (l.Status != "Revoked") { <button type="button" class="klein lc-wis" @onclick='() => VraagStatus(l, "Revoked")'>Intrekken…</button> }
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    }
+                    else { <p class="uitleg">Voor deze machine is nog geen licentie uitgegeven.</p> }
+                }
+                else if (_sel.Soort == "p" && S.Project(_sel.Id) is { } pr)
+                {
+                    var n = S.MachinesVan(pr).Count();
+                    <div class="lc-kaartkop"><h3>@pr.Naam</h3></div>
+                    <p class="cs-zacht">@S.Klant(pr.KlantId)?.Naam · @pr.Locatie · @pr.Integrator</p>
+                    <p>@n machine@(n == 1 ? "" : "s")</p>
+                    @if (pr.Notities.Length > 0) { <p class="uitleg">@pr.Notities</p> }
+                    <div class="cs-knoppen">
+                        <button type="button" class="klein" @onclick="() => OpenProject(pr, pr.KlantId)">Project wijzigen…</button>
+                        <button type="button" class="klein lc-wis" disabled="@(n > 0)" title="@(n > 0 ? "Een project met machines blijft bewaard" : "")" @onclick="() => VraagWisProject(pr)">Verwijderen…</button>
+                    </div>
+                }
+                else if (_sel.Soort == "k" && S.Klant(_sel.Id) is { } kl)
+                {
+                    var np = S.Projecten.Count(p => p.KlantId == kl.Id);
+                    var nm = S.MachinesVan(kl).Count();
+                    <div class="lc-kaartkop"><h3>@kl.Naam</h3></div>
+                    @if (kl.Contact.Length > 0) { <p class="cs-zacht">@kl.Contact</p> }
+                    <p>@np project@(np == 1 ? "" : "en"), @nm machine@(nm == 1 ? "" : "s")</p>
+                    @if (kl.Notities.Length > 0) { <p class="uitleg">@kl.Notities</p> }
+                    <div class="cs-knoppen">
+                        <button type="button" class="klein" @onclick="() => OpenKlant(kl)">Klant wijzigen…</button>
+                        <button type="button" class="klein" @onclick="() => OpenProject(null, kl.Id)">+ Project</button>
+                        <button type="button" class="klein lc-wis" disabled="@(nm > 0)" title="@(nm > 0 ? "Een klant met machines blijft bewaard" : "")" @onclick="() => VraagWisKlant(kl)">Verwijderen…</button>
+                    </div>
+                }
+                else
+                {
+                    <h3>Padplanning</h3>
+                    <p class="uitleg">Kies links een klant, project of machine. Een nieuwe machine komt erbij door een aanvraag in te nemen.</p>
+                    <div class="cs-knoppen"><button type="button" class="primair" @onclick='() => _tab = "aanvraag"'>Aanvraag innemen</button></div>
+                }
+            </section>
+        </div>
+    }
+    else if (_tab == "aanvraag")
+    {
+        <section class="lc-kaart pp-breed">
+            <h3>Aanvraag innemen</h3>
+            @if (_aanvraag is not { } a)
+            {
+                <p class="uitleg">Kies het bestand <code>LicenseRequest_&lt;Machine ID&gt;.json</code> dat de klant vanuit de applicatie heeft gestuurd, of plak de inhoud hieronder.</p>
+                <div class="cs-knoppen">
+                    <label class="klein fotovak-knop">Bestand kiezen…<InputFile @key="_invoerNr" OnChange="AanvraagBestand" accept=".json,application/json" class="bon-verborgen" /></label>
+                </div>
+                <label class="cs-veld"><span>Of plak hier de inhoud van het bestand</span>
+                    <textarea class="pp-plak" rows="6" spellcheck="false" value="@_plak" @oninput="e => _plak = (string?)e.Value ?? string.Empty"></textarea></label>
+                <div class="cs-knoppen"><button type="button" class="primair" disabled="@(_plak.Trim().Length == 0)" @onclick="() => LeesAanvraag(_plak)">Lezen</button></div>
+            }
+            else
+            {
+                var bekend = S.OpVingerafdruk(a.Vingerafdruk);
+                var bm = S.Machine(bekend?.MachineRef);
+                <p class="pp-aanvraagkop"><b>@a.Integrator · @a.MachineNaam · @a.Locatie</b></p>
+                <dl class="lc-velden">
+                    <dt>Machine ID</dt><dd class="lc-mono">@a.Vingerafdruk</dd>
+                    <dt>Pc</dt><dd>@a.Computernaam · @a.OsVersie</dd>
+                    <dt>Applicatie</dt><dd>@a.AppVersie (ini @a.IniVersie)</dd>
+                    @if (a.Opmerking.Length > 0) { <dt>Opmerking</dt><dd>@a.Opmerking</dd> }
+                </dl>
+                @foreach (var w in PadplanningLicenties.Waarschuwingen(a, S))
+                {
+                    <p class="lc-info @(w.Rood ? "pp-rood" : "let-op")">@w.Tekst</p>
+                }
+                @if (bm is not null)
+                {
+                    var bp = S.Project(bm.ProjectId);
+                    <p class="lc-info goed">Bekende pc van <b>@bm.Naam</b> (@S.Klant(bp?.KlantId)?.Naam · @bp?.Naam)@(bekend!.Actief ? "" : ", intussen vervangen door een andere pc"). De aanvraag komt bij die machine.</p>
+                }
+                else
+                {
+                    <div class="lc-tweekolom">
+                        <label class="cs-veld"><span>Klant</span>
+                            <select value="@(_in.KlantId ?? "")" @onchange="KlantGekozen">
+                                <option value="">Nieuwe klant…</option>
+                                @foreach (var k in S.Klanten) { <option value="@k.Id">@k.Naam</option> }
+                            </select></label>
+                        @if (_in.KlantId is null)
+                        {
+                            <label class="cs-veld"><span>Naam van de nieuwe klant</span>
+                                <input value="@_in.NieuweKlant" maxlength="100" @oninput="e => _in.NieuweKlant = (string?)e.Value ?? string.Empty" /></label>
+                        }
+                    </div>
+                    <div class="lc-tweekolom">
+                        <label class="cs-veld"><span>Project</span>
+                            <select value="@(_in.ProjectId ?? "")" @onchange="ProjectGekozen">
+                                <option value="">Nieuw project: @a.Locatie</option>
+                                @foreach (var p in S.Projecten.Where(p => p.KlantId == _in.KlantId)) { <option value="@p.Id">@p.Naam (@p.Locatie)</option> }
+                            </select></label>
+                        @if (_in.ProjectId is null)
+                        {
+                            <label class="cs-veld"><span>Naam van het nieuwe project</span>
+                                <input value="@_in.NieuwProject" maxlength="100" @oninput="e => _in.NieuwProject = (string?)e.Value ?? string.Empty" /></label>
+                        }
+                    </div>
+                    @if (_in.ProjectId is null)
+                    {
+                        <div class="lc-tweekolom">
+                            <label class="cs-veld"><span>Locatie (komt in de licentie)</span>
+                                <input value="@_in.Locatie" maxlength="100" @oninput="e => _in.Locatie = (string?)e.Value ?? string.Empty" /></label>
+                            <label class="cs-veld"><span>Integrator (komt in de licentie)</span>
+                                <input value="@_in.Integrator" maxlength="100" @oninput="e => _in.Integrator = (string?)e.Value ?? string.Empty" /></label>
+                        </div>
+                    }
+                    <div class="lc-tweekolom">
+                        <label class="cs-veld"><span>Machine</span>
+                            <select value="@(_in.MachineId ?? "")" @onchange="e => _in.MachineId = Of((string?)e.Value)">
+                                <option value="">Nieuwe machine</option>
+                                @foreach (var m in S.Machines.Where(m => _in.ProjectId is not null && m.ProjectId == _in.ProjectId)) { <option value="@m.Id">@m.Naam (pc vervangen)</option> }
+                            </select></label>
+                        @if (_in.MachineId is null)
+                        {
+                            <label class="cs-veld"><span>Naam van de machine (komt in de licentie)</span>
+                                <input value="@_in.MachineNaam" maxlength="100" @oninput="e => _in.MachineNaam = (string?)e.Value ?? string.Empty" /></label>
+                        }
+                    </div>
+                    @if (S.Machine(_in.MachineId) is { } vm && S.ActievePc(vm.Id) is { } oudePc)
+                    {
+                        <p class="lc-info let-op">De pc van <b>@vm.Naam</b> wordt hiermee vervangen: @oudePc.Computernaam geldt daarna als vervangen en deze pc wordt de pc van de machine. De licenties van de oude pc blijven bewaard.</p>
+                    }
+                }
+                <details class="pp-details"><summary class="uitleg">Het hele aanvraagbestand</summary><pre class="pp-json">@a.Json</pre></details>
+                <div class="cs-knoppen">
+                    <button type="button" class="primair" disabled="@_bezig" @onclick="NeemIn">Innemen en licentie uitgeven</button>
+                    <button type="button" class="klein" disabled="@_bezig" @onclick="() => { _aanvraag = null; _plak = string.Empty; _invoerNr++; }">Annuleren</button>
+                </div>
+            }
+        </section>
+    }
+    else if (_tab == "machines")
+    {
+        <section class="lc-kaart pp-breed">
+            <div class="cs-leeskop">
+                <h3>Alle machines <span class="cs-zacht">@Rapport().Count()</span></h3>
+                <span class="groei"></span>
+                @foreach (var (code, naam) in new[] { ("", "Alle"), ("Full", "Volledig"), ("Trial", "Proef"), ("Geen", "Geen"), ("60", "Verloopt binnen 60 dagen") })
+                {
+                    <button type="button" class="klein @(_filter == code ? "aan" : "")" @onclick="() => _filter = code">@naam</button>
+                }
+                <input class="lc-zoek" type="search" placeholder="🔍 Zoeken…" value="@_zoek" @oninput="e => _zoek = (string?)e.Value ?? string.Empty" autocomplete="off" aria-label="Zoeken" />
+                <button type="button" class="klein" @onclick="NaarCsv">Naar CSV</button>
+            </div>
+            <table class="cs-tabel lc-tabel">
+                <thead><tr><th>Klant</th><th>Project</th><th>Machine</th><th>Locatie</th><th>Integrator</th><th>Licentie</th><th>Geldig tot</th><th>Dagen</th><th>Machine ID</th><th>Pc</th></tr></thead>
+                <tbody>
+                    @foreach (var x in Rapport())
+                    {
+                        <tr @key="x.M.Id" @onclick='() => { _tab = "klanten"; _zoek = string.Empty; Kies("m", x.M.Id); }'>
+                            <td>@x.K?.Naam</td><td>@x.P?.Naam</td><td>@x.M.Naam</td><td>@x.P?.Locatie</td><td>@x.P?.Integrator</td>
+                            <td class="wk-smal"><span class="pp-stip @x.St.Kleur"></span>@(x.St.Soort == "Full" ? "Volledig" : x.St.Soort == "Trial" ? "Proef" : "Geen")</td>
+                            <td class="wk-smal">@(x.St.GeldigTot?.ToString("d-M-yyyy") ?? "")</td>
+                            <td class="wk-smal">@x.St.DagenOver</td>
+                            <td class="lc-mono">@x.Pc?.Vingerafdruk</td><td>@x.Pc?.Computernaam</td>
+                        </tr>
+                    }
+                    @if (!Rapport().Any()) { <tr><td colspan="10" class="cs-zacht">Geen machines bij deze filters.</td></tr> }
+                </tbody>
+            </table>
+        </section>
+    }
+    else if (_tab == "logboek")
+    {
+        <section class="lc-kaart pp-breed">
+            <div class="cs-leeskop">
+                <h3>Logboek <span class="cs-zacht">@LogRegels().Count()</span></h3>
+                <span class="groei"></span>
+                <select value="@_logSoort" @onchange="e => _logSoort = (string?)e.Value ?? string.Empty" aria-label="Gebeurtenis">
+                    <option value="">Alle gebeurtenissen</option>
+                    @foreach (var g in S.Logboek.Select(l => l.Gebeurtenis).Distinct().OrderBy(g => g)) { <option value="@g">@g</option> }
+                </select>
+                <input class="lc-zoek" type="search" placeholder="🔍 Zoeken in het logboek…" value="@_logZoek" @oninput="e => _logZoek = (string?)e.Value ?? string.Empty" autocomplete="off" aria-label="Zoeken in het logboek" />
+            </div>
+            <table class="cs-tabel">
+                <thead><tr><th>Op</th><th>Door</th><th>Gebeurtenis</th><th>Klant</th><th>Tekst</th><th>Machine ID</th><th>Licentie</th></tr></thead>
+                <tbody>
+                    @foreach (var l in LogRegels().Take(500))
+                    {
+                        <tr @key="l.Id">
+                            <td class="wk-smal">@l.Op.ToString("d-M-yyyy HH:mm:ss")</td><td>@l.Door</td><td>@l.Gebeurtenis</td>
+                            <td>@S.Klant(l.KlantId)?.Naam</td><td>@l.Tekst</td>
+                            <td class="lc-mono">@l.Vingerafdruk</td><td class="lc-mono">@l.LicentieId</td>
+                        </tr>
+                    }
+                    @if (!LogRegels().Any()) { <tr><td colspan="7" class="cs-zacht">Geen regels bij deze filters.</td></tr> }
+                </tbody>
+            </table>
+            @if (LogRegels().Count() > 500) { <p class="cs-zacht">De nieuwste 500 regels; zoek om verder terug te gaan.</p> }
+        </section>
+    }
+    else if (_tab == "sleutels")
+    {
+        @Sleutels()
+    }
+}
+
+@* ----- venster: klant ----- *@
+@if (_klant is { } kv)
+{
+    <div class="cmdk-overlay midden">
+        <div class="factuurvenster cs-venster">
+            <header class="bijlagekop"><h2>@(kv.Id is null ? "Nieuwe klant" : "Klant wijzigen")</h2></header>
+            <div class="factuurvenster-inhoud">
+                <label class="cs-veld"><span>Naam</span><input value="@kv.Naam" maxlength="100" @oninput="e => kv.Naam = (string?)e.Value ?? string.Empty" /></label>
+                <label class="cs-veld"><span>Contact</span><input value="@kv.Contact" maxlength="200" @oninput="e => kv.Contact = (string?)e.Value ?? string.Empty" /></label>
+                <label class="cs-veld"><span>Notities</span><textarea rows="3" value="@kv.Notities" @oninput="e => kv.Notities = (string?)e.Value ?? string.Empty"></textarea></label>
+                @if (_vensterFout.Length > 0) { <p class="lc-info let-op">@_vensterFout</p> }
+                <div class="cs-knoppen">
+                    <button type="button" class="primair" disabled="@_bezig" @onclick="BewaarKlant">Bewaren</button>
+                    <button type="button" class="klein" disabled="@_bezig" @onclick="() => _klant = null">Annuleren</button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@* ----- venster: project ----- *@
+@if (_project is { } pv)
+{
+    <div class="cmdk-overlay midden">
+        <div class="factuurvenster cs-venster">
+            <header class="bijlagekop"><h2>@(pv.Id is null ? "Nieuw project" : "Project wijzigen")</h2></header>
+            <div class="factuurvenster-inhoud">
+                <p class="cs-zacht">Klant: @S.Klant(pv.KlantId)?.Naam</p>
+                <label class="cs-veld"><span>Naam</span><input value="@pv.Naam" maxlength="100" @oninput="e => pv.Naam = (string?)e.Value ?? string.Empty" /></label>
+                <label class="cs-veld"><span>Locatie (komt in de licentie)</span><input value="@pv.Locatie" maxlength="100" @oninput="e => pv.Locatie = (string?)e.Value ?? string.Empty" /></label>
+                <label class="cs-veld"><span>Integrator (komt in de licentie)</span><input value="@pv.Integrator" maxlength="100" @oninput="e => pv.Integrator = (string?)e.Value ?? string.Empty" /></label>
+                <label class="cs-veld"><span>Notities</span><textarea rows="3" value="@pv.Notities" @oninput="e => pv.Notities = (string?)e.Value ?? string.Empty"></textarea></label>
+                <p class="cs-zacht">Een wijziging van locatie of integrator geldt voor de volgende licentie; een uitgegeven licentie verandert niet.</p>
+                @if (_vensterFout.Length > 0) { <p class="lc-info let-op">@_vensterFout</p> }
+                <div class="cs-knoppen">
+                    <button type="button" class="primair" disabled="@_bezig" @onclick="BewaarProject">Bewaren</button>
+                    <button type="button" class="klein" disabled="@_bezig" @onclick="() => _project = null">Annuleren</button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@* ----- venster: machine ----- *@
+@if (_machine is { } mv)
+{
+    <div class="cmdk-overlay midden">
+        <div class="factuurvenster cs-venster">
+            <header class="bijlagekop"><h2>Machine wijzigen</h2></header>
+            <div class="factuurvenster-inhoud">
+                <label class="cs-veld"><span>Naam van de machine (komt in de licentie)</span><input value="@mv.Naam" maxlength="100" @oninput="e => mv.Naam = (string?)e.Value ?? string.Empty" /></label>
+                <label class="cs-veld"><span>Klant · project (een ander project = de machine verplaatsen)</span>
+                    <select value="@mv.ProjectId" @onchange="e => mv.ProjectId = (string?)e.Value ?? string.Empty">
+                        @foreach (var p in S.Projecten.OrderBy(p => S.Klant(p.KlantId)?.Naam).ThenBy(p => p.Naam)) { <option value="@p.Id">@S.Klant(p.KlantId)?.Naam · @p.Naam</option> }
+                    </select></label>
+                <label class="cs-veld"><span>Notities</span><textarea rows="3" value="@mv.Notities" @oninput="e => mv.Notities = (string?)e.Value ?? string.Empty"></textarea></label>
+                @if (S.Project(mv.ProjectId) is { } mp) { <p class="cs-zacht">Project: @mp.Locatie · @mp.Integrator. Locatie en integrator wijzig je op het project.</p> }
+                @if (_vensterFout.Length > 0) { <p class="lc-info let-op">@_vensterFout</p> }
+                <div class="cs-knoppen">
+                    <button type="button" class="primair" disabled="@_bezig" @onclick="BewaarMachine">Bewaren</button>
+                    <button type="button" class="klein" disabled="@_bezig" @onclick="() => _machine = null">Annuleren</button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@* ----- venster: licentie uitgeven ----- *@
+@if (_uit is { } u && S.Machine(u.MachineId) is { } um)
+{
+    var up = S.Project(um.ProjectId);
+    var upc = S.ActievePc(um.Id);
+    var actieveSleutels = S.Sleutels.Where(k => k.Actief).ToList();
+    var probleem = u.Klaar is null ? PadplanningLicenties.UitgifteProbleem(S, um.Id, u.Type, u.Type == "Trial" ? u.GeldigTot : null, u.SleutelId, DateTime.Today) : null;
+    var vervangt = u.Klaar is null ? PadplanningLicenties.WordtVervangen(S, um.Id, u.Type) : null;
+    <div class="cmdk-overlay midden">
+        <div class="factuurvenster cs-venster lc-venster">
+            <header class="bijlagekop"><h2>Licentie uitgeven · @um.Naam</h2></header>
+            <div class="factuurvenster-inhoud">
+                <p class="cs-zacht">@S.Klant(up?.KlantId)?.Naam · @up?.Naam · nu: @S.Staat(um, DateTime.Today).Tekst</p>
+                @if (u.Klaar is { } klaar)
+                {
+                    <p class="lc-info goed">De licentie is ondertekend, met de publieke sleutel gecontroleerd en bewaard.</p>
+                    <dl class="lc-velden">
+                        <dt>Soort</dt><dd>@(klaar.Type == "Full" ? "Volledig" : $"Proef tot {klaar.GeldigTot:d-M-yyyy}")</dd>
+                        <dt>Licentie</dt><dd class="lc-mono">@klaar.LicentieId</dd>
+                    </dl>
+                    <div class="cs-knoppen">
+                        <button type="button" class="primair" @onclick="() => Haal(klaar)">Licentiebestand opslaan…</button>
+                        <button type="button" class="klein" @onclick="() => _uit = null">Sluiten</button>
+                    </div>
+                }
+                else
+                {
+                    <div class="pp-keuze">
+                        <label class="vink"><input type="radio" name="pp-type" checked="@(u.Type == "Full")" @onchange='() => { u.Type = "Full"; u.Vervang = false; }' /> Volledige licentie</label>
+                        <label class="vink"><input type="radio" name="pp-type" checked="@(u.Type == "Trial")" @onchange='() => { u.Type = "Trial"; u.Vervang = false; }' /> Proeflicentie</label>
+                    </div>
+                    @if (u.Type == "Trial")
+                    {
+                        <label class="cs-veld"><span>Geldig tot en met (hoogstens @PadplanningLicenties.MaxProefDagen dagen)</span>
+                            <input type="date" value="@u.GeldigTot?.ToString("yyyy-MM-dd")" min="@DateTime.Today.ToString("yyyy-MM-dd")"
+                                   max="@DateTime.Today.AddDays(PadplanningLicenties.MaxProefDagen).ToString("yyyy-MM-dd")"
+                                   @onchange="e => u.GeldigTot = DateTime.TryParse((string?)e.Value, out var d) ? d : null" /></label>
+                        <div class="cs-knoppen">
+                            @foreach (var dagen in new[] { 30, 60, 90 })
+                            {
+                                <button type="button" class="klein" @onclick="() => u.GeldigTot = DateTime.Today.AddDays(dagen)">@dagen dagen</button>
+                            }
+                        </div>
+                    }
+                    @if (actieveSleutels.Count > 1)
+                    {
+                        <label class="cs-veld"><span>Ondertekensleutel</span>
+                            <select value="@u.SleutelId" @onchange="e => u.SleutelId = (string?)e.Value ?? string.Empty">
+                                @foreach (var k in actieveSleutels) { <option value="@k.Id">@k.Id</option> }
+                            </select></label>
+                    }
+                    <h3 class="pp-tussenkop">Dit komt in de licentie</h3>
+                    <dl class="lc-velden">
+                        <dt>Integrator</dt><dd>@up?.Integrator</dd>
+                        <dt>Machine</dt><dd>@um.Naam</dd>
+                        <dt>Locatie</dt><dd>@up?.Locatie</dd>
+                        <dt>Machine ID</dt><dd class="lc-mono">@upc?.Vingerafdruk</dd>
+                        <dt>Pc</dt><dd>@upc?.Computernaam</dd>
+                        <dt>Soort</dt><dd>@(u.Type == "Full" ? "Full, zonder einddatum" : $"Trial tot {u.GeldigTot:yyyy-MM-dd}")</dd>
+                        <dt>Sleutel</dt><dd class="lc-mono">@u.SleutelId</dd>
+                    </dl>
+                    <p class="cs-zacht">Klopt een naam niet? Sluit dit venster en pas eerst het project of de machine aan: een ondertekende licentie verandert niet meer.</p>
+                    @if (upc is { Vm: true }) { <p class="lc-info pp-rood">Deze pc is een virtuele pc; een licentie werkt daar niet.</p> }
+                    @if (vervangt is not null)
+                    {
+                        <label class="vink lc-info let-op"><input type="checkbox" checked="@u.Vervang" @onchange="e => u.Vervang = e.Value is true" />
+                            Op deze pc is al een actieve @(u.Type == "Full" ? "volledige licentie" : "proeflicentie") van @vervangt.Uitgegeven.ToString("d-M-yyyy"). Die wordt hiermee vervangen (Superseded).</label>
+                    }
+                    @if (!Pp.SleutelInInstellingen(u.SleutelId))
+                    {
+                        <label class="cs-veld"><span>Wachtwoord van de sleutel @u.SleutelId</span>
+                            <input type="password" autocomplete="off" value="@_wachtwoord" @oninput="e => _wachtwoord = (string?)e.Value ?? string.Empty" /></label>
+                        <label class="vink"><input type="checkbox" checked="@_onthoud" @onchange="e => _onthoud = e.Value is true" /> Onthouden tot ik deze pagina sluit</label>
+                    }
+                    @if (probleem is not null) { <p class="lc-info let-op">@probleem</p> }
+                    @if (u.Fout.Length > 0) { <p class="lc-info pp-rood">@u.Fout</p> }
+                    <div class="cs-knoppen">
+                        <button type="button" class="primair" disabled="@(_bezig || probleem is not null || (_wachtwoord.Length == 0 && !Pp.SleutelInInstellingen(u.SleutelId)) || (vervangt is not null && !u.Vervang))" @onclick="GeefUit">Licentie ondertekenen</button>
+                        <button type="button" class="klein" disabled="@_bezig" @onclick="() => _uit = null">Annuleren</button>
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+}
+
+@* ----- venster: details van een licentie ----- *@
+@if (_detail is { } d)
+{
+    <div class="cmdk-overlay midden">
+        <div class="factuurvenster cs-venster lc-venster">
+            <header class="bijlagekop"><h2>Licentie · @d.Uitgegeven.ToString("d-M-yyyy")</h2></header>
+            <div class="factuurvenster-inhoud">
+                <dl class="lc-velden">
+                    <dt>Licentie</dt><dd class="lc-mono">@d.LicentieId</dd>
+                    <dt>Status</dt><dd>@StatusNaam(d.Status)</dd>
+                    <dt>Sleutel</dt><dd class="lc-mono">@d.SleutelId</dd>
+                    <dt>SHA-256</dt><dd class="lc-mono pp-breek">@d.Sha256</dd>
+                    <dt>Handtekening</dt><dd class="lc-mono pp-breek">@d.Handtekening</dd>
+                    @if (d.Map.Length > 0) { <dt>Archiefmap</dt><dd class="pp-breek">@d.Map</dd> }
+                </dl>
+                <pre class="pp-json">@d.Payload</pre>
+                <div class="cs-knoppen">
+                    <button type="button" class="klein" @onclick="() => Haal(d)">Licentiebestand opslaan…</button>
+                    <button type="button" class="klein" @onclick="() => _detail = null">Sluiten</button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@* ----- venster: een vraag (verwijderen, status, sleutel intrekken) ----- *@
+@if (_vraag is { } v)
+{
+    <div class="cmdk-overlay midden">
+        <div class="factuurvenster cs-venster">
+            <header class="bijlagekop"><h2>@v.Titel</h2></header>
+            <div class="factuurvenster-inhoud">
+                <p>@v.Tekst</p>
+                <div class="cs-knoppen">
+                    <button type="button" class="klein lc-wis" disabled="@_bezig" @onclick="VoerVraagUit">@v.Knop</button>
+                    <button type="button" class="klein" disabled="@_bezig" @onclick="() => _vraag = null">Annuleren</button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    /// <summary>Mag deze gebruiker sleutels maken en intrekken (Directie)?</summary>
+    [Parameter] public bool Beheer { get; set; }
+
+    private PpStand S = new();
+    private bool _geladen, _tabel, _bezig, _fout, _leegBegin;
+    private string? _melding, _bron;
+    private string _tab = "klanten", _zoek = "", _filter = "", _logZoek = "", _logSoort = "", _plak = "", _vensterFout = "";
+    private (string Soort, string Id) _sel = ("", "");
+    private int _invoerNr;
+
+    // het wachtwoord van de sleutel: alleen in het geheugen van dit scherm, en alleen als de gebruiker dat aanvinkt
+    private string _wachtwoord = "";
+    private bool _onthoud;
+
+    private string Door => Ik.Naam.Length > 0 ? Ik.Naam : "onbekend";
+    private void Meld(string tekst, bool fout = false) { _melding = tekst; _fout = fout; }
+    private static string? Of(string? s) => string.IsNullOrEmpty(s) ? null : s;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            _tabel = Pp.Beschikbaar && await Pp.AanwezigAsync();
+            if (_tabel) S = await Pp.LaadAsync();
+        }
+        catch (Exception ex) { Meld("Laden is niet gelukt: " + ex.GetBaseException().Message, true); }
+        _geladen = true;
+    }
+
+    private async Task Herlaad() => S = await Pp.LaadAsync();
+
+    /// <summary>Een actie uitvoeren: bezig-stand, de stand opnieuw laden, en een nette melding bij een fout.</summary>
+    private async Task<bool> Doe(Func<Task> werk, Action<string>? opFout = null)
+    {
+        if (_bezig) return false;
+        _bezig = true;
+        try { await werk(); await Herlaad(); return true; }
+        catch (PpFout ex) { if (opFout is not null) opFout(ex.Message); else Meld(ex.Message, true); }
+        catch (Exception ex) { var t = "Dat is niet gelukt: " + ex.GetBaseException().Message; if (opFout is not null) opFout(t); else Meld(t, true); }
+        finally { _bezig = false; }
+        return false;
+    }
+
+    // ------------------------------------------------------------------ overzetten
+
+    private void ControleerBron()
+    {
+        _bron = null;
+        try
+        {
+            var b = Pp.LeesBron();
+            _bron = $"{b.Klanten.Count} klanten, {b.Projecten.Count} projecten, {b.Machines.Count} machines, {b.Hardware.Count} pc's, {b.Aanvragen.Count} aanvragen, " +
+                    $"{b.Licenties.Count} licenties (alle nagerekend), {b.Sleutels.Count} sleutels, {b.Logboek.Count} logregels.";
+            _melding = null;
+        }
+        catch (PpFout ex) { Meld(ex.Message, true); }
+        catch (Exception ex) { Meld("De gegevens zijn niet te lezen: " + ex.GetBaseException().Message, true); }
+    }
+
+    private async Task ZetOver()
+    {
+        string telling = "";
+        if (await Doe(async () => telling = await Pp.ZetOverAsync(Door))) Meld("Overgezet: " + telling + ".");
+    }
+
+    // ------------------------------------------------------------------ de boom
+
+    private bool Is(string soort, string id) => _sel == (soort, id);
+    private void Kies(string soort, string id) => _sel = (soort, id);
+    private bool Bevat(string? tekst) => (tekst ?? "").Contains(_zoek.Trim(), StringComparison.OrdinalIgnoreCase);
+
+    private bool Past(PpMachine m)
+    {
+        if (_zoek.Trim().Length == 0) return true;
+        var p = S.Project(m.ProjectId);
+        return Bevat(m.Naam) || Bevat(p?.Naam) || Bevat(S.Klant(p?.KlantId)?.Naam)
+            || S.Hardware.Any(h => h.MachineRef == m.Id && (Bevat(h.Vingerafdruk) || Bevat(h.Computernaam)));
+    }
+    private bool Past(PpProject p) => _zoek.Trim().Length == 0 || Bevat(p.Naam) || Bevat(S.Klant(p.KlantId)?.Naam) || S.MachinesVan(p).Any(Past);
+    private IEnumerable<PpKlant> BoomKlanten() => S.Klanten.Where(k => _zoek.Trim().Length == 0 || Bevat(k.Naam) || S.Projecten.Any(p => p.KlantId == k.Id && Past(p)));
+
+    private int Verloopt(int dagen) => S.Machines.Count(m => S.Staat(m, DateTime.Today) is { Soort: "Trial", DagenOver: int d } && d <= dagen);
+
+    private static string StatusNaam(string s) => s switch { "Active" => "actief", "Superseded" => "vervangen", "Revoked" => "ingetrokken", "Retired" => "ingetrokken", _ => s };
+    private static string StatusKleur(string s) => s switch { "Active" => "s-groen", "Revoked" or "Retired" => "s-rood", _ => "s-grijs" };
+
+    // ------------------------------------------------------------------ klant, project, machine
+
+    private class KlantVelden { public string? Id; public string Naam = "", Contact = "", Notities = ""; }
+    private class ProjectVelden { public string? Id; public string KlantId = "", Naam = "", Locatie = "", Integrator = "", Notities = ""; }
+    private class MachineVelden { public string Id = "", Naam = "", ProjectId = "", Notities = ""; }
+    private KlantVelden? _klant;
+    private ProjectVelden? _project;
+    private MachineVelden? _machine;
+
+    private void OpenKlant(PpKlant? k) { _vensterFout = ""; _klant = k is null ? new() : new() { Id = k.Id, Naam = k.Naam, Contact = k.Contact, Notities = k.Notities }; }
+    private void OpenProject(PpProject? p, string klantId)
+    {
+        _vensterFout = "";
+        _project = p is null ? new() { KlantId = klantId } : new() { Id = p.Id, KlantId = p.KlantId, Naam = p.Naam, Locatie = p.Locatie, Integrator = p.Integrator, Notities = p.Notities };
+    }
+    private void OpenMachine(PpMachine m) { _vensterFout = ""; _machine = new() { Id = m.Id, Naam = m.Naam, ProjectId = m.ProjectId, Notities = m.Notities }; }
+
+    private async Task BewaarKlant()
+    {
+        if (_klant is not { } k) return;
+        var id = "";
+        if (await Doe(async () => id = await Pp.BewaarKlantAsync(k.Id, k.Naam, k.Contact, k.Notities, Door), f => _vensterFout = f)) { _klant = null; Kies("k", id); }
+    }
+    private async Task BewaarProject()
+    {
+        if (_project is not { } p) return;
+        var id = "";
+        if (await Doe(async () => id = await Pp.BewaarProjectAsync(p.Id, p.KlantId, p.Naam, p.Locatie, p.Integrator, p.Notities, Door), f => _vensterFout = f)) { _project = null; Kies("p", id); }
+    }
+    private async Task BewaarMachine()
+    {
+        if (_machine is not { } m) return;
+        if (await Doe(() => Pp.BewaarMachineAsync(m.Id, m.Naam, m.ProjectId, m.Notities, Door), f => _vensterFout = f)) _machine = null;
+    }
+
+    // ------------------------------------------------------------------ vragen
+
+    private record Vraag(string Titel, string Tekst, string Knop, Func<Task> Werk, string Klaar);
+    private Vraag? _vraag;
+
+    private void VraagWisKlant(PpKlant k)
+        => _vraag = new("Klant verwijderen", $"De klant {k.Naam} en zijn lege projecten verwijderen? Dit is niet terug te draaien.", "Verwijderen", () => Pp.WisKlantAsync(k.Id, Door), $"{k.Naam} is verwijderd.");
+    private void VraagWisProject(PpProject p)
+        => _vraag = new("Project verwijderen", $"Het project {p.Naam} verwijderen? Dit is niet terug te draaien.", "Verwijderen", () => Pp.WisProjectAsync(p.Id, Door), $"{p.Naam} is verwijderd.");
+    private void VraagStatus(PpLicentie l, string status)
+        => _vraag = status == "Revoked"
+            ? new("Licentie intrekken", $"De licentie van {l.Uitgegeven:d-M-yyyy} als ingetrokken markeren? Dat is definitief. Let op: de applicatie bij de klant werkt zonder verbinding en merkt hier niets van; dit is alleen de administratie.",
+                  "Intrekken", () => Pp.ZetStatusAsync(l.Id, "Revoked", Door), "De licentie staat op ingetrokken.")
+            : new("Licentie als vervangen markeren", $"De licentie van {l.Uitgegeven:d-M-yyyy} als vervangen markeren? De status kan daarna niet meer terug naar actief.",
+                  "Als vervangen markeren", () => Pp.ZetStatusAsync(l.Id, "Superseded", Door), "De licentie staat op vervangen.");
+
+    private async Task VoerVraagUit()
+    {
+        if (_vraag is not { } v) return;
+        var gelukt = await Doe(v.Werk);
+        _vraag = null;
+        if (gelukt) Meld(v.Klaar);
+    }
+
+    // ------------------------------------------------------------------ aanvraag
+
+    private PpAanvraagGelezen? _aanvraag;
+    private PpInname _in = new();
+
+    private async Task AanvraagBestand(InputFileChangeEventArgs e)
+    {
+        try
+        {
+            if (e.File.Size > 64 * 1024) { Meld("Dit bestand is groter dan 64 kB; dat is geen licentieaanvraag.", true); return; }
+            using var lezer = new StreamReader(e.File.OpenReadStream(64 * 1024), Encoding.UTF8);
+            LeesAanvraag(await lezer.ReadToEndAsync());
+        }
+        catch (Exception ex) { Meld("Het bestand is niet te lezen: " + ex.GetBaseException().Message, true); }
+    }
+
+    private void LeesAanvraag(string json)
+    {
+        try
+        {
+            var a = PadplanningLicenties.LeesAanvraag(json);
+            // voorstel: de klant heet vaak zoals de integrator; het project zoals de locatie
+            var klant = S.Klanten.FirstOrDefault(k => string.Equals(k.Naam, a.Integrator, StringComparison.OrdinalIgnoreCase));
+            var project = klant is null ? null : S.Projecten.FirstOrDefault(p => p.KlantId == klant.Id
+                && (string.Equals(p.Locatie, a.Locatie, StringComparison.OrdinalIgnoreCase) || string.Equals(p.Naam, a.Locatie, StringComparison.OrdinalIgnoreCase)));
+            _in = new PpInname
+            {
+                KlantId = klant?.Id, NieuweKlant = klant is null ? a.Integrator : "", ProjectId = project?.Id, NieuwProject = a.Locatie,
+                Locatie = a.Locatie, Integrator = a.Integrator, MachineNaam = a.MachineNaam,
+            };
+            _aanvraag = a;
+            _melding = null;
+        }
+        catch (PpFout ex) { Meld(ex.Message, true); }
+    }
+
+    private void KlantGekozen(ChangeEventArgs e) { _in.KlantId = Of((string?)e.Value); _in.ProjectId = null; _in.MachineId = null; }
+    private void ProjectGekozen(ChangeEventArgs e) { _in.ProjectId = Of((string?)e.Value); _in.MachineId = null; }
+
+    private async Task NeemIn()
+    {
+        if (_aanvraag is not { } a) return;
+        (string MachineId, string HardwareId, string AanvraagId) uit = default;
+        if (!await Doe(async () => uit = await Pp.NeemAanvraagInAsync(a.Json, _in, Door))) return;
+        _aanvraag = null; _plak = ""; _invoerNr++;
+        _tab = "klanten"; _zoek = "";
+        Kies("m", uit.MachineId);
+        Meld("De aanvraag is bewaard.");
+        OpenUitgifte(uit.MachineId);
+    }
+
+    // ------------------------------------------------------------------ uitgeven en ophalen
+
+    private class Uitgifte
+    {
+        public string MachineId = "", Type = "Full", SleutelId = "", Fout = "";
+        public DateTime? GeldigTot;
+        public bool Vervang;
+        public PpLicentie? Klaar;
+    }
+    private Uitgifte? _uit;
+    private PpLicentie? _detail;
+
+    private void OpenUitgifte(string machineId)
+    {
+        if (!_onthoud) _wachtwoord = "";
+        _uit = new Uitgifte
+        {
+            MachineId = machineId, GeldigTot = DateTime.Today.AddDays(30),
+            // eerst een sleutel die op de server klaarstaat (appsettings.json, dan het sleutelbestand), dan de nieuwste
+            SleutelId = S.Sleutels.Where(k => k.Actief).OrderByDescending(k => Pp.SleutelInInstellingen(k.Id)).ThenByDescending(k => Pp.SleutelbestandAanwezig(k.Id))
+                         .ThenByDescending(k => k.Gemaakt).FirstOrDefault()?.Id ?? "",
+        };
+    }
+
+    private async Task GeefUit()
+    {
+        if (_uit is not { } u) return;
+        u.Fout = "";
+        PpLicentie? lic = null;
+        var gelukt = await Doe(async () => lic = await Pp.GeefUitAsync(u.MachineId, u.Type, u.Type == "Trial" ? u.GeldigTot : null, u.SleutelId, _wachtwoord, Door), f => u.Fout = f);
+        if (!_onthoud) _wachtwoord = "";
+        if (gelukt) u.Klaar = lic;
+    }
+
+    /// <summary>PathPlanning.lic laten opslaan: de bytes uit de database, ongewijzigd. Het ophalen komt in het logboek.</summary>
+    private async Task Haal(PpLicentie l)
+    {
+        try
+        {
+            if (!await JS.InvokeAsync<bool>("mdeKabel.downloadBestand", "PathPlanning.lic", l.Bestand, "application/octet-stream")) { Meld("Het opslaan is niet gelukt.", true); return; }
+            await Pp.LogOpgehaaldAsync(l.Id, Door);
+            await Herlaad();
+        }
+        catch (Exception ex) { Meld("Het opslaan is niet gelukt: " + ex.GetBaseException().Message, true); }
+    }
+
+    // ------------------------------------------------------------------ alle machines en het logboek
+
+    private record Rij(PpMachine M, PpProject? P, PpKlant? K, PpHardware? Pc, PpStaat St);
+
+    private IEnumerable<Rij> Rapport()
+    {
+        foreach (var m in S.Machines.Where(Past))
+        {
+            var p = S.Project(m.ProjectId);
+            var r = new Rij(m, p, S.Klant(p?.KlantId), S.ActievePc(m.Id), S.Staat(m, DateTime.Today));
+            if (_filter == "60" ? r.St is { Soort: "Trial", DagenOver: <= 60 } : _filter.Length == 0 || r.St.Soort == _filter) yield return r;
+        }
+    }
+
+    private async Task NaarCsv()
+    {
+        static string C(string? s) => "\"" + (s ?? "").Replace("\"", "\"\"") + "\"";
+        var sb = new StringBuilder("Klant;Project;Machine;Locatie;Integrator;Licentie;Geldig tot;Dagen;Machine ID;Pc\r\n");
+        foreach (var x in Rapport().OrderBy(x => x.K?.Naam).ThenBy(x => x.P?.Naam).ThenBy(x => x.M.Naam))
+            sb.Append(string.Join(";", C(x.K?.Naam), C(x.P?.Naam), C(x.M.Naam), C(x.P?.Locatie), C(x.P?.Integrator), C(x.St.Soort), C(x.St.GeldigTot?.ToString("yyyy-MM-dd")),
+                                  C(x.St.DagenOver?.ToString()), C(x.Pc?.Vingerafdruk), C(x.Pc?.Computernaam))).Append("\r\n");
+        var bytes = Encoding.UTF8.GetPreamble().Concat(Encoding.UTF8.GetBytes(sb.ToString())).ToArray();
+        try { await JS.InvokeAsync<bool>("mdeKabel.downloadBestand", $"Padplanning-machines-{DateTime.Today:yyyy-MM-dd}.csv", bytes, "text/csv"); }
+        catch (Exception ex) { Meld("Het opslaan is niet gelukt: " + ex.GetBaseException().Message, true); }
+    }
+
+    private IEnumerable<PpLogregel> LogRegels()
+    {
+        var q = _logZoek.Trim();
+        return S.Logboek.OrderByDescending(l => l.Op).ThenByDescending(l => l.Id)
+            .Where(l => _logSoort.Length == 0 || l.Gebeurtenis == _logSoort)
+            .Where(l => q.Length == 0 || new[] { l.Door, l.Gebeurtenis, l.Tekst, l.Vingerafdruk, l.LicentieId, S.Klant(l.KlantId)?.Naam }
+                .Any(t => (t ?? "").Contains(q, StringComparison.OrdinalIgnoreCase)));
+    }
+
+    // ------------------------------------------------------------------ sleutels
+
+    private string _sleutelNaam = "", _sleutelWw = "", _sleutelWw2 = "";
+    private List<string>? _controle;
+
+    private RenderFragment Sleutels() => @<section class="lc-kaart pp-breed">
+        <h3>Sleutels</h3>
+        <p class="uitleg">Een licentie wordt ondertekend met een privésleutel; de applicatie controleert hem met de publieke sleutel die erin zit.
+            De privésleutel staat op de server: in appsettings.json (dan is er geen wachtwoord nodig), of versleuteld in de map
+            <span class="lc-mono">@(Pp.Map.Length > 0 ? System.IO.Path.Combine(Pp.Map, "keys") : "keys (niet ingesteld)")</span> (dan typt wie een licentie uitgeeft het wachtwoord).
+            Hij komt nooit in de database of in beeld.</p>
+        @if (S.Sleutels.Count == 0) { <p class="uitleg">Er is nog geen sleutel.</p> }
+        else
+        {
+            <table class="cs-tabel">
+                <thead><tr><th>Sleutel</th><th>Status</th><th>Gemaakt</th><th>Privésleutel op de server</th><th>Licenties</th><th></th></tr></thead>
+                <tbody>
+                    @foreach (var k in S.Sleutels)
+                    {
+                        <tr @key="k.Id" class="@(k.Actief ? "" : "cs-vervallen")">
+                            <td class="lc-mono">@k.Id</td>
+                            <td><span class="stand-chip @StatusKleur(k.Status)">@StatusNaam(k.Status)</span></td>
+                            <td class="wk-smal">@k.Gemaakt?.ToString("d-M-yyyy") · @k.Door</td>
+                            <td>@(Pp.SleutelInInstellingen(k.Id) ? "in appsettings.json (zonder wachtwoord)" : Pp.SleutelbestandAanwezig(k.Id) ? $"keys\\{k.Id}.key aanwezig" : k.Actief ? "ontbreekt: ondertekenen kan niet" : "niet aanwezig (niet nodig)")</td>
+                            <td>@S.Licenties.Count(l => l.SleutelId == k.Id)</td>
+                            <td class="pp-rijknoppen">
+                                <button type="button" class="klein" title="De regel voor Licensing.PublicKeys in de applicatie" @onclick="() => Kopieer(PadplanningLicenties.Fragment(k))">Publieke sleutel kopiëren</button>
+                                @if (Beheer && k.Actief) { <button type="button" class="klein lc-wis" @onclick="() => VraagIntrekken(k)">Intrekken…</button> }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+        <div class="cs-knoppen">
+            <button type="button" class="klein" disabled="@(S.Licenties.Count == 0)" @onclick="ControleerAlles">Alle licenties narekenen</button>
+        </div>
+        @if (_controle is { Count: 0 }) { <p class="lc-info goed">Alle @S.Licenties.Count licenties kloppen: bestand, SHA-256, handtekening en Machine ID.</p> }
+        @if (_controle is { Count: > 0 })
+        {
+            <p class="lc-info pp-rood">@_controle.Count van de @S.Licenties.Count licenties kloppen niet:</p>
+            <ul>@foreach (var f in _controle) { <li>@f</li> }</ul>
+        }
+        @if (Beheer)
+        {
+            <h3 class="pp-tussenkop">Nieuwe sleutel</h3>
+            <p class="cs-zacht">Alleen nodig bij een nieuwe sleutel voor de applicatie. De publieke sleutel moet daarna in de applicatie komen (Licensing.PublicKeys);
+                tot die versie bij de klant draait, werkt een licentie met de nieuwe sleutel daar niet. Bewaar het wachtwoord goed: zonder is de sleutel onbruikbaar.</p>
+            <div class="lc-tweekolom">
+                <label class="cs-veld"><span>Naam (KeyId), bv. mde-mpr-pp-2027</span><input value="@_sleutelNaam" maxlength="64" autocomplete="off" @oninput="e => _sleutelNaam = (string?)e.Value ?? string.Empty" /></label>
+                <span></span>
+                <label class="cs-veld"><span>Wachtwoord (minstens 12 tekens)</span><input type="password" autocomplete="new-password" value="@_sleutelWw" @oninput="e => _sleutelWw = (string?)e.Value ?? string.Empty" /></label>
+                <label class="cs-veld"><span>Nog een keer</span><input type="password" autocomplete="new-password" value="@_sleutelWw2" @oninput="e => _sleutelWw2 = (string?)e.Value ?? string.Empty" /></label>
+            </div>
+            <div class="cs-knoppen">
+                <button type="button" class="klein" disabled="@(_bezig || _sleutelNaam.Trim().Length == 0 || _sleutelWw.Length < 12 || _sleutelWw != _sleutelWw2)" @onclick="MaakSleutel">Sleutel maken</button>
+            </div>
+        }
+        else { <p class="cs-zacht">Een sleutel maken of intrekken kan alleen de Directie.</p> }
+    </section>;
+
+    private void ControleerAlles() => _controle = PadplanningLicenties.ControleerAlles(S);
+
+    private void VraagIntrekken(PpSleutel k)
+        => _vraag = new("Sleutel intrekken", $"De sleutel {k.Id} intrekken? Er kan daarna niet meer mee ondertekend worden. Licenties die er al mee uitgegeven zijn blijven bij de klant werken.",
+                        "Intrekken", () => Pp.TrekSleutelInAsync(k.Id, Door), $"De sleutel {k.Id} is ingetrokken.");
+
+    private async Task MaakSleutel()
+    {
+        if (!Beheer) return;
+        var naam = _sleutelNaam.Trim();
+        var gelukt = await Doe(() => Pp.MaakSleutelAsync(naam, _sleutelWw, Door));
+        _sleutelWw = _sleutelWw2 = "";
+        if (gelukt) { _sleutelNaam = ""; Meld($"De sleutel {naam} is gemaakt. Zet de publieke sleutel in de applicatie (Publieke sleutel kopiëren)."); }
+    }
+
+    private async Task Kopieer(string tekst)
+    {
+        try
+        {
+            if (await JS.InvokeAsync<bool>("mdeKopieer", tekst)) Meld("De regel voor Licensing.PublicKeys staat op het klembord.");
+            else Meld("Kopiëren is niet gelukt.", true);
+        }
+        catch { Meld("Kopiëren is niet gelukt.", true); }
+    }
+}

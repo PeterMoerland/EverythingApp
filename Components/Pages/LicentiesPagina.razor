@@ -1,12 +1,14 @@
 @page "/tools/licenties"
 @inject MPedeLicenties Lic
+@inject PadplanningLicenties Pp
 @inject HuidigeGebruiker Ik
 @inject IJSRuntime JS
 @inject NavigationManager Nav
 
 @* Tools ▸ Licenties (wens gebruiker 25-11-2026): een tegel per product waarvoor MDE licentiecodes uitgeeft. Als eerste
-   M-Pede Robotics (Services/Licenties.cs, overgenomen uit MPR_DebugTool.pyw van Gerard); Padplanning staat er al als
-   tegel die nog niets doet. Welke tegel open staat volgt uit het adres (?product=mpede).
+   M-Pede Robotics (Services/Licenties.cs, overgenomen uit MPR_DebugTool.pyw van Gerard); sinds 2-12-2026 ook
+   Padplanning (Components/PadplanningLicentieBeheer.razor, de License Manager naar de opzet van Arnold).
+   Welke tegel open staat volgt uit het adres (?product=mpede of ?product=padplanning).
 
    M-Pede: rechts de lijst, links de gegevens van de gekozen regel (zoals in het Python-programma), met daaronder de
    knop voor een nieuwe licentie. Die opent een venster: producttype en serienummer van de robot (typen, of de QR-code
@@ -18,7 +20,7 @@
 <div class="page cs-pagina lc-pagina">
     <header class="topbar">
         <h1>Licenties</h1>
-        <span class="weeklabel">@(ProductParam == "mpede" ? "M-Pede Robotics" : "licentiecodes maken en terugvinden")</span>
+        <span class="weeklabel">@(ProductParam == "mpede" ? "M-Pede Robotics" : ProductParam == "padplanning" ? "MPR PathPlanning" : "licentiecodes maken en terugvinden")</span>
     </header>
 
     @if (_melding is not null)
@@ -37,6 +39,15 @@
             <p>Licenties is voor wie het recht Licenties heeft (Werknemers ▸ Rechten) en voor de Directie.</p>
         </section>
     }
+    else if (ProductParam == "padplanning")
+    {
+        @* ----- Padplanning: een eigen onderdeel ----- *@
+        <div class="cs-leeskop">
+            <a class="klein cs-knoplink" href="tools/licenties">‹ Licenties</a>
+            <h2>🧭 Padplanning</h2>
+        </div>
+        <PadplanningLicentieBeheer Beheer="@(Ik.Mag("Directie") || (Pp.Geheugen && !Ik.Ingelogd && !Ik.IsWerkplek))" />
+    }
     else if (ProductParam != "mpede")
     {
         @* ----- de tegels ----- *@
@@ -46,11 +57,11 @@
                 <b>M-Pede Robotics</b>
                 <span>Licentiecode voor de MPR-bibliotheek van een robot</span>
             </a>
-            <div class="lc-tegel uit" aria-disabled="true" title="Volgt later">
+            <a class="lc-tegel" href="tools/licenties?product=padplanning">
                 <span class="lc-icoon">🧭</span>
                 <b>Padplanning</b>
-                <span>Volgt later</span>
-            </div>
+                <span>Licenties voor MPR PathPlanning: aanvraag innemen, ondertekenen, overzicht per klant en machine</span>
+            </a>
         </div>
     }
     else if (!_tabel)
@@ -316,7 +327,7 @@
             {
                 await Ik.ZorgGeladenAsync();
                 // in de testversie (alles in het geheugen, geen login) ook zonder het recht
-                _mag = Ik.MagLicenties || (Lic.Geheugen && !Ik.Ingelogd && !Ik.IsWerkplek);
+                _mag = Ik.MagLicenties || Ik.Mag("Directie") || (Lic.Geheugen && !Ik.Ingelogd && !Ik.IsWerkplek);
             }
             if (_mag && ProductParam == "mpede")
             {
