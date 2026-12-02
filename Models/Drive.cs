@@ -93,7 +93,7 @@ public class DriveRecept
             if (s.ValueKind != System.Text.Json.JsonValueKind.Object) return $"Stap {prefix}{nr} is geen object {{ … }}.";
             var stap = s.TryGetProperty("stap", out var st) ? st.GetString() ?? "" : "";
             if (!Bouwstenen.Contains(stap)) return $"Stap {prefix}{nr}: onbekende bouwsteen '{stap}' (bekend: {string.Join(", ", Bouwstenen)}).";
-            if (stap == "autostart" && prefix.Length > 0) return $"Stap {prefix}{nr}: autostart hoort in het recept zelf, niet in een herhaal-blok.";
+            if (IsInstelling(stap) && prefix.Length > 0) return $"Stap {prefix}{nr}: {stap} hoort in het recept zelf, niet in een herhaal-blok.";
             if (stap == "herhaal")
             {
                 if (!s.TryGetProperty("stappen", out var binnen)) return $"Stap {prefix}{nr}: herhaal heeft geen \"stappen\".";
@@ -122,7 +122,27 @@ public class DriveRecept
         return nr == 0 ? (prefix.Length == 0 ? "Het recept heeft geen stappen." : $"Stap {prefix.TrimEnd('.')}: het herhaal-blok is leeg.") : null;
     }
 
-    public static readonly string[] Bouwstenen = { "identiteit", "lees", "schrijf", "wacht", "pauze", "wacht_tot", "herhaal", "beweging", "doorgeefluik", "monitor", "bediening", "autostart" };
+    public static readonly string[] Bouwstenen = { "identiteit", "lees", "schrijf", "wacht", "pauze", "wacht_tot", "herhaal", "beweging", "doorgeefluik", "monitor", "bediening", "autostart", "kort" };
+
+    /// <summary>Een instelling voor Test PCB in plaats van een stap voor de agent: gaat niet mee naar de agent en telt niet
+    /// mee in de nummering ("autostart", "kort").</summary>
+    public static bool IsInstelling(string? stap) => stap is "autostart" or "kort";
+
+    /// <summary>Instelling "kort" (hoogste niveau): Test PCB toont het recept in een klein venster met alleen de uitleg,
+    /// Start/Stop, de stappen met hun uitslag en het logboek ingeklapt (punt van Peter Verschuure, 2-12-2026).</summary>
+    public bool Kort()
+    {
+        try
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse(Stappen);
+            if (doc.RootElement.ValueKind != System.Text.Json.JsonValueKind.Array) return false;
+            foreach (var s in doc.RootElement.EnumerateArray())
+                if (s.ValueKind == System.Text.Json.JsonValueKind.Object && s.TryGetProperty("stap", out var st) && st.GetString() == "kort")
+                    return true;
+        }
+        catch { }
+        return false;
+    }
 
     /// <summary>Stap "autostart" (hoogste niveau): het recept start vanzelf als het testvenster opent, na zoveel seconden
     /// (standaard 0 = meteen). Null = geen autostart. De stap zelf gaat niet naar de agent (<see cref="StappenVoorAgent"/>).</summary>
@@ -140,14 +160,14 @@ public class DriveRecept
         return null;
     }
 
-    /// <summary>De stappen zonder "autostart" (dat is een instelling voor Test PCB, geen stap voor de agent).</summary>
+    /// <summary>De stappen zonder de instellingen "autostart" en "kort" (die zijn voor Test PCB, geen stap voor de agent).</summary>
     public string StappenVoorAgent()
     {
         try
         {
             var lijst = System.Text.Json.Nodes.JsonNode.Parse(Stappen) as System.Text.Json.Nodes.JsonArray;
             if (lijst is null) return Stappen;
-            foreach (var s in lijst.Where(s => s is System.Text.Json.Nodes.JsonObject o && o["stap"]?.GetValue<string>() == "autostart").ToList())
+            foreach (var s in lijst.Where(s => s is System.Text.Json.Nodes.JsonObject o && IsInstelling(o["stap"]?.GetValue<string>())).ToList())
                 lijst.Remove(s);
             return lijst.ToJsonString();
         }
@@ -280,7 +300,7 @@ public class DriveRecept
             if (s.ValueKind != System.Text.Json.JsonValueKind.Object) continue;
             var stap = s.TryGetProperty("stap", out var st) ? st.GetString() ?? "" : "";
             var naam = s.TryGetProperty("naam", out var n) ? n.GetString() ?? "" : "";
-            if (stap == "autostart") continue;      // geen stap voor de agent; telt niet mee in de nummering
+            if (IsInstelling(stap)) continue;       // geen stap voor de agent; telt niet mee in de nummering
             if (stap == "herhaal")
             {
                 var keer = s.TryGetProperty("keer", out var k) && k.ValueKind == System.Text.Json.JsonValueKind.Number ? k.GetInt32() : 1;

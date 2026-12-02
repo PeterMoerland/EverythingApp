@@ -516,7 +516,7 @@
 @if (_testOpen)
 {
     <div class="cmdk-overlay midden">
-        <div class="fusion-kijker ec-venster verplaatsbaar prod-test-venster @(IsRecept ? "prod-test-recept" : "")">
+        <div class="fusion-kijker ec-venster verplaatsbaar prod-test-venster @(ReceptKort ? "prod-test-kort" : IsRecept ? "prod-test-recept" : "")">
             <div class="sleepkop fusion-kijker-kop">
                 <b>@TestIcoon(_testCode) @TestNaam — @Naam.Naam · @Exemplaar.Serienummer</b>
                 <span style="flex:1"></span>
@@ -670,7 +670,8 @@
                                 }
                             </div>
                         }
-                        <div class="prod-recept-werk @(bs is not null ? "compact" : "")">
+                        var kort = rc.Recept.Kort();
+                        <div class="prod-recept-werk @(bs is not null ? "compact" : "") @(kort ? "kort" : "")">
                             <ol class="prod-recept-stappen">
                                 @for (var i = 0; i < namen.Count; i++)
                                 {
@@ -684,11 +685,24 @@
                                     </li>
                                 }
                             </ol>
-                            <div class="prod-log prod-recept-log">
-                                <pre>@(dezeTaak && _taakRegels.Count > 0 ? string.Join("\n", _taakRegels) : "De uitvoer van het recept verschijnt hier.")</pre>
-                            </div>
+                            @if (kort)
+                            {
+                                @* instelling "kort": het logboek staat ingeklapt (punt van Peter Verschuure, 2-12-2026) *@
+                                <details class="prod-kort-log">
+                                    <summary class="uitleg">Logboek@(dezeTaak && _taakRegels.Count > 0 ? $" ({_taakRegels.Count} regels)" : "")</summary>
+                                    <div class="prod-log prod-recept-log">
+                                        <pre>@(dezeTaak && _taakRegels.Count > 0 ? string.Join("\n", _taakRegels) : "De uitvoer van het recept verschijnt hier.")</pre>
+                                    </div>
+                                </details>
+                            }
+                            else
+                            {
+                                <div class="prod-log prod-recept-log">
+                                    <pre>@(dezeTaak && _taakRegels.Count > 0 ? string.Join("\n", _taakRegels) : "De uitvoer van het recept verschijnt hier.")</pre>
+                                </div>
+                            }
                         </div>
-                        @if (!rc.Recept.Stappen.Contains("\"monitor\"", StringComparison.OrdinalIgnoreCase))
+                        @if (!kort && !rc.Recept.Stappen.Contains("\"monitor\"", StringComparison.OrdinalIgnoreCase))
                         {
                             <p class="uitleg">Tip: een stap <code>{"stap": "monitor", "objecten": [ … ]}</code> bovenaan het recept laat de waarden hieronder live meelopen.</p>
                         }
@@ -3534,6 +3548,8 @@
     }
 
     private bool IsRecept => _testCode.StartsWith("recept:", StringComparison.Ordinal);
+    /// <summary>Het gekozen recept heeft de instelling "kort": klein venster, logboek ingeklapt.</summary>
+    private bool ReceptKort => ReceptVan(_testCode) is { } rc && rc.Recept.Kort();
 
     private static string ReceptTitel((DrivePositie Positie, DriveRecept Recept) rc)
         => $"{rc.Recept.Naam} — slave {rc.Positie.Positie} ({rc.Positie.Naam})";
