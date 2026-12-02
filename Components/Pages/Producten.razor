@@ -47,7 +47,7 @@
             <aside class="wn-lijst product-lijst">
                 <div class="wn-filters">
                     <div class="zoekregel">
-                        <input data-zoeklijst placeholder="Zoek type of omschrijving…" value="@_zoek" @onchange="ZoekGewijzigd" />
+                        <input data-zoeklijst placeholder="Zoek type, klant of project…" title="Zoekt in het type (naam, omschrijving, artikel, groep) en in de exemplaren (klant, project, werkorder, opmerking)" value="@_zoek" @onchange="ZoekGewijzigd" />
                         <button class="klein" title="Wissen" disabled="@(_zoek.Length == 0)" @onclick="WisZoek">✕</button>
                     </div>
                     <div class="zoekregel">
@@ -207,6 +207,21 @@
                     }
                     else
                     {
+                        @if (_zoekVerborgen > 0 || (_zoekAlles && _zoek.Trim().Length > 0))
+                        {
+                            <div class="kiezer-info">
+                                @if (_zoekAlles)
+                                {
+                                    <text>Alle exemplaren.</text>
+                                    <button class="knopje" @onclick="() => ZoekAlles(false)">Alleen met "@_zoek.Trim()"</button>
+                                }
+                                else
+                                {
+                                    <text>Alleen de exemplaren met "@_zoek.Trim()" (@_zoekVerborgen verborgen).</text>
+                                    <button class="knopje" @onclick="() => ZoekAlles(true)">Alle tonen</button>
+                                }
+                            </div>
+                        }
                         @foreach (var p in _producten)
                         {
                             <div class="mail-regel @(p.Id == _productId ? "actief" : "")" @key="p.Id">
@@ -1759,7 +1774,26 @@
     // ================================================================
     private async Task LaadNamen(bool kiesBijEen = false)
     {
-        try { _namen = await Repo.ZoekProductnamenAsync(_zoek, _typeId); }
+        try
+        {
+            _namen = await Repo.ZoekProductnamenAsync(_zoek, _typeId);
+            // ook de types met een exemplaar op een werkorder (nummer, project, omschrijving) waar de zoektekst in staat
+            var z = _zoek.Trim();
+            if (z.Length > 0)
+            {
+                var viaWerkorder = _werkorderOpId.Values
+                    .Where(w => WerkorderTekst(w).Contains(z, StringComparison.OrdinalIgnoreCase))
+                    .SelectMany(w => _perWerkorder.TryGetValue(w.WerkbonId, out var per) ? per.Keys : Enumerable.Empty<int>())
+                    .ToHashSet();
+                viaWerkorder.ExceptWith(_namen.Select(n => n.Id));
+                if (viaWerkorder.Count > 0)
+                {
+                    var alle = await Repo.ZoekProductnamenAsync(null, _typeId);
+                    _namen = _namen.Concat(alle.Where(n => viaWerkorder.Contains(n.Id)))
+                                   .OrderBy(n => n.Naam, StringComparer.OrdinalIgnoreCase).ToList();
+                }
+            }
+        }
         catch (Exception ex) { _namen = new(); Toon("Zoeken mislukt: " + ex.Message, true); return; }
 
         if (kiesBijEen && _namen.Count == 1) { await KiesNaam(_namen[0]); return; }
@@ -1798,9 +1832,49 @@
         ZorgTab();
     }
 
+    // ---- het zoekvak zoekt ook in de exemplaren (punt van Tim, 2-12-2026) ----
+    /// <summary>Hoeveel exemplaren de zoektekst uit de lijst houdt; 0 = de zoektekst filtert de exemplaren niet.</summary>
+    private int _zoekVerborgen;
+    /// <summary>Toch alle exemplaren tonen terwijl er gezocht wordt; vervalt bij een nieuwe zoektekst.</summary>
+    private bool _zoekAlles;
+
+    /// <summary>De zoektekst staat in de klant, het project, de werkorder of de opmerking van dit exemplaar.</summary>
+    private bool PastBijZoek(ProductRegel p)
+    {
+        var z = _zoek.Trim();
+        if (z.Length == 0) return false;
+        bool In(string s) => s.Contains(z, StringComparison.OrdinalIgnoreCase);
+        return In(p.Klant) || In(p.Project) || In(p.Opmerking)
+            || (p.WerkorderId is int wo && _werkorderOpId.TryGetValue(wo, out var w) && In(WerkorderTekst(w)));
+    }
+
+    /// <summary>
+    /// Wat de exemplarenlijst toont. Heeft dit type exemplaren waar de zoektekst bij past, dan alleen die, welke status
+    /// ze ook hebben (een robot bij een klant heeft vaak een status die standaard uit staat). Past er geen een (het type
+    /// zelf is gevonden), dan de gewone lijst. Het geopende exemplaar blijft altijd staan.
+    /// </summary>
+    private List<ProductRegel> Tonen(List<ProductRegel> alle)
+    {
+        _zoekVerborgen = 0;
+        var gewoon = alle.Where(p => StatusZichtbaar(p) || p.Id == _productId).ToList();
+        if (_zoekAlles || _zoek.Trim().Length == 0) return NieuwsteBoven(gewoon).ToList();
+        var treffers = alle.Where(p => OpWerkorder(p) && PastBijZoek(p)).ToList();
+        if (treffers.Count == 0) return NieuwsteBoven(gewoon).ToList();
+        var lijst = alle.Where(p => (OpWerkorder(p) && PastBijZoek(p)) || p.Id == _productId).ToList();
+        _zoekVerborgen = alle.Count - lijst.Count;
+        return NieuwsteBoven(lijst).ToList();
+    }
+
+    private async Task ZoekAlles(bool alles)
+    {
+        _zoekAlles = alles;
+        await LaadProducten();
+    }
+
     private async Task ZoekGewijzigd(ChangeEventArgs e)
     {
         _zoek = (string?)e.Value ?? "";
+        _zoekAlles = false;
         await LaadNamen(kiesBijEen: true);
     }
 
@@ -2432,7 +2506,7 @@
             var alle = await Repo.GetProductenAsync(naam, _inclGewist);
             if (_naamId != naam) return;                 // intussen een ander type gekozen
             _alleProducten = alle;
-            _producten = NieuwsteBoven(alle.Where(p => StatusZichtbaar(p) || p.Id == _productId)).ToList();
+            _producten = Tonen(alle);
             if (_productId is int pid && _producten.FirstOrDefault(p => p.Id == pid) is { } vers) _product = vers;
             _gekozen.RemoveWhere(id => _producten.All(p => p.Id != id));
             _lijstVers = DateTime.Now;
@@ -2451,7 +2525,7 @@
             _alleProducten = alle;
             if (!_statusFilterGeladen && _statusFilter.Count == 0) StatusStandaardZetten();
             // het geopende exemplaar blijft altijd zichtbaar, ook als zijn status niet aangevinkt is
-            _producten = NieuwsteBoven(alle.Where(p => StatusZichtbaar(p) || p.Id == _productId)).ToList();
+            _producten = Tonen(alle);
         }
         catch (Exception ex) { _producten = new(); _alleProducten = new(); Toon("Exemplaren ophalen mislukt: " + ex.Message, true); }
         _lijstVers = DateTime.Now;

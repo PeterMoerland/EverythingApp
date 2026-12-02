@@ -449,7 +449,7 @@ else
                                                aria-label="Titel" autocomplete="off" value="@sn.Titel"
                                                @oninput="e => sn.Titel = (string?)e.Value ?? string.Empty"
                                                @onkeydown="SnelToets" @onblur="SnelBlur" />
-                                        <div class="ab-sn-voet"><span>Enter klaar · Esc annuleren</span>
+                                        <div class="ab-sn-voet"><span title="Enter: bewaren en de eigenschappen openen. Ctrl+Enter: bewaren en meteen het volgende kaartje typen.">Enter klaar · Ctrl+Enter volgende · Esc annuleren</span>
                                             <button type="button" class="ab-sn-ok" @onmousedown:preventDefault @onclick="() => SnelOpslaan(open: true)">Klaar</button></div>
                                     </div>
                                 }
@@ -2549,6 +2549,15 @@ else
     private async Task SnelToets(KeyboardEventArgs e)
     {
         if (e.Key == "Escape") _snel = null;
+        else if (e.Key == "Enter" && (e.CtrlKey || e.MetaKey))
+        {
+            // Ctrl+Enter: bewaren zonder de eigenschappen en meteen het volgende kaartje in hetzelfde vak, voor het
+            // invoeren van veel kaartjes achter elkaar (punt van Tim, 2-12-2026). Een leeg vak doet niets.
+            if (_snel is not { } sn || sn.Titel.Trim().Length == 0) return;
+            var (status, lane) = (sn.Status, sn.Lane);
+            await SnelOpslaan(open: false);
+            if (_snel is null) OpenSnel(status, lane);
+        }
         else if (e.Key == "Enter") await SnelOpslaan(open: true);
     }
 

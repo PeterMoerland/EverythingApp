@@ -342,11 +342,19 @@ public class MySqlProductRepository : IProductRepository
         var extra = await HeeftExtraAsync(cn);
         var stappen = extra && await HeeftStappenAsync(cn);
 
+        // Ook een type waarvan een exemplaar de zoektekst heeft in klant, project of opmerking (punt van Tim, 2-12-2026:
+        // "Nomi" moet de robots geven die bij Nomi hangen). Het serienummer doet niet mee: daar is het scanvak voor.
+        var kolommen = await KolommenAsync();
+        var exVelden = "r.`name` LIKE @z OR p.`Opmerking` LIKE @z" + (kolommen.Contains("Project") ? " OR p.`Project` LIKE @z" : "");
+        var exNietGewist = kolommen.Contains("isDeleted") ? "AND (p.`isDeleted` = 0 OR p.`isDeleted` IS NULL) " : "";
+        var exemplaar = "EXISTS (SELECT 1 FROM `Producten` p LEFT JOIN `Relations` r ON r.`id_supplier` = p.`KlantID` " +
+                        $"WHERE p.`ProductNameID` = n.`ProductNameID` {exNietGewist}AND ({exVelden}))";
+
         var delen = new List<string>();
         if (!string.IsNullOrWhiteSpace(zoek))
             delen.Add(extra
-                ? "(n.`ProductName` LIKE @z OR n.`Omschrijving` LIKE @z OR a.`ArtikelCodeMDE` LIKE @z OR CAST(a.`ArtikelID` AS CHAR) = @zk OR g.`Naam` LIKE @z)"
-                : "(n.`ProductName` LIKE @z OR n.`Omschrijving` LIKE @z)");
+                ? $"(n.`ProductName` LIKE @z OR n.`Omschrijving` LIKE @z OR a.`ArtikelCodeMDE` LIKE @z OR CAST(a.`ArtikelID` AS CHAR) = @zk OR g.`Naam` LIKE @z OR {exemplaar})"
+                : $"(n.`ProductName` LIKE @z OR n.`Omschrijving` LIKE @z OR {exemplaar})");
         if (productTypeId is not null) delen.Add("n.`ProductTypeID` = @t");
         var where = delen.Count > 0 ? "WHERE " + string.Join(" AND ", delen) : "";
 

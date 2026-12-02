@@ -7,6 +7,8 @@ Opbouw van een regel: `- **Onderdeel** — Nieuw/Verbeterd/Opgelost: wat er vera
 
 ## 2-12-2026
 
+- **Producten** — Verbeterd: het zoekvak zoekt nu ook in de **exemplaren**: op klant, project, werkorder en opmerking. Zoek je bijvoorbeeld op "Nomi", dan krijg je de types met een exemplaar bij Nomi en staan in de lijst alleen die exemplaren, met een knop om toch alles te tonen (verzoek van Tim)
+- **Activity board** — Nieuw: met **Ctrl+Enter** bij het typen van een nieuw kaartje wordt het bewaard zonder de eigenschappen te openen en typ je meteen het volgende; Enter opent de eigenschappen zoals voorheen (verzoek van Tim)
 - **Producten** — Verbeterd: een exemplaar (bv. een machine) hoort bij het **project van zijn werkorder**; dat project staat nu in de lijst, onder de velden op het tabblad Algemeen en bij elke werkorder in de keuzelijsten (verzoek van Peter)
 - **Producten ▸ Samenstelling** — Verbeterd: hetzelfde product mag **meer keren** in de samenstelling van een producttype staan, elk op een eigen regel (plaats), bijvoorbeeld vijf robots van hetzelfde type in een machine; bij een exemplaar blijft een gekoppeld product op de regel staan waar je het koppelde. Wat "halffabricaat" heette, heet hier nu "product" (verzoek van Peter)
 
