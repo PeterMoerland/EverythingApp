@@ -228,7 +228,7 @@
                                     </span>
                                     <span class="stat">@p.StatusKort</span>
                                     <span class="klant">@p.Klant</span>
-                                    <span class="project">@p.Project</span>
+                                    <span class="project" title="@ProjectTip(p)">@ProjectVan(p)</span>
                                 </button>
                             </div>
                         }
@@ -413,6 +413,22 @@
                                 {
                                     <VeldRaster @key="_productId" Tab="ProductVelden.Tabs[0]" Kolommen="_kolommen" Velden="_velden"
                                                 Lijsten="_lijsten" OpSlaan="Bewaar" />
+                                    @* het project volgt uit de werkorder (keuze gebruiker 2-12-2026) *@
+                                    @if (_velden.GetValueOrDefault("WorkorderID") is { } woWaarde && woWaarde is not DBNull
+                                         && int.TryParse(Convert.ToString(woWaarde), out var woId) && woId > 0)
+                                    {
+                                        <p class="uitleg prod-project">
+                                            @if (_werkorderOpId.TryGetValue(woId, out var woVan) && ProjectTekst(woVan) is { Length: > 0 } projectVan)
+                                            {
+                                                <text>Project via de werkorder: <b>@projectVan</b></text>
+                                            }
+                                            else { <text>Bij deze werkorder is geen project gevonden.</text> }
+                                        </p>
+                                    }
+                                    else
+                                    {
+                                        <p class="uitleg prod-project">Kies een werkorder om dit exemplaar aan een project te koppelen.</p>
+                                    }
                                 }
                             </Hoofd>
                             <Zij>
@@ -496,7 +512,7 @@
                                 <option value="ok">alleen geslaagd</option>
                                 <option value="fout">alleen mislukt</option>
                             </select>
-                            <label class="vink" title="Ook de historie van de gekoppelde halffabricaten (samenstelling, tot 3 niveaus diep) tonen">
+                            <label class="vink" title="Ook de historie van de gekoppelde producten (samenstelling, tot 3 niveaus diep) tonen">
                                 <input type="checkbox" checked="@_histMetOnderdelen" @onchange="HistOnderdelenGewijzigd" /> incl. onderdelen
                             </label>
                             <span class="uitleg">@HistorieGefilterd.Count van @(_historie.Count + (_histMetOnderdelen ? _histOnderdelen.Count : 0))</span>
@@ -636,13 +652,15 @@
                     }
 
                     @* ===== SAMENSTELLING (alleen bij een exemplaar) ===== *@
-                    @* ===== SAMENSTELLING van een producttype: de stuklijst (welke halffabricaten, hoeveel) ===== *@
+                    @* ===== SAMENSTELLING van een producttype: de stuklijst (welke producten, hoeveel). Hetzelfde product mag
+                       op meer regels staan: elke regel is een plaats (bv. vijf robots in een machine; wens gebruiker 2-12-2026) ===== *@
                     @if (_tab == "Samenstelling" && _productId is null && _naamId is not null)
                     {
                         <p class="uitleg">
-                            Welke halffabricaten er in dit product gaan en hoeveel. Bij het samenstellen van een exemplaar
+                            Welke producten er in dit product gaan en hoeveel. Bij het samenstellen van een exemplaar
                             (tab Samenstelling, en Productie ▸ Producten) worden dan alleen vrije exemplaren van precies deze
-                            halffabricaten aangeboden en zie je wat er nog ontbreekt.
+                            producten aangeboden en zie je wat er nog ontbreekt. Hetzelfde product mag er meer keren in staan:
+                            elke regel is dan een eigen plaats (zet in de opmerking welke, bv. "robot 3").
                         </p>
                         @if (!_heeftStuklijst)
                         {
@@ -652,10 +670,10 @@
                             <thead>
                                 <tr>
                                     <th style="width:5rem">#</th>
-                                    <th>Halffabricaat</th>
+                                    <th>Product</th>
                                     <th style="width:6rem">Aantal</th>
                                     <th style="width:18rem">Opmerking</th>
-                                    @if (ToonInvulFase) { <th style="width:13rem" title="In welke fase van de opbouw dit halffabricaat wordt ingebouwd. Met een fase koppel je het bij een exemplaar in die fase (tab Opbouw) en is het op het tabblad Info alleen te lezen.">Inbouwen in fase</th> }
+                                    @if (ToonInvulFase) { <th style="width:13rem" title="In welke fase van de opbouw dit product wordt ingebouwd. Met een fase koppel je het bij een exemplaar in die fase (tab Opbouw) en is het op het tabblad Info alleen te lezen.">Inbouwen in fase</th> }
                                     <th style="width:3rem"></th>
                                 </tr>
                             </thead>
@@ -694,13 +712,13 @@
                                 }
                                 @if (_stuklijst.Count == 0)
                                 {
-                                    <tr><td colspan="5" class="kiezer-info">Nog geen halffabricaten in de stuklijst.</td></tr>
+                                    <tr><td colspan="5" class="kiezer-info">Nog geen producten in de stuklijst.</td></tr>
                                 }
                             </tbody>
                         </table>
                         <div class="bankfilters">
                             <label class="bankveld prod-keuze">
-                                <span>Halffabricaat toevoegen (zoek op naam, omschrijving, groep)</span>
+                                <span>Product toevoegen (zoek op naam, omschrijving, groep); hetzelfde product mag vaker</span>
                                 <input data-zoeklijst value="@_stuklijstZoek" placeholder="bv. PCBA, kabel, motor…" @oninput="StuklijstZoekGewijzigd" />
                             </label>
                         </div>
@@ -1629,8 +1647,8 @@
         _groepProject = "";
     }
 
-    private static string RegelTitel(ProductRegel p)
-        => string.Join(" · ", new[] { p.Serienummer, p.StatusKort, p.Klant, p.Project }.Where(s => s.Length > 0));
+    private string RegelTitel(ProductRegel p)
+        => string.Join(" · ", new[] { p.Serienummer, p.StatusKort, p.Klant, ProjectVan(p) }.Where(s => s.Length > 0));
 
     private async Task GroepWerkorder(ChangeEventArgs e)
     {
@@ -1727,7 +1745,7 @@
     private async Task<List<Keuze>> WerkordersAsync()
     {
         var lijst = await Uren.GetOpenWorkordersAsync();
-        return lijst.Select(w => new Keuze(w.WerkbonId, $"{w.Nummer} · {w.Omschrijving}")).ToList();
+        return lijst.Select(w => new Keuze(w.WerkbonId, WerkorderTekst(w))).ToList();
     }
 
     private async Task<List<Keuze>> ProductnamenLijstAsync()
@@ -2197,13 +2215,39 @@
         {
             _perWerkorder = await Repo.ExemplarenPerWerkorderAsync();
             var werkorders = await Uren.GetWorkordersAsync(_perWerkorder.Keys.ToList());
-            // nieuwste werkorder boven (hoogste id)
+            _werkorderOpId = werkorders.ToDictionary(w => w.WerkbonId);
+            // nieuwste werkorder boven (hoogste id); het project staat erbij
             _werkorderKeuzes = werkorders
-                .Select(w => (w.WerkbonId, $"{w.Nummer} · {w.Omschrijving}".Trim(' ', '·'), _perWerkorder[w.WerkbonId].Values.Sum()))
+                .Select(w => (w.WerkbonId, WerkorderTekst(w), _perWerkorder[w.WerkbonId].Values.Sum()))
                 .OrderByDescending(w => w.WerkbonId).ToList();
         }
-        catch { _perWerkorder = new(); _werkorderKeuzes = new(); }
+        catch { _perWerkorder = new(); _werkorderKeuzes = new(); _werkorderOpId = new(); }
     }
+
+    // ---- het project van een exemplaar volgt uit zijn werkorder (keuze gebruiker 2-12-2026) ----
+    /// <summary>Alle werkorders waar exemplaren aan hangen, ook gesloten: werkbon-id → werkorder (met zijn project).</summary>
+    private Dictionary<int, Workorder> _werkorderOpId = new();
+
+    /// <summary>Een werkorder in een keuzelijst: nummer · project · omschrijving.</summary>
+    private static string WerkorderTekst(Workorder w)
+        => string.Join(" · ", new[] { w.Nummer, w.Project, w.Omschrijving }.Where(t => !string.IsNullOrWhiteSpace(t)));
+
+    /// <summary>Het project van een werkorder: projectnummer (het deel van het werkordernummer voor het laatste streepje) en naam.</summary>
+    private static string ProjectTekst(Workorder w)
+    {
+        var streep = w.Nummer.LastIndexOf('-');
+        var nummer = streep > 0 ? w.Nummer[..streep] : "";
+        return string.Join(" · ", new[] { nummer, w.Project }.Where(t => !string.IsNullOrWhiteSpace(t)));
+    }
+
+    /// <summary>Wat in de lijst bij een exemplaar als project staat: dat van zijn werkorder, anders de vrije tekst.</summary>
+    private string ProjectVan(ProductRegel p)
+        => p.WerkorderId is int wo && _werkorderOpId.TryGetValue(wo, out var w) && ProjectTekst(w) is { Length: > 0 } t ? t : p.Project;
+
+    private string? ProjectTip(ProductRegel p)
+        => p.WerkorderId is int wo && _werkorderOpId.TryGetValue(wo, out var w)
+            ? $"Project via werkorder {w.Nummer}" + (p.Project.Length > 0 ? $" · eigen tekst: {p.Project}" : "")
+            : null;
 
     private async Task WerkorderFilterGewijzigd(ChangeEventArgs e)
     {
@@ -2761,10 +2805,11 @@
         if (_stuklijstZoek.Length < 2) return;
         try
         {
-            // Alle producttypes behalve het product zelf en wat er al in staat; halffabricaten eerst.
+            // Alle producttypes behalve het product zelf. Wat er al in staat mag er nog een keer bij: elke regel is een
+            // plaats (wens gebruiker 2-12-2026).
             var alles = await Repo.ZoekProductnamenAsync(_stuklijstZoek, null);
             _stuklijstTreffers = alles
-                .Where(n => n.Id != _naamId && _stuklijst.All(s => s.OnderdeelNameId != n.Id))
+                .Where(n => n.Id != _naamId)
                 .OrderBy(n => n.TypeId == _naamTypeId ? 1 : 0)   // eigen type (eindproducten) achteraan
                 .ThenBy(n => n.Naam)
                 .Take(30).ToList();
@@ -2779,7 +2824,8 @@
         {
             await Repo.BewaarStuklijstRegelAsync(new StuklijstRegel { ProductNameId = _naamId.Value, OnderdeelNameId = n.Id, Aantal = 1 }, Ik.WerknemerId);
             await LaadStuklijst();
-            Toon($"{n.Naam} toegevoegd aan de stuklijst.", false);
+            var keer = _stuklijst.Count(s => s.OnderdeelNameId == n.Id);
+            Toon(keer > 1 ? $"{n.Naam} staat nu {keer} keer in de stuklijst; zet in de opmerking welke plaats het is." : $"{n.Naam} toegevoegd aan de stuklijst.", false);
         }
         catch (Exception ex) { Toon(ex.Message, true); }
     }
@@ -2862,6 +2908,12 @@
                 || wijziging.Kolom.Equals("Opmerking", StringComparison.OrdinalIgnoreCase)
                 || wijziging.Kolom.Equals("Project", StringComparison.OrdinalIgnoreCase))     // project staat ook in de lijst
                 await LaadProducten();
+            // een andere werkorder = een ander project, in de lijst en onder de velden
+            if (wijziging.Kolom.Equals("WorkorderID", StringComparison.OrdinalIgnoreCase))
+            {
+                await LaadWerkorderKeuzes();
+                await LaadProducten();
+            }
 
             Toon("Opgeslagen.", false);
         }

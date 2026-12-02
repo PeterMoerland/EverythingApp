@@ -3121,6 +3121,7 @@ html[data-thema="donker"] .lq-raster { stroke: #2b3a4d; }/* Liquiditeit: drie ko
 .wn-lijst.product-lijst { width: clamp(24rem, 34vw, 38rem); }
 /* Shift-klik voor een reeks mag geen tekst selecteren */
 .product-exemplaren .mail-regel { user-select: none; }
+.prod-project { margin: .5rem 0 0; }
 .wn-naam.exemplaar-regel .project { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #667; }
 html[data-thema="donker"] .wn-naam.exemplaar-regel .project { color: #9fb0c4; }
 

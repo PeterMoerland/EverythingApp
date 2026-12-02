@@ -5,6 +5,11 @@ app staat hij meestal dezelfde of de volgende werkdag. Ideeën of fouten? Gebrui
 
 Opbouw van een regel: `- **Onderdeel** — Nieuw/Verbeterd/Opgelost: wat er veranderd is (verzoek van …)`.
 
+## 2-12-2026
+
+- **Producten** — Verbeterd: een exemplaar (bv. een machine) hoort bij het **project van zijn werkorder**; dat project staat nu in de lijst, onder de velden op het tabblad Algemeen en bij elke werkorder in de keuzelijsten (verzoek van Peter)
+- **Producten ▸ Samenstelling** — Verbeterd: hetzelfde product mag **meer keren** in de samenstelling van een producttype staan, elk op een eigen regel (plaats), bijvoorbeeld vijf robots van hetzelfde type in een machine; bij een exemplaar blijft een gekoppeld product op de regel staan waar je het koppelde. Wat "halffabricaat" heette, heet hier nu "product" (verzoek van Peter)
+
 ## 1-12-2026
 
 - **Artikelen ▸ Inventor-boom** — Nieuw: een onderdeel dat geen artikel hoeft te zijn kun je **negeren (dummy)**. In het koppelscherm van een rode regel staat de knop **Negeren (dummy)…**; je kiest of het alleen onder die samenstelling geldt of overal, en kunt een reden opgeven. De regel is daarna grijs met een ovaal **dummy** en komt niet in de artikelsamenstelling; een genegeerde samenstelling neemt alles eronder mee. Het geldt ook voor volgende exports. **Herstellen**: klik op het ovaal. Eerst het script `InventorNegeer_MariaDB.sql` draaien (verzoek van Peter)

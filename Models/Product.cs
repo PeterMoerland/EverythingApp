@@ -108,7 +108,7 @@ public static class ProductStap
 
 /// <summary>
 /// Een regel uit de stuklijst van een producttype (ProductSamenstelling_MariaDB.sql):
-/// welk halffabricaat er in het product gaat en hoeveel.
+/// welk product er in het product gaat en hoeveel. Hetzelfde product mag op meer regels staan (elk een plaats).
 /// </summary>
 public class StuklijstRegel
 {
@@ -126,6 +126,37 @@ public class StuklijstRegel
     /// fase koppel je het in die fase (tab Opbouw) en is het elders alleen te lezen; null = vrij, zoals voorheen.
     /// </summary>
     public int? FaseStapId { get; set; }
+
+    /// <summary>
+    /// Welke gekoppelde exemplaren bij welke regel horen. Hetzelfde product kan op meer regels (plaatsen) staan
+    /// (wens gebruiker 2-12-2026): een exemplaar met een vastgelegde plaats (<paramref name="plaatsen"/>: exemplaar →
+    /// regel) staat op die regel; de rest vult de regels van zijn soort in de volgorde van de stuklijst, en wat
+    /// overblijft komt op de laatste regel (die is dan te vol).
+    /// </summary>
+    public static Dictionary<int, List<SamenstellingRegel>> Verdeel(IReadOnlyList<StuklijstRegel> stuklijst,
+        IReadOnlyList<SamenstellingRegel> onderdelen, IReadOnlyDictionary<int, int>? plaatsen = null)
+    {
+        var uit = new Dictionary<int, List<SamenstellingRegel>>();
+        foreach (var s in stuklijst) uit[s.Id] = new List<SamenstellingRegel>();
+        foreach (var soort in stuklijst.GroupBy(s => s.OnderdeelNameId))
+        {
+            var regels = soort.ToList();
+            var los = new List<SamenstellingRegel>();
+            foreach (var o in onderdelen.Where(o => o.ProductNameId == soort.Key))
+            {
+                if (plaatsen is not null && plaatsen.TryGetValue(o.ProductId, out var regelId) && regels.Any(r => r.Id == regelId))
+                    uit[regelId].Add(o);
+                else los.Add(o);
+            }
+            var i = 0;
+            foreach (var r in regels)
+            {
+                while (i < los.Count && uit[r.Id].Count < r.Aantal) uit[r.Id].Add(los[i++]);
+            }
+            if (i < los.Count) uit[regels[^1].Id].AddRange(los.Skip(i));
+        }
+        return uit;
+    }
 }
 
 /// <summary>

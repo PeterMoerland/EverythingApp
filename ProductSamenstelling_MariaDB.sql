@@ -17,6 +17,7 @@ CREATE TABLE IF NOT EXISTS `ProductSamenstelling` (
     `AddedBy`          INT          NULL,
     `AddedAt`          DATETIME     NULL,
     PRIMARY KEY (`SamenstellingID`),
-    UNIQUE KEY `uq_samenstelling` (`ProductNameID`, `OnderdeelNameID`),
+    -- geen unieke sleutel: hetzelfde product mag op meer regels (plaatsen) staan, zie ProductSamenstelling_MeerPlaatsen_MariaDB.sql
+    KEY `ix_samenstelling_product` (`ProductNameID`, `Volgorde`),
     KEY `ix_samenstelling_onderdeel` (`OnderdeelNameID`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

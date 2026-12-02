@@ -113,11 +113,18 @@ public interface IProductRepository
     Task<List<SamenstellingRegel>> ZoekVrijeExemplarenAsync(string zoek, int max, int? productNameId = null, bool ookAfgekeurd = false);
 
     // --- stuklijst per producttype (ProductSamenstelling_MariaDB.sql) ---
-    /// <summary>Welke halffabricaten er in dit producttype gaan, en hoeveel. Lege lijst als de tabel ontbreekt.</summary>
+    /// <summary>Welke producten er in dit producttype gaan, en hoeveel. Lege lijst als de tabel ontbreekt.</summary>
     Task<List<StuklijstRegel>> GetStuklijstAsync(int productNameId);
     Task<int> BewaarStuklijstRegelAsync(StuklijstRegel regel, int? door);
     Task VerwijderStuklijstRegelAsync(int samenstellingId);
     Task<bool> HeeftStuklijstAsync();
+    /// <summary>
+    /// Op welke regel (plaats) van de stuklijst de onderdelen van dit exemplaar staan: exemplaar → SamenstellingID
+    /// (ProductSamenstelling_MeerPlaatsen_MariaDB.sql). Leeg als de tabel ontbreekt of er niets is vastgelegd.
+    /// </summary>
+    Task<Dictionary<int, int>> GetPlaatsenAsync(int ouderId);
+    /// <summary>De plaats van een gekoppeld exemplaar vastleggen (null = vergeten). Doet niets als de tabel ontbreekt.</summary>
+    Task ZetPlaatsAsync(int onderdeelId, int? samenstellingId);
 
     // --- keuzelijsten ---
     Task<List<Keuze>> GetStatussenAsync();
@@ -198,6 +205,8 @@ public class GeenProductRepository : IProductRepository
     public Task<int> BewaarStuklijstRegelAsync(StuklijstRegel regel, int? door) => Task.FromResult(0);
     public Task VerwijderStuklijstRegelAsync(int samenstellingId) => Task.CompletedTask;
     public Task<bool> HeeftStuklijstAsync() => Task.FromResult(false);
+    public Task<Dictionary<int, int>> GetPlaatsenAsync(int ouderId) => Task.FromResult(new Dictionary<int, int>());
+    public Task ZetPlaatsAsync(int onderdeelId, int? samenstellingId) => Task.CompletedTask;
     public Task<List<Keuze>> GetStatussenAsync() => Task.FromResult(new List<Keuze>());
     public Task<HashSet<int>> GetStatusIdsMetNaamAsync(string naam) => Task.FromResult(new HashSet<int>());
     public Task<List<Keuze>> GetProducttypesAsync() => Task.FromResult(new List<Keuze>());
@@ -1216,6 +1225,8 @@ public class MySqlProductRepository : IProductRepository
         cmd.Parameters.AddWithValue("@ouder", (object?)ouderId ?? DBNull.Value);
         cmd.Parameters.AddWithValue("@id", onderdeelId);
         await cmd.ExecuteNonQueryAsync();
+        // de plaats hoorde bij de vorige koppeling; de kiezer legt daarna zo nodig de nieuwe vast
+        try { await ZetPlaatsAsync(onderdeelId, null); } catch { /* de koppeling zelf is gelukt */ }
     }
 
     /// <summary>Exemplaren zonder ouder, om als onderdeel toe te voegen.</summary>
@@ -1317,7 +1328,8 @@ public class MySqlProductRepository : IProductRepository
         try { await cmd.ExecuteNonQueryAsync(); }
         catch (MySqlException ex) when (ex.Number == 1062)
         {
-            throw new InvalidOperationException("Dit halffabricaat staat al in de stuklijst; pas daar het aantal aan.");
+            // de oude unieke sleutel (een product maar een keer per stuklijst) staat er nog
+            throw new InvalidOperationException("Hetzelfde product kan nog maar één keer in de stuklijst: voer eerst ProductSamenstelling_MeerPlaatsen_MariaDB.sql uit.");
         }
         return s.Id == 0 ? (int)cmd.LastInsertedId : s.Id;
     }
@@ -1327,6 +1339,54 @@ public class MySqlProductRepository : IProductRepository
         await using var cn = await OpenAsync();
         await using var cmd = new MySqlCommand("DELETE FROM `ProductSamenstelling` WHERE `SamenstellingID` = @id", cn);
         cmd.Parameters.AddWithValue("@id", samenstellingId);
+        await cmd.ExecuteNonQueryAsync();
+        if (await HeeftPlaatsenAsync(cn))
+        {
+            await using var weg = new MySqlCommand("DELETE FROM `ProductSamenstellingPlaats` WHERE `SamenstellingID` = @id", cn);
+            weg.Parameters.AddWithValue("@id", samenstellingId);
+            await weg.ExecuteNonQueryAsync();
+        }
+    }
+
+    // --- de plaats van een gekoppeld exemplaar (ProductSamenstelling_MeerPlaatsen_MariaDB.sql) ---
+    private bool? _heeftPlaatsen;
+    private async Task<bool> HeeftPlaatsenAsync(MySqlConnection cn)
+    {
+        if (_heeftPlaatsen == true) return true;
+        try
+        {
+            await using var cmd = new MySqlCommand(
+                "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'ProductSamenstellingPlaats'", cn);
+            _heeftPlaatsen = Convert.ToInt32(await cmd.ExecuteScalarAsync()) > 0;
+        }
+        catch { return false; }
+        return _heeftPlaatsen.Value;
+    }
+
+    public async Task<Dictionary<int, int>> GetPlaatsenAsync(int ouderId)
+    {
+        var uit = new Dictionary<int, int>();
+        await using var cn = await OpenAsync();
+        if (!await HeeftPlaatsenAsync(cn)) return uit;
+        await using var cmd = new MySqlCommand(
+            "SELECT pl.`ProductenID`, pl.`SamenstellingID` FROM `ProductSamenstellingPlaats` pl " +
+            "  JOIN `Producten` p ON p.`ProductenID` = pl.`ProductenID` WHERE p.`ParentProductenID` = @ouder", cn);
+        cmd.Parameters.AddWithValue("@ouder", ouderId);
+        await using var r = await cmd.ExecuteReaderAsync();
+        while (await r.ReadAsync()) uit[r.GetInt32(0)] = r.GetInt32(1);
+        return uit;
+    }
+
+    public async Task ZetPlaatsAsync(int onderdeelId, int? samenstellingId)
+    {
+        await using var cn = await OpenAsync();
+        if (!await HeeftPlaatsenAsync(cn)) return;
+        await using var cmd = new MySqlCommand(samenstellingId is null
+            ? "DELETE FROM `ProductSamenstellingPlaats` WHERE `ProductenID` = @id"
+            : "INSERT INTO `ProductSamenstellingPlaats` (`ProductenID`, `SamenstellingID`) VALUES (@id, @s) " +
+              "ON DUPLICATE KEY UPDATE `SamenstellingID` = @s", cn);
+        cmd.Parameters.AddWithValue("@id", onderdeelId);
+        if (samenstellingId is int sid) cmd.Parameters.AddWithValue("@s", sid);
         await cmd.ExecuteNonQueryAsync();
     }
 

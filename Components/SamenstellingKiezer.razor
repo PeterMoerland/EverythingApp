@@ -20,7 +20,7 @@
 {
     <p class="uitleg">
         Dit producttype heeft nog geen stuklijst (Producten ▸ producttype ▸ tab Samenstelling).
-        <button class="klein" @onclick="() => _vrijZoeken = true">Toch een halffabricaat koppelen…</button>
+        <button class="klein" @onclick="() => _vrijZoeken = true">Toch een product koppelen…</button>
     </p>
 }
 
@@ -44,7 +44,7 @@
                         @if (s.Opmerking.Length > 0) { <br /><small class="uitleg">@s.Opmerking</small> }
                         @if (AlleenFase is null && FaseVan(s) is { Length: > 0 } fase)
                         {
-                            <br /><span class="opb-chip" title="@(slot ? "Dit halffabricaat koppel je in deze fase (tab Opbouw); hier is het alleen te lezen." : "Hoort bij deze fase van de opbouw")">@(slot ? "🔒 " : "")@fase</span>
+                            <br /><span class="opb-chip" title="@(slot ? "Dit product koppel je in deze fase (tab Opbouw); hier is het alleen te lezen." : "Hoort bij deze fase van de opbouw")">@(slot ? "🔒 " : "")@fase</span>
                         }
                     </td>
                     <td>
@@ -75,7 +75,7 @@
                                        @oninput="e => _sn[s.Id] = (string?)e.Value ?? string.Empty"
                                        @onkeydown="e => SnToets(s, e)" />
                                 <button class="klein" disabled="@_bezig" @onclick="() => ToonVrije(s)"
-                                        title="Vrije exemplaren van dit halffabricaat">@(_open == s.Id ? "▴" : "▾") kiezen</button>
+                                        title="Vrije exemplaren van dit product">@(_open == s.Id ? "▴" : "▾") kiezen</button>
                             </span>
                         }
                     </td>
@@ -99,7 +99,7 @@
                                         </button>
                                     }
                                 </div>
-                                @if (_vrijeVoor.Count >= 30) { <small class="uitleg">Alleen de 30 nieuwste; typ het serienummer voor een ander.</small> }
+                                @if (_vrijeVoor.Count >= 200) { <small class="uitleg">Alleen de 200 nieuwste; typ het serienummer voor een ander.</small> }
                             }
                         </td>
                     </tr>
@@ -111,7 +111,7 @@
     {
         <p class="uitleg sam-stand">
             @if (AllesCompleet) { <span class="stand-chip s-groen">✔ Samenstelling compleet</span> }
-            else { <text>nog @Ontbrekend halffabrica(a)t(en) te koppelen</text> }
+            else { <text>nog @Ontbrekend product(en) te koppelen</text> }
         </p>
     }
 }
@@ -199,7 +199,21 @@
     private bool AllesOpSlot => AlleenLezen;
     private string Voorvoegsel => Corrigeren ? "Correctie: " : "";
 
-    private IEnumerable<SamenstellingRegel> Gekoppeld(StuklijstRegel s) => _onderdelen.Where(o => o.ProductNameId == s.OnderdeelNameId);
+    /// <summary>Exemplaar → regel (plaats) van de stuklijst, voor zover vastgelegd.</summary>
+    private Dictionary<int, int> _plaatsen = new();
+    /// <summary>Per regel de exemplaren die daar staan (StuklijstRegel.Verdeel); opnieuw gemaakt bij elke Laad.</summary>
+    private Dictionary<int, List<SamenstellingRegel>> _verdeling = new();
+
+    private IEnumerable<SamenstellingRegel> Gekoppeld(StuklijstRegel s)
+        => _verdeling.TryGetValue(s.Id, out var lijst) ? lijst : Enumerable.Empty<SamenstellingRegel>();
+    /// <summary>De regel waar dit gekoppelde exemplaar op staat; null = buiten de stuklijst.</summary>
+    private StuklijstRegel? RegelVan(SamenstellingRegel o) => _stuklijst.FirstOrDefault(s => Gekoppeld(s).Any(g => g.ProductId == o.ProductId));
+    /// <summary>De regel waar een nieuw exemplaar van deze soort terechtkomt: de eerste die nog niet vol is, anders de laatste.</summary>
+    private StuklijstRegel? VrijeRegel(int productNameId)
+    {
+        var regels = _stuklijst.Where(s => s.OnderdeelNameId == productNameId).ToList();
+        return regels.FirstOrDefault(s => Gekoppeld(s).Count() < s.Aantal) ?? regels.LastOrDefault();
+    }
     private IEnumerable<SamenstellingRegel> Overig() => _onderdelen.Where(o => _stuklijst.All(s => s.OnderdeelNameId != o.ProductNameId));
     private int Ontbrekend => _stuklijst.Sum(s => Math.Max(0, s.Aantal - Gekoppeld(s).Count()));
     /// <summary>Alle regels van de stuklijst zijn gevuld (voor 'Product gereed' e.d.).</summary>
@@ -227,6 +241,8 @@
             _onderdelen = await Repo.GetOnderdelenAsync(ProductId);
         }
         catch (Exception ex) { _fout = "Samenstelling laden mislukt: " + ex.Message; }
+        try { _plaatsen = await Repo.GetPlaatsenAsync(ProductId); } catch { _plaatsen = new(); }
+        _verdeling = StuklijstRegel.Verdeel(_stuklijst, _onderdelen, _plaatsen);
         // hoort er een regel bij een fase van de opbouw, dan de fases van dit type erbij (alleen een type met fases telt)
         _fases = new();
         try
@@ -245,11 +261,11 @@
     {
         if (_open == s.Id) { _open = null; return; }
         _open = s.Id;
-        try { _vrijeVoor = await Repo.ZoekVrijeExemplarenAsync("", 30, s.OnderdeelNameId); }
+        try { _vrijeVoor = await Repo.ZoekVrijeExemplarenAsync("", 200, s.OnderdeelNameId); }
         catch (Exception ex) { _fout = ex.Message; _vrijeVoor = new(); }
     }
 
-    /// <summary>Serienummer getypt/gescand bij een regel: het vrije exemplaar van dát halffabricaat koppelen.</summary>
+    /// <summary>Serienummer getypt/gescand bij een regel: het vrije exemplaar van dát product koppelen.</summary>
     private async Task SnToets(StuklijstRegel s, KeyboardEventArgs e)
     {
         if (e.Key != "Enter") return;
@@ -293,14 +309,15 @@
     {
         if (v.ProductId == ProductId) { _fout = "Een product kan niet zichzelf bevatten."; return; }
         if (v.Afgekeurd) { _fout = $"{v.Code} {v.Serienummer} is afgekeurd en kan niet worden ingebouwd."; return; }
-        // het slot geldt ook hier, niet alleen via de knoppen (vrij zoeken kan een halffabricaat van een regel op slot vinden)
-        if (_stuklijst.FirstOrDefault(x => x.OnderdeelNameId == v.ProductNameId) is { } eigen && OpSlot(eigen))
+        // De regel (plaats) waar het komt: die van de knop, anders de eerste van deze soort die nog niet vol is.
+        var regel = s ?? VrijeRegel(v.ProductNameId);
+        // het slot geldt ook hier, niet alleen via de knoppen (vrij zoeken kan een product van een regel op slot vinden)
+        if (regel is { } eigen && OpSlot(eigen))
         {
             _fout = $"{eigen.OnderdeelNaam} koppel je in {(FaseVan(eigen) is { Length: > 0 } fn ? "fase " + fn : "zijn fase")} (tab Opbouw).";
             return;
         }
         // Buiten de stuklijst, of al vol? Dan wel koppelen maar het zeggen — de stuklijst is een hulpmiddel, geen slot.
-        var regel = s ?? _stuklijst.FirstOrDefault(x => x.OnderdeelNameId == v.ProductNameId);
         var melding = regel is null && _stuklijst.Count > 0 ? $" (let op: {v.Code} staat niet in de stuklijst)"
                     : regel is not null && Gekoppeld(regel).Count() >= regel.Aantal ? $" (let op: meer dan de {regel.Aantal} verwachte {regel.OnderdeelNaam})"
                     : "";
@@ -308,7 +325,10 @@
         try
         {
             await Repo.KoppelAsync(v.ProductId, ProductId);
-            await Repo.VoegHistorieToeAsync(ProductId, $"{Voorvoegsel}Samenstelling: {v.Code} {v.Serienummer} toegevoegd{melding}",
+            // de plaats vastleggen, zodat het exemplaar op deze regel blijft staan als hetzelfde product er vaker in zit
+            if (regel is not null) { try { await Repo.ZetPlaatsAsync(v.ProductId, regel.Id); } catch { /* zonder plaats vult het de eerste vrije regel */ } }
+            var plaats = regel is { Opmerking.Length: > 0 } && _stuklijst.Count(x => x.OnderdeelNameId == v.ProductNameId) > 1 ? $" ({regel.Opmerking})" : "";
+            await Repo.VoegHistorieToeAsync(ProductId, $"{Voorvoegsel}Samenstelling: {v.Code} {v.Serienummer} toegevoegd{plaats}{melding}",
                 ProductVelden.HistorieLevensloop, Ik.WerknemerId, uitkomst: melding.Length == 0 ? true : null);
             await Repo.VoegHistorieToeAsync(v.ProductId, $"Ingebouwd in product #{ProductId}", ProductVelden.HistorieLevensloop, Ik.WerknemerId);
             var open = _open;
@@ -316,7 +336,7 @@
             if (open is int id && _stuklijst.FirstOrDefault(x => x.Id == id) is { } nog && Gekoppeld(nog).Count() < nog.Aantal)
             {
                 _open = id;
-                _vrijeVoor = await Repo.ZoekVrijeExemplarenAsync("", 30, nog.OnderdeelNameId);
+                _vrijeVoor = await Repo.ZoekVrijeExemplarenAsync("", 200, nog.OnderdeelNameId);
             }
             if (melding.Length > 0) _fout = melding.Trim(' ', '(', ')');
             await OpGewijzigd.InvokeAsync();
@@ -327,7 +347,7 @@
 
     private async Task Ontkoppel(SamenstellingRegel o)
     {
-        if (_stuklijst.FirstOrDefault(x => x.OnderdeelNameId == o.ProductNameId) is { } eigen && OpSlot(eigen)) return;
+        if (RegelVan(o) is { } eigen && OpSlot(eigen)) return;
         _bezig = true; _fout = null;
         try
         {

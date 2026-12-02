@@ -395,6 +395,7 @@ else
         var attributen = new List<ProductAttribuut>();
         var stuklijst = new List<StuklijstRegel>();
         var onderdelen = new List<SamenstellingRegel>();
+        var verdeling = new Dictionary<int, List<SamenstellingRegel>>();
         try
         {
             _invulFase = _boom.MetFases && await Repo.HeeftInvulFaseAsync();
@@ -402,12 +403,20 @@ else
             {
                 var fases = _boom.Hoofdfases.Select(f => f.Id).ToHashSet();
                 attributen = (await Repo.GetAttributenAsync(ProductId)).Where(a => a.FaseStapId is int f && fases.Contains(f)).ToList();
-                stuklijst = (await Repo.GetStuklijstAsync(ProductNameId)).Where(s => s.FaseStapId is int f && fases.Contains(f)).ToList();
-                if (stuklijst.Count > 0) onderdelen = await Repo.GetOnderdelenAsync(ProductId);
+                var heleStuklijst = await Repo.GetStuklijstAsync(ProductNameId);
+                stuklijst = heleStuklijst.Where(s => s.FaseStapId is int f && fases.Contains(f)).ToList();
+                if (stuklijst.Count > 0)
+                {
+                    onderdelen = await Repo.GetOnderdelenAsync(ProductId);
+                    // hetzelfde product kan op meer regels staan: tellen per regel, over de hele stuklijst verdeeld
+                    Dictionary<int, int> plaatsen;
+                    try { plaatsen = await Repo.GetPlaatsenAsync(ProductId); } catch { plaatsen = new(); }
+                    verdeling = StuklijstRegel.Verdeel(heleStuklijst, onderdelen, plaatsen);
+                }
             }
         }
         catch { _invulFase = false; }
-        _attributen = attributen; _stuklijst = stuklijst; _onderdelen = onderdelen;
+        _attributen = attributen; _stuklijst = stuklijst; _onderdelen = onderdelen; _verdeling = verdeling;
         var stand = StapFaseStand.Leeg;
         try
         {
@@ -829,7 +838,9 @@ else
     private int OntbreektIn(OpbouwStap f)
         => !_invulFase ? 0
          : AttributenVan(f).Count(a => a.Verplicht && string.IsNullOrWhiteSpace(a.Waarde))
-           + StuklijstVan(f).Sum(s => Math.Max(0, s.Aantal - _onderdelen.Count(o => o.ProductNameId == s.OnderdeelNameId)));
+           + StuklijstVan(f).Sum(s => Math.Max(0, s.Aantal - (_verdeling.TryGetValue(s.Id, out var staat) ? staat.Count : 0)));
+    /// <summary>Per regel van de stuklijst de exemplaren die daar staan (StuklijstRegel.Verdeel).</summary>
+    private Dictionary<int, List<SamenstellingRegel>> _verdeling = new();
 
     private RenderFragment Invullen(OpbouwStap f, bool vrij) => __builder =>
     {
