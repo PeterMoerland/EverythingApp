@@ -1501,6 +1501,64 @@ html[data-thema="donker"] .opb-acties { background: var(--d2); border-color: #2b
 .opb-invul-rij.ontbreekt input { border-color: #e0b04a; background: #fff8e6; }
 .opb-invul-naam { display: flex; flex-wrap: wrap; gap: .3rem; align-items: center; }
 .opb-invul .sam-tabel { margin-top: .2rem; }
+/* onderdelen per stap: het sleepscherm bij het producttype en de regel bij het exemplaar (2-12-2026) */
+.opbd-open { margin: .2rem 0 .5rem; }
+.fusion-kijker.opbd-venster { width: 97vw; max-width: none; min-width: 0; height: 94vh; display: flex; flex-direction: column; }
+.opbd-midden { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(24rem, 2fr) minmax(28rem, 3fr); gap: .6rem; padding: .6rem .8rem .8rem; }
+.opbd-links, .opbd-rechts { min-height: 0; display: flex; flex-direction: column; gap: .35rem; border: 1px solid #d5dde8; border-radius: 8px; background: #fff; }
+.opbd-links { padding: .5rem .5rem 0; }
+.opbd-rechts { padding: .5rem; overflow-y: auto; gap: .3rem; }
+.opbd-balk { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; }
+.opbd-zoek { flex: 1 1 10rem; min-width: 8rem; font: inherit; padding: .25rem .45rem; }
+.opbd-lijst { flex: 1; min-height: 0; overflow-y: auto; padding-bottom: .5rem; }
+.opbd-kopje { position: sticky; top: 0; z-index: 1; background: #eef2f7; font-size: .8em; font-weight: 600; letter-spacing: .03em; text-transform: uppercase; padding: .25rem .4rem; margin-top: .35rem; border-radius: 4px; }
+.opbd-kopje .uitleg { text-transform: none; font-weight: 400; letter-spacing: 0; margin-left: .4rem; }
+.opbd-stuk, .opbd-regel { display: flex; gap: .4rem; align-items: center; padding: .12rem .3rem .12rem calc(.2rem + var(--diepte, 0) * 1.1rem); border-bottom: 1px solid #edf0f4; min-height: 1.9rem; }
+.opbd-stuk[draggable="true"] { cursor: grab; }
+.opbd-stuk[draggable="true"]:hover, .opbd-regel:hover { background: #f1f6fd; }
+.opbd-stuk.klaar { color: #8a96a5; }
+.opbd-stuk.klaar .opbd-over { color: #2e7d32; }
+.opbd-pijl { flex: 0 0 1.2rem; width: 1.2rem; border: 0; background: none; padding: 0; font: inherit; cursor: pointer; color: inherit; text-align: center; }
+span.opbd-pijl { cursor: default; }
+.opbd-over { flex: 0 0 4.2rem; text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
+.opbd-over small { font-weight: 400; color: var(--muted, #6b7280); }
+.opbd-mini { flex: 0 0 1.6rem; width: 1.6rem; height: 1.6rem; object-fit: contain; border-radius: 3px; background: #fff; }
+.opbd-groot { position: fixed; z-index: 1200; pointer-events: none; padding: 6px; background: #fff; border: 1px solid #c9d1d9; border-radius: 6px; }
+.opbd-groot img { display: block; max-width: 400px; max-height: 400px; }
+html[data-thema="donker"] .opbd-groot { border-color: #3a4a5f; }
+.opbd-code { flex: 0 0 auto; max-width: 11rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.opbd-oms { flex: 1 1 6rem; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.opbd-aantal { flex: 0 0 3.6rem; width: 3.6rem; font: inherit; padding: .05rem .25rem; text-align: right; }
+.opbd-soort { flex: 0 0 3.6rem; text-align: center; }
+.opbd-leeg { color: var(--muted, #6b7280); font-size: .85em; padding: .25rem .5rem; font-style: italic; }
+.opbd-teveel { color: #a15c00; }
+.opbd-kopje.opbd-teveel { background: #fff3d6; }
+.opbd-groep { display: flex; gap: .45rem; align-items: baseline; padding: .35rem .3rem .1rem calc(.2rem + var(--diepte, 0) * 1.1rem); }
+.opbd-groep.hoofdfase { margin-top: .4rem; font-size: 1.05em; }
+.opbd-stap { margin-left: calc(var(--diepte, 0) * 1.1rem); border: 1px solid #d5dde8; border-radius: 6px; background: #fafbfd; }
+.opbd-stap.boven { border-color: #2f6fed; box-shadow: 0 0 0 2px rgba(47,111,237,.25); background: #f1f6fd; }
+.opbd-stapkop { display: flex; gap: .45rem; align-items: baseline; padding: .25rem .5rem; }
+.opbd-stapknoppen { margin-left: auto; display: flex; gap: .2rem; opacity: .55; }
+.opbd-stap:hover .opbd-stapknoppen { opacity: 1; }
+.opbd-regel { background: #fff; border-top: 1px solid #edf0f4; border-bottom: 0; padding-left: .4rem; }
+.opbd-regel.gereedschap, .opbd-regel.hulpstuk { background: #f6f3fb; }
+.opbd-regel .boom-greep { color: #9aa7b8; cursor: grab; padding: 0 .25rem; user-select: none; }
+.opbd-regel .boom-greep:hover { color: #2f6fed; }
+.opb-delen { display: flex; flex-wrap: wrap; gap: .25rem .4rem; margin: 0 0 .35rem 2.1rem; font-size: .88em; }
+.opb-deel { border: 1px solid #d5dde8; border-radius: 5px; padding: .05rem .4rem; background: #fff; max-width: 26rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.opb-deel.gereedschap, .opb-deel.hulpstuk { background: #f6f3fb; }
+html[data-thema="donker"] .opbd-links, html[data-thema="donker"] .opbd-rechts { background: var(--d2); border-color: #3a4a5e; }
+html[data-thema="donker"] .opbd-kopje { background: #24324a; }
+html[data-thema="donker"] .opbd-kopje.opbd-teveel { background: #4a3a14; }
+html[data-thema="donker"] .opbd-teveel { color: #f0c36a; }
+html[data-thema="donker"] .opbd-stuk, html[data-thema="donker"] .opbd-regel { border-color: #2a3646; }
+html[data-thema="donker"] .opbd-stuk[draggable="true"]:hover, html[data-thema="donker"] .opbd-regel:hover { background: #22324a; }
+html[data-thema="donker"] .opbd-stap { background: #1b2533; border-color: #3a4a5e; }
+html[data-thema="donker"] .opbd-stap.boven { background: #22324a; border-color: #5b8def; }
+html[data-thema="donker"] .opbd-regel { background: #1f2a3a; }
+html[data-thema="donker"] .opbd-regel.gereedschap, html[data-thema="donker"] .opbd-regel.hulpstuk { background: #2a2740; }
+html[data-thema="donker"] .opb-deel { background: #1f2a3a; border-color: #3a4a5e; }
+html[data-thema="donker"] .opb-deel.gereedschap, html[data-thema="donker"] .opb-deel.hulpstuk { background: #2a2740; }
 /* invullen bij een stap: attributen aan de stap en controlepunten (2-12-2026) */
 .opb-stapinvul { margin: .15rem 0 .45rem 2.1rem; padding: .35rem .6rem; }
 .opb-invul-rij select { font: inherit; padding: .15rem .3rem; }

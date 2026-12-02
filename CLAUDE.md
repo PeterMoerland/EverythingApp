@@ -688,6 +688,30 @@ i.v.m. 1Password".
   recept bij). **Aanname**: posities in 0x6010:1 en :2, INT, -512..512. Getoetst: de stap zonder hardware
   (scratchpad `totstop_toets.py`); **niet getest**: de meter in het venster, het recept op een echte Swivel, en of
   de werker na Stop binnen 8 s klaar is.
+- **Opbouw: onderdelen per stap** (wens Peter 2-12-2026; stap 3 van het plan voor de werkinstructie). Scherm
+  `Components/OpbouwOnderdelenVenster.razor` (bijna schermvullend, `.opbd-*`), geopend met de knop "🧩 Onderdelen per
+  stap…" op Producten ▸ type ▸ tab Opbouw (`_delenOpen`). Links de stuklijst van `ProductNaam.ArtikelId`
+  (`IOpbouwRepository.GetStuklijstBoomAsync`: ArtikelSamenstelling laag voor laag, alleen lezen; MPR-1 = artikel 52889,
+  12 regels waarvan 5 samenstellingen, 74 regels een niveau dieper), rechts de opbouwboom met per stap de regels.
+  Eén tabel **`ProductOpbouwOnderdelen`** (script **`ProductOpbouwOnderdelen_MariaDB.sql`**, zelf draaien):
+  ProductNameID, OpbouwStapID (NULL = links: een extra onderdeel dat niet in de stuklijst staat, of gereedschap/
+  hulpstuk dat klaarstaat), ArtikelID, Aantal, Soort onderdeel/gereedschap/hulpstuk, Volgorde. **De koppeling is op
+  artikel**: `StuklijstVerdeling` (Models/Opbouw.cs, zonder database) haalt wat in de stappen staat van boven naar
+  beneden van de stuklijstregels af; een samenstelling die als geheel in een stap staat neemt zijn onderdelen voor dat
+  aantal mee, losse onderdelen maken de samenstelling klaar als alles eronder verdeeld is; wat in stappen staat maar
+  niet (of minder) in de stuklijst komt in `Teveel` (de basis voor stap 4, vergelijken na een Inventor-import).
+  Slepen met de sleepgebeurtenissen van de browser via Blazor (`@ondragstart`/`@ondrop`, `@ondragover:preventDefault`;
+  geen eigen JavaScript, dus niet voor Firefox getoetst; rechts alleen aan de greep ⠿, wens Peter): op een stap = achteraan, op een regel = ervoor; hetzelfde
+  artikel in dezelfde stap wordt samengevoegd; gereedschap en hulpstukken worden niet verbruikt (aantal telt niet).
+  Bij het exemplaar: `OpbouwLijst.StapDelen` toont ze onder de stap (alleen lezen; de monteur vinkt geen onderdelen
+  af). Op een miniatuur staan toont de artikelfoto groot bij de muis (`_groot`, `.opbd-groot`, `artikelfoto/{id}`; niet
+  tijdens het slepen). De 24 stappen van de mechanische opbouw van de MPR-1 (Sjoerd, 2-12-2026) staan in
+  **`ProductOpbouw_MPR1_MechanischeOpbouw_MariaDB.sql`** (zelf draaien; drie subfases onder "Mechanisch opbouwen",
+  namen van de subfases zijn een voorstel, voegt alleen toe).
+  **Bekeken lokaal**: de build, de knop en dat het scherm opent (met de melding dat het script nog moet).
+  **Niet getest**: alles met de tabel (slepen, aantallen, volgorde, toevoegen, de weergave bij het exemplaar) en het
+  rekenwerk van `StuklijstVerdeling` op echte gegevens. **Bewust nog niet**: een opmerking per regel (de kolom is er),
+  slepen terug naar links (✕ doet hetzelfde), meer regels tegelijk slepen.
 - **Opbouw: invullen bij een stap en controlepunten** (wens Peter 2-12-2026; stap 1 en 2 van het plan voor de
   werkinstructie, zie hieronder wat nog komt). **Attribuut bij een stap**: `ProductNameAttributes.FaseStapID` mag nu
   ook een stap zijn (geen nieuw script); Producten ▸ type ▸ Attributen, kolom "Invullen in fase of stap" (de stappen
@@ -708,9 +732,8 @@ i.v.m. 1Password".
   (grijs zonder tabellen) en de opbouwtab van een exemplaar. **Niet getest**: alles wat de tabellen nodig heeft
   (beheer, invullen, tegenhouden, historie) en een attribuut aan een stap bij een exemplaar (MPR-1 heeft geen
   attributen; koppelen is schrijven). **Bewust nog niet**: foto bij een controlepunt, bevestigen door een tweede
-  persoon, een overzicht van meetwaarden over exemplaren. **Volgende stappen van het plan**: 3 = groot sleepscherm
-  (stuklijst links, opbouwboom rechts, gereedschap en hulpstukken), 4 = vergelijken na een Inventor-import,
-  5 = animaties en koppeling met Test PCB.
+  persoon, een overzicht van meetwaarden over exemplaren. **Volgende stappen van het plan**: 4 = vergelijken na een
+  Inventor-import, 5 = animaties en koppeling met Test PCB (3 = het sleepscherm, zie hierboven).
 - **Kleine verbeteringen 2-12-2026** (wensen Peter, commit `bff1d2b`): **Planning**: de lineaal (`.plb-lineaal`) kreeg
   `bottom: 0` van een bord dat zelf schuift en stopte dus onderaan het scherm; `mdePlan.lineaal` (App.razor) zet nu
   de hoogte op `bord.scrollHeight` (eerst op 0, anders meet hij zichzelf mee), en de knop Lineaal is paars zolang hij

@@ -279,6 +279,137 @@ public static class ControleSoort
     };
 }
 
+/// <summary>
+/// Een artikel bij een stap van de opbouw (ProductOpbouwOnderdelen_MariaDB.sql; wens Peter 2-12-2026): een onderdeel uit
+/// de stuklijst dat in die stap wordt ingebouwd, of gereedschap of een hulpstuk dat erbij nodig is. Zonder stap
+/// (<see cref="StapId"/> null) staat het links in het scherm Onderdelen per stap: een extra onderdeel dat nog verdeeld
+/// moet worden, of gereedschap/hulpstuk dat klaarstaat.
+/// </summary>
+public class OpbouwOnderdeel
+{
+    public int Id { get; set; }
+    public int ProductNameId { get; set; }
+    public int? StapId { get; set; }
+    public int ArtikelId { get; set; }
+    public decimal Aantal { get; set; } = 1;
+    public string Soort { get; set; } = OnderdeelSoort.Onderdeel;
+    public int Volgorde { get; set; }
+    public string Opmerking { get; set; } = "";
+    // uit het artikel
+    public string Code { get; set; } = "";
+    public string Omschrijving { get; set; } = "";
+
+    public bool IsOnderdeel => Soort == OnderdeelSoort.Onderdeel;
+    /// <summary>De artikelcode, of het nummer als er geen code is.</summary>
+    public string Nummer => Code.Length > 0 ? Code : ArtikelId.ToString();
+}
+
+public static class OnderdeelSoort
+{
+    public const string Onderdeel = "onderdeel";
+    public const string Gereedschap = "gereedschap";
+    public const string Hulpstuk = "hulpstuk";
+    public static string Teken(string soort) => soort switch { Gereedschap => "🔧", Hulpstuk => "📐", _ => "" };
+    public static string Naam(string soort) => soort switch { Gereedschap => "Gereedschap", Hulpstuk => "Hulpstuk", _ => "Onderdeel" };
+    public static bool Geldig(string soort) => soort is Onderdeel or Gereedschap or Hulpstuk;
+}
+
+/// <summary>Eén regel uit ArtikelSamenstelling, op elke diepte onder het artikel van het producttype.</summary>
+public record StuklijstRij(int ParentArtikelId, int ArtikelId, decimal Aantal, string Code, string Omschrijving, bool IsSamenstelling);
+
+/// <summary>Een regel van de stuklijst in het scherm Onderdelen per stap, met wat er nog te verdelen is.</summary>
+public sealed class StukKnoop
+{
+    /// <summary>De weg door de stuklijst (artikelnummers), als sleutel voor het scherm.</summary>
+    public string Pad { get; init; } = "";
+    public int ArtikelId { get; init; }
+    public string Code { get; init; } = "";
+    public string Omschrijving { get; init; } = "";
+    public bool IsSamenstelling { get; init; }
+    /// <summary>Een onderdeel dat niet in de stuklijst staat maar links is toegevoegd; <see cref="ExtraId"/> is zijn regel.</summary>
+    public int? ExtraId { get; init; }
+    /// <summary>Hoeveel er in het product zitten (aantal maal de aantallen van de samenstellingen erboven die nog niet als geheel verdeeld zijn).</summary>
+    public decimal Nodig { get; init; }
+    /// <summary>Hoeveel daarvan in stappen staan (als dit artikel zelf).</summary>
+    public decimal Verdeeld { get; init; }
+    public decimal Over => Nodig - Verdeeld;
+    public List<StukKnoop> Kinderen { get; init; } = new();
+    public string Nummer => Code.Length > 0 ? Code : ArtikelId.ToString();
+    /// <summary>Helemaal verdeeld: als geheel, of (een samenstelling) doordat alles eronder verdeeld is.</summary>
+    public bool Klaar => Over <= 0 || (Kinderen.Count > 0 && Kinderen.All(k => k.Klaar));
+    /// <summary>Een samenstelling waarvan onderdelen los in stappen staan.</summary>
+    public bool Opengeklapt => Kinderen.Any(k => k.Verdeeld > 0 || k.Opengeklapt);
+    public IEnumerable<StukKnoop> MetAllesEronder() => new[] { this }.Concat(Kinderen.SelectMany(k => k.MetAllesEronder()));
+}
+
+/// <summary>
+/// Rekent uit wat er van de stuklijst nog te verdelen is (zonder database). De koppeling is op artikel: wat in de stappen
+/// staat (soort onderdeel) wordt van boven naar beneden van de regels van de stuklijst afgehaald. Staat een samenstelling
+/// als geheel in een stap, dan tellen de onderdelen eronder voor dat aantal niet meer mee; staan de onderdelen los in
+/// stappen, dan is de samenstelling klaar als alles eronder verdeeld is. Wat in de stappen staat maar niet (of minder
+/// vaak) in de stuklijst, komt in <see cref="Teveel"/>: bijvoorbeeld na een nieuwe import uit Inventor.
+/// </summary>
+public sealed class StuklijstVerdeling
+{
+    public List<StukKnoop> Wortels { get; } = new();
+    /// <summary>Per artikel hoeveel er meer in de stappen staan dan in de stuklijst.</summary>
+    public Dictionary<int, decimal> Teveel { get; } = new();
+
+    public StuklijstVerdeling(int wortelArtikelId, IEnumerable<StuklijstRij> rijen, IEnumerable<OpbouwOnderdeel> onderdelen)
+    {
+        var delen = onderdelen.Where(o => o.IsOnderdeel).ToList();
+        var pot = delen.Where(o => o.StapId is not null).GroupBy(o => o.ArtikelId).ToDictionary(g => g.Key, g => g.Sum(o => o.Aantal));
+        var perOuder = rijen.Where(r => r.ArtikelId != 0).GroupBy(r => r.ParentArtikelId).ToDictionary(g => g.Key, g => g.ToList());
+
+        decimal Neem(int artikelId, decimal nodig)
+        {
+            if (nodig <= 0 || !pot.TryGetValue(artikelId, out var inPot) || inPot <= 0) return 0;
+            var neem = Math.Min(nodig, inPot);
+            pot[artikelId] = inPot - neem;
+            return neem;
+        }
+
+        List<StukKnoop> Maak(int ouderId, decimal factor, string pad, HashSet<int> opWeg)
+        {
+            var uit = new List<StukKnoop>();
+            if (!perOuder.TryGetValue(ouderId, out var regels)) return uit;
+            var nr = 0;
+            foreach (var r in regels)
+            {
+                var nodig = r.Aantal * factor;
+                var verdeeld = Neem(r.ArtikelId, nodig);
+                var eigenPad = $"{pad}/{r.ArtikelId}.{nr++}";
+                // wat als geheel verdeeld is, heeft geen losse onderdelen meer; een kring in de stuklijst stopt hier
+                var kinderen = new List<StukKnoop>();
+                if (nodig - verdeeld > 0 && opWeg.Add(r.ArtikelId))
+                {
+                    kinderen = Maak(r.ArtikelId, nodig - verdeeld, eigenPad, opWeg);
+                    opWeg.Remove(r.ArtikelId);
+                }
+                uit.Add(new StukKnoop
+                {
+                    Pad = eigenPad, ArtikelId = r.ArtikelId, Code = r.Code, Omschrijving = r.Omschrijving,
+                    IsSamenstelling = r.IsSamenstelling || kinderen.Count > 0, Nodig = nodig, Verdeeld = verdeeld, Kinderen = kinderen,
+                });
+            }
+            return uit;
+        }
+
+        if (wortelArtikelId != 0) Wortels.AddRange(Maak(wortelArtikelId, 1, "", new HashSet<int> { wortelArtikelId }));
+        // onderdelen die links zijn toegevoegd (niet in de stuklijst): ook te verdelen
+        foreach (var e in delen.Where(o => o.StapId is null))
+            Wortels.Add(new StukKnoop
+            {
+                Pad = "x" + e.Id, ArtikelId = e.ArtikelId, Code = e.Code, Omschrijving = e.Omschrijving, ExtraId = e.Id,
+                Nodig = e.Aantal, Verdeeld = Neem(e.ArtikelId, e.Aantal),
+            });
+        foreach (var (artikelId, rest) in pot)
+            if (rest > 0) Teveel[artikelId] = rest;
+    }
+
+    public IEnumerable<StukKnoop> Alle => Wortels.SelectMany(w => w.MetAllesEronder());
+}
+
 public static class OpbouwSoort
 {
     public const string Opbouw = "opbouw";

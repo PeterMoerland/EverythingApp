@@ -1071,8 +1071,16 @@
                                 is een stap die je bij een exemplaar afvinkt. Hangt er op het bovenste niveau iets onder een item, dan zijn de
                                 items van dat niveau de hoofdfases: die werk je van boven naar beneden af en rond je af met "Fase klaar".
                             </p>
+                            <div class="btngroup opbd-open">
+                                <button class="klein" disabled="@(_naam is null || _typeBoom.Alle.Count == 0)" @onclick="() => _delenOpen = true"
+                                        title="Een groot scherm: links de stuklijst van het artikel van dit type, rechts de stappen. Sleep de onderdelen, het gereedschap en de hulpstukken naar de stap waar ze gebruikt worden.">🧩 Onderdelen per stap…</button>
+                            </div>
                             <OpbouwBoomBewerker ProductNameId="@(_naamId ?? 0)" Boom="_typeBoom" BoomAan="_boomAan"
                                                 OpGewijzigd="HerlaadOpbouw" OpFout="@(tekst => Toon(tekst, true))" />
+                            @if (_naam is not null)
+                            {
+                                <OpbouwOnderdelenVenster Open="_delenOpen" Naam="_naam" Boom="_typeBoom" OpGesloten="@(() => _delenOpen = false)" />
+                            }
                         }
                         else if (_naamId is int nid && _productId is int pid)
                         {
@@ -2597,6 +2605,7 @@
 
     // De opbouwboom van het producttype (ProductOpbouwBoom_MariaDB.sql); de regels staan in Models/Opbouw.cs.
     private OpbouwBoom _typeBoom = new(Array.Empty<OpbouwStap>());
+    private bool _delenOpen;                              // het scherm Onderdelen per stap (OpbouwOnderdelenVenster)
     private bool _boomAan;                        // de kolommen van de boom bestaan (anders alleen losse stappen)
     /// <summary>De hoofdfases van dit type (leeg = type zonder fases); voor de kolom en het filter Fase in de historie.</summary>
     private IReadOnlyList<OpbouwStap> Hoofdfases => _typeBoom.Hoofdfases;

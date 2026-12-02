@@ -40,6 +40,10 @@
    verplicht punt dat leeg is of een waarde die niet goed is houdt het vinkje tegen; de waarde wordt wel bewaard en komt
    in de historie. Bij "Terug naar een fase" blijven attributen en controlewaarden staan (alleen de vinkjes vervallen).
 
+   Onderdelen per stap (2-12-2026, ProductOpbouwOnderdelen_MariaDB.sql): wat bij het type naar een stap is gesleept
+   (onderdelen, gereedschap, hulpstukken; OpbouwOnderdelenVenster) staat hier onder de stap, alleen om te lezen: de
+   monteur vinkt geen onderdelen af.
+
    Elke wijziging komt in de historie; is alles af, dan wordt de knop 'Product gereed' actief die de status van het
    exemplaar omzet. Gebruikt in Half-fabricaten, Producten (Productie) en het tabblad Opbouw bij een exemplaar. De
    regels van de boom staan in Models/Opbouw.cs (OpbouwBoom). *@
@@ -349,6 +353,7 @@ else
     private List<SamenstellingRegel> _onderdelen = new(); // wat er nu in dit exemplaar zit
     private StapFaseStand _stand = StapFaseStand.Leeg;    // welke blokken van Programmeren en testen bij welke fase horen
     private List<OpbouwControlepunt> _punten = new();     // de controlepunten van dit type, met wat bij dit exemplaar is ingevuld
+    private List<OpbouwOnderdeel> _stapDelen = new();     // onderdelen, gereedschap en hulpstukken per stap (alleen lezen)
     private const string EerstInvullen = "Eerst invullen wat bij deze stap hoort; een controle die niet goed is houdt de stap tegen (meld dan een fout)";
 
     private bool Geblokkeerd => _blokkades.Any(b => b.Open);
@@ -444,6 +449,14 @@ else
         }
         catch { }
         _punten = punten;
+        var stapDelen = new List<OpbouwOnderdeel>();
+        try
+        {
+            if (Opbouw.Beschikbaar && ProductNameId != 0 && _boom.Alle.Count > 0 && await Opbouw.HeeftOnderdelenAsync())
+                stapDelen = (await Opbouw.GetOnderdelenAsync(ProductNameId)).Where(d => d.StapId is not null).ToList();
+        }
+        catch { }
+        _stapDelen = stapDelen;
         // de foto's van open fouten staan er meteen bij; die van opgeloste pas na een klik
         foreach (var b in blokkades.Where(b => b.AantalFotos > 0 && (b.Open || _blokFotos.ContainsKey(b.Id))))
         {
@@ -508,6 +521,7 @@ else
                         </span>
                     </div>
                     @DocsVan(s)
+                    @StapDelen(s)
                     @StapInvullen(s, vrij)
                 }
             }
@@ -926,6 +940,23 @@ else
             }
             <span class="uitleg">@a.Eenheid</span>
         </div>
+    };
+
+    /// <summary>Wat er bij een stap nodig is: de onderdelen, het gereedschap en de hulpstukken (alleen lezen).</summary>
+    private RenderFragment StapDelen(OpbouwStap s) => __builder =>
+    {
+        var delen = _stapDelen.Where(d => d.StapId == s.Id).ToList();
+        if (delen.Count > 0)
+        {
+            <div class="opb-delen">
+                @foreach (var d in delen)
+                {
+                    <span class="opb-deel @d.Soort" title="@($"{OnderdeelSoort.Naam(d.Soort)}: {d.Omschrijving}")" @key="d.Id">
+                        @OnderdeelSoort.Teken(d.Soort) @(d.IsOnderdeel ? d.Aantal.ToString("0.###", System.Globalization.CultureInfo.GetCultureInfo("nl-NL")) + "×" : "") <b>@d.Nummer</b> @d.Omschrijving
+                    </span>
+                }
+            </div>
+        }
     };
 
     /// <summary>Wat er bij een stap wordt ingevuld: de attributen die aan de stap hangen en de controlepunten.</summary>

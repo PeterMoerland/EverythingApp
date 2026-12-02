@@ -57,6 +57,17 @@ public interface IOpbouwRepository
     Task VerwijderControlepuntAsync(int controlepuntId);
     /// <summary>Een waarde vastleggen bij een exemplaar; een lege waarde haalt hem weg.</summary>
     Task ZetControlewaardeAsync(int productId, int controlepuntId, string waarde, bool? goed, int? door);
+
+    /// <summary>Is de tabel voor onderdelen per stap er (ProductOpbouwOnderdelen_MariaDB.sql)?</summary>
+    Task<bool> HeeftOnderdelenAsync();
+    /// <summary>Alles wat bij de stappen van een producttype hoort (onderdelen, gereedschap, hulpstukken), en wat links klaarstaat.</summary>
+    Task<List<OpbouwOnderdeel>> GetOnderdelenAsync(int productNameId);
+    Task<int> BewaarOnderdeelAsync(OpbouwOnderdeel onderdeel, int? door);
+    Task VerwijderOnderdeelAsync(int onderdeelId);
+    /// <summary>Volgorde binnen een stap vastleggen: de id's in de gewenste volgorde.</summary>
+    Task ZetOnderdeelVolgordeAsync(IReadOnlyList<int> onderdeelIdsOpVolgorde);
+    /// <summary>De hele stuklijst onder een artikel (ArtikelSamenstelling, alle niveaus), alleen lezen.</summary>
+    Task<List<StuklijstRij>> GetStuklijstBoomAsync(int artikelId);
 }
 
 public class NullOpbouwRepository : IOpbouwRepository
@@ -83,6 +94,12 @@ public class NullOpbouwRepository : IOpbouwRepository
     public Task<int> BewaarControlepuntAsync(OpbouwControlepunt punt) => Task.FromResult(0);
     public Task VerwijderControlepuntAsync(int controlepuntId) => Task.CompletedTask;
     public Task ZetControlewaardeAsync(int productId, int controlepuntId, string waarde, bool? goed, int? door) => Task.CompletedTask;
+    public Task<bool> HeeftOnderdelenAsync() => Task.FromResult(false);
+    public Task<List<OpbouwOnderdeel>> GetOnderdelenAsync(int productNameId) => Task.FromResult(new List<OpbouwOnderdeel>());
+    public Task<int> BewaarOnderdeelAsync(OpbouwOnderdeel onderdeel, int? door) => Task.FromResult(0);
+    public Task VerwijderOnderdeelAsync(int onderdeelId) => Task.CompletedTask;
+    public Task ZetOnderdeelVolgordeAsync(IReadOnlyList<int> onderdeelIdsOpVolgorde) => Task.CompletedTask;
+    public Task<List<StuklijstRij>> GetStuklijstBoomAsync(int artikelId) => Task.FromResult(new List<StuklijstRij>());
 }
 
 public class MySqlOpbouwRepository : IOpbouwRepository
@@ -521,5 +538,129 @@ public class MySqlOpbouwRepository : IOpbouwRepository
             cmd.Parameters.AddWithValue("@door", (object?)door ?? DBNull.Value);
         }
         await cmd.ExecuteNonQueryAsync();
+    }
+
+    // ---- onderdelen, gereedschap en hulpstukken per stap (ProductOpbouwOnderdelen_MariaDB.sql); alleen 'ja' onthouden ----
+    private bool _heeftOnderdelen;
+    public async Task<bool> HeeftOnderdelenAsync()
+    {
+        if (_heeftOnderdelen) return true;
+        try
+        {
+            await using var cn = await OpenAsync();
+            await using var cmd = new MySqlCommand(
+                "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'ProductOpbouwOnderdelen'", cn);
+            return _heeftOnderdelen = Convert.ToInt32(await cmd.ExecuteScalarAsync()) > 0;
+        }
+        catch { return false; }
+    }
+
+    private const string GeenOnderdelen = "De tabel ProductOpbouwOnderdelen bestaat nog niet (ProductOpbouwOnderdelen_MariaDB.sql).";
+
+    public async Task<List<OpbouwOnderdeel>> GetOnderdelenAsync(int productNameId)
+    {
+        var lijst = new List<OpbouwOnderdeel>();
+        if (!await HeeftOnderdelenAsync()) return lijst;
+        await using var cn = await OpenAsync();
+        await using var cmd = new MySqlCommand(
+            "SELECT o.`OpbouwOnderdeelID`, o.`ProductNameID`, o.`OpbouwStapID`, o.`ArtikelID`, o.`Aantal`, o.`Soort`, o.`Volgorde`, " +
+            "       COALESCE(o.`Opmerking`, ''), COALESCE(a.`ArtikelCodeMDE`, ''), COALESCE(a.`OmschrijvingNL`, '') " +
+            "  FROM `ProductOpbouwOnderdelen` o LEFT JOIN `Artikelen` a ON a.`ArtikelID` = o.`ArtikelID` " +
+            " WHERE o.`ProductNameID` = @n ORDER BY o.`Volgorde`, o.`OpbouwOnderdeelID`", cn);
+        cmd.Parameters.AddWithValue("@n", productNameId);
+        await using var r = await cmd.ExecuteReaderAsync();
+        while (await r.ReadAsync())
+            lijst.Add(new OpbouwOnderdeel
+            {
+                Id = r.GetInt32(0), ProductNameId = r.GetInt32(1), StapId = r.IsDBNull(2) ? null : Convert.ToInt32(r.GetValue(2)),
+                ArtikelId = Convert.ToInt32(r.GetValue(3)), Aantal = Convert.ToDecimal(r.GetValue(4)),
+                Soort = OnderdeelSoort.Geldig(r.GetString(5)) ? r.GetString(5) : OnderdeelSoort.Onderdeel,
+                Volgorde = r.GetInt32(6), Opmerking = r.GetString(7), Code = r.GetString(8).Trim(), Omschrijving = r.GetString(9).Trim(),
+            });
+        return lijst;
+    }
+
+    public async Task<int> BewaarOnderdeelAsync(OpbouwOnderdeel o, int? door)
+    {
+        if (!await HeeftOnderdelenAsync()) throw new InvalidOperationException(GeenOnderdelen);
+        await using var cn = await OpenAsync();
+        if (o.Id == 0 && o.Volgorde == 0)
+        {
+            await using var max = new MySqlCommand(
+                "SELECT COALESCE(MAX(`Volgorde`), 0) + 1 FROM `ProductOpbouwOnderdelen` WHERE `ProductNameID` = @n AND `OpbouwStapID` <=> @s", cn);
+            max.Parameters.AddWithValue("@n", o.ProductNameId);
+            max.Parameters.AddWithValue("@s", (object?)o.StapId ?? DBNull.Value);
+            o.Volgorde = Convert.ToInt32(await max.ExecuteScalarAsync());
+        }
+        const string velden = "`ProductNameID` = @n, `OpbouwStapID` = @s, `ArtikelID` = @a, `Aantal` = @aantal, `Soort` = @soort, " +
+                              "`Volgorde` = @v, `Opmerking` = @opm";
+        await using var cmd = new MySqlCommand(o.Id == 0
+            ? $"INSERT INTO `ProductOpbouwOnderdelen` SET {velden}, `AddedBy` = @door, `AddedAt` = NOW()"
+            : $"UPDATE `ProductOpbouwOnderdelen` SET {velden} WHERE `OpbouwOnderdeelID` = @id", cn);
+        cmd.Parameters.AddWithValue("@n", o.ProductNameId);
+        cmd.Parameters.AddWithValue("@s", (object?)o.StapId ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("@a", o.ArtikelId);
+        cmd.Parameters.AddWithValue("@aantal", o.Aantal);
+        cmd.Parameters.AddWithValue("@soort", OnderdeelSoort.Geldig(o.Soort) ? o.Soort : OnderdeelSoort.Onderdeel);
+        cmd.Parameters.AddWithValue("@v", o.Volgorde);
+        cmd.Parameters.AddWithValue("@opm", Kort(o.Opmerking, 300));
+        if (o.Id == 0) cmd.Parameters.AddWithValue("@door", (object?)door ?? DBNull.Value);
+        else cmd.Parameters.AddWithValue("@id", o.Id);
+        await cmd.ExecuteNonQueryAsync();
+        return o.Id == 0 ? (int)cmd.LastInsertedId : o.Id;
+    }
+
+    public async Task VerwijderOnderdeelAsync(int onderdeelId)
+    {
+        if (!await HeeftOnderdelenAsync()) return;
+        await using var cn = await OpenAsync();
+        await using var cmd = new MySqlCommand("DELETE FROM `ProductOpbouwOnderdelen` WHERE `OpbouwOnderdeelID` = @id", cn);
+        cmd.Parameters.AddWithValue("@id", onderdeelId);
+        await cmd.ExecuteNonQueryAsync();
+    }
+
+    public async Task ZetOnderdeelVolgordeAsync(IReadOnlyList<int> ids)
+    {
+        if (ids.Count == 0 || !await HeeftOnderdelenAsync()) return;
+        await using var cn = await OpenAsync();
+        for (var i = 0; i < ids.Count; i++)
+        {
+            await using var cmd = new MySqlCommand("UPDATE `ProductOpbouwOnderdelen` SET `Volgorde` = @v WHERE `OpbouwOnderdeelID` = @id", cn);
+            cmd.Parameters.AddWithValue("@v", i + 1);
+            cmd.Parameters.AddWithValue("@id", ids[i]);
+            await cmd.ExecuteNonQueryAsync();
+        }
+    }
+
+    public async Task<List<StuklijstRij>> GetStuklijstBoomAsync(int artikelId)
+    {
+        var lijst = new List<StuklijstRij>();
+        if (artikelId == 0) return lijst;
+        await using var cn = await OpenAsync();
+        // laag voor laag: de regels onder de artikelen van de vorige laag (een stuklijst is hooguit een paar niveaus diep)
+        var gehad = new HashSet<int> { artikelId };
+        var laag = new List<int> { artikelId };
+        for (var diepte = 0; diepte < 12 && laag.Count > 0; diepte++)
+        {
+            var volgende = new List<int>();
+            await using var cmd = new MySqlCommand(
+                "SELECT s.`ArtikelParentID`, s.`ArtikelID`, COALESCE(s.`Aantal`, 0), COALESCE(a.`ArtikelCodeMDE`, ''), " +
+                "       COALESCE(NULLIF(a.`OmschrijvingNL`, ''), s.`Omschrijving`, ''), COALESCE(a.`Samenstelling`, 0) " +
+                "  FROM `ArtikelSamenstelling` s LEFT JOIN `Artikelen` a ON a.`ArtikelID` = s.`ArtikelID` " +
+                $" WHERE s.`ArtikelParentID` IN ({string.Join(", ", laag)}) AND s.`ArtikelID` IS NOT NULL " +
+                " ORDER BY a.`ArtikelCodeMDE`, s.`ArtikelSamenstellingID`", cn);
+            await using var r = await cmd.ExecuteReaderAsync();
+            while (await r.ReadAsync())
+            {
+                var kind = Convert.ToInt32(r.GetValue(1));
+                bool samen;
+                try { samen = Convert.ToInt64(r.GetValue(5)) != 0; } catch { samen = false; }
+                lijst.Add(new StuklijstRij(Convert.ToInt32(r.GetValue(0)), kind, Convert.ToDecimal(r.GetValue(2)),
+                    r.GetString(3).Trim(), r.GetString(4).Trim(), samen));
+                if (gehad.Add(kind)) volgende.Add(kind);
+            }
+            laag = volgende;
+        }
+        return lijst;
     }
 }

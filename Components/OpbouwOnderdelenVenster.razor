@@ -1,0 +1,439 @@
+@inject IOpbouwRepository Opbouw
+@inject HuidigeGebruiker Ik
+
+@* Onderdelen per stap (wens Peter 2-12-2026, stap 3 van de werkinstructie; ProductOpbouwOnderdelen_MariaDB.sql).
+   Een groot scherm bij het producttype (Producten ▸ type ▸ tab Opbouw ▸ Onderdelen per stap):
+   - links de stuklijst van het artikel dat bij het type hoort (ArtikelSamenstelling, alle niveaus), met per regel wat er
+     nog te verdelen is; wat helemaal verdeeld is verdwijnt (vinkje "ook wat verdeeld is" laat het staan). Een
+     samenstelling sleep je als geheel, of je klapt hem open en sleept de onderdelen los. Onder de stuklijst het
+     gereedschap en de hulpstukken van dit type; die worden niet verbruikt en sleep je naar elke stap waar ze nodig zijn.
+     Met de knoppen bovenaan komt er een onderdeel (dat niet in de stuklijst staat), gereedschap of een hulpstuk bij, uit
+     de artikeldatabase.
+   - rechts de opbouwboom; op een stap loslaten = erbij, op een regel in een stap = ervoor. Regels in een stap versleep je
+     aan de greep ⠿ (alleen daar) om de volgorde te veranderen of naar een andere stap. Het aantal is aan te passen (zo verdeel je een regel over
+     meer stappen); 0 of ✕ haalt hem weg.
+   De koppeling is op artikel; het rekenwerk (wat is er nog over, wat staat er te veel) zit in StuklijstVerdeling
+   (Models/Opbouw.cs). Alles wordt meteen opgeslagen. Slepen gaat met de sleepgebeurtenissen van de browser, via Blazor. *@
+
+@if (Open)
+{
+    <div class="cmdk-overlay midden" @onclick="Sluit">
+        <div class="fusion-kijker opbd-venster" role="dialog" aria-modal="true" @onclick:stopPropagation="true">
+            <div class="fusion-kijker-kop">
+                <b>Onderdelen per stap · @Naam.Naam</b>
+                <span class="uitleg">
+                    @if (Naam.ArtikelId is int aid) { @($"stuklijst van artikel {(Naam.ArtikelCode.Length > 0 ? Naam.ArtikelCode : aid.ToString())}") }
+                    @if (_geladen && _aan && TeVerdelen.Count + Verdeeld > 0) { @($" · {Verdeeld} van {TeVerdelen.Count + Verdeeld} regels verdeeld") }
+                </span>
+                <span style="flex:1"></span>
+                @if (_fout is not null) { <span class="uitleg fout-tekst">@_fout</span> }
+                else if (_status.Length > 0) { <span class="uitleg">@_status</span> }
+                <button class="klein" @onclick="Sluit">✕</button>
+            </div>
+            @if (!_geladen)
+            {
+                <div class="kiezer-info">Laden…</div>
+            }
+            else if (!_aan)
+            {
+                <div class="kiezer-info">
+                    Onderdelen per stap kan nog niet: voer eerst het script <code>ProductOpbouwOnderdelen_MariaDB.sql</code> uit.
+                </div>
+            }
+            else
+            {
+                <div class="opbd-midden">
+                    <aside class="opbd-links">
+                        <div class="opbd-balk">
+                            <input class="opbd-zoek" value="@_zoek" placeholder="Zoek in de stuklijst…" @oninput="e => _zoek = ((string?)e.Value ?? string.Empty).Trim()" />
+                            <label class="vink" title="Ook de regels tonen die al helemaal over de stappen verdeeld zijn">
+                                <input type="checkbox" checked="@_alles" @onchange="e => _alles = e.Value is true" /> ook wat verdeeld is
+                            </label>
+                        </div>
+                        <div class="opbd-balk">
+                            <span class="uitleg">Toevoegen:</span>
+                            <button class="klein" title="Een onderdeel dat niet in de stuklijst staat maar wel in een stap hoort" @onclick="() => Zoek(OnderdeelSoort.Onderdeel, null)">+ Onderdeel</button>
+                            <button class="klein" title="Gereedschap uit de artikeldatabase; daarna naar de stappen slepen" @onclick="() => Zoek(OnderdeelSoort.Gereedschap, null)">🔧 + Gereedschap</button>
+                            <button class="klein" title="Een hulpstuk (poka-yoke, mal) uit de artikeldatabase; daarna naar de stappen slepen" @onclick="() => Zoek(OnderdeelSoort.Hulpstuk, null)">📐 + Hulpstuk</button>
+                        </div>
+                        <div class="opbd-lijst">
+                            <div class="opbd-kopje">Stuklijst <span class="uitleg">@TeVerdelen.Count nog te verdelen · sleep naar een stap</span></div>
+                            @if (Naam.ArtikelId is null)
+                            {
+                                <div class="kiezer-info">Bij dit producttype hoort nog geen artikel (tab Algemeen): er is geen stuklijst. Gereedschap, hulpstukken en losse onderdelen kun je wel toevoegen.</div>
+                            }
+                            else if (_rijen.Count == 0)
+                            {
+                                <div class="kiezer-info">Het artikel van dit producttype heeft geen samenstelling.</div>
+                            }
+                            else if (!_verdeling.Wortels.Any(Zichtbaar))
+                            {
+                                <div class="kiezer-info">@(_zoek.Length > 0 ? "Niets gevonden." : "Alles is verdeeld over de stappen.")</div>
+                            }
+                            @Knopen(_verdeling.Wortels, 0)
+
+                            @foreach (var soort in new[] { OnderdeelSoort.Gereedschap, OnderdeelSoort.Hulpstuk })
+                            {
+                                var palet = Palet(soort);
+                                <div class="opbd-kopje">@OnderdeelSoort.Teken(soort) @(soort == OnderdeelSoort.Gereedschap ? "Gereedschap" : "Hulpstukken") <span class="uitleg">wordt niet verbruikt · sleep naar elke stap waar het nodig is</span></div>
+                                @foreach (var p in palet)
+                                {
+                                    var stappen = _delen.Count(d => d.StapId is not null && d.ArtikelId == p.ArtikelId && d.Soort == soort);
+                                    var los = _delen.FirstOrDefault(d => d.StapId is null && d.ArtikelId == p.ArtikelId && d.Soort == soort);
+                                    <div class="opbd-stuk" draggable="true" @key="@($"{soort}{p.ArtikelId}")"
+                                         @ondragstart="() => Start(new Sleep(BronNieuw, p.ArtikelId, 1, soort, 0))" @ondragend="Einde">
+                                        <span class="opbd-pijl"></span>
+                                        <span class="opbd-over" title="In zoveel stappen gebruikt">@stappen<small>×</small></span>
+                                        <img class="opbd-mini" src="@($"artikelfoto/{p.ArtikelId}")" alt="" loading="lazy" onerror="this.style.visibility='hidden'"
+                     @onmouseenter="e => Groot(e, p.ArtikelId)" @onmouseleave="Klein" />
+                                        <span class="opbd-code">@p.Nummer</span>
+                                        <span class="opbd-oms" title="@p.Omschrijving">@p.Omschrijving</span>
+                                        @if (los is not null && stappen == 0)
+                                        {
+                                            <button class="klein rood" title="Weghalen" @onclick="() => Verwijder(los)">✕</button>
+                                        }
+                                    </div>
+                                }
+                                @if (palet.Count == 0) { <div class="opbd-leeg">nog geen @(soort == OnderdeelSoort.Gereedschap ? "gereedschap" : "hulpstukken")</div> }
+                            }
+
+                            @if (_verdeling.Teveel.Count > 0)
+                            {
+                                <div class="opbd-kopje opbd-teveel">⚠ In de stappen, maar niet (of minder vaak) in de stuklijst</div>
+                                @foreach (var t in _verdeling.Teveel)
+                                {
+                                    var d = _delen.FirstOrDefault(x => x.ArtikelId == t.Key);
+                                    <div class="opbd-stuk opbd-teveel" @key="@("t" + t.Key)">
+                                        <span class="opbd-pijl"></span>
+                                        <span class="opbd-over">@N(t.Value)<small> te veel</small></span>
+                                        <span class="opbd-code">@(d?.Nummer ?? t.Key.ToString())</span>
+                                        <span class="opbd-oms">@d?.Omschrijving</span>
+                                    </div>
+                                }
+                            }
+                        </div>
+                    </aside>
+                    <section class="opbd-rechts">
+                        @if (Boom.Alle.Count == 0)
+                        {
+                            <div class="kiezer-info">Dit producttype heeft nog geen opbouwboom. Maak eerst de fases en stappen (tab Opbouw).</div>
+                        }
+                        @Tak(Boom.Wortels, 0)
+                    </section>
+                </div>
+            }
+        </div>
+    </div>
+    @* het plaatje groot bij de muis, zolang je op een miniatuur staat (wens Peter 2-12-2026); niet tijdens het slepen *@
+    @if (_groot is { } gr && _sleep is null)
+    {
+        <div class="opbd-groot" @key="gr.ArtikelId" style="@($"left:min({gr.X + 28}px, calc(100vw - 440px));top:clamp(8px, {gr.Y - 210}px, calc(100vh - 440px))")">
+            <img src="@($"artikelfoto/{gr.ArtikelId}")" alt="" onerror="this.parentElement.style.display='none'" />
+        </div>
+    }
+    <ArtikelZoekVenster Open="@(_zoekSoort is not null)" Alle="true" Titel="@ZoekTitel"
+                        OpGekozen="Gekozen" OpGesloten="@(() => _zoekSoort = null)" />
+}
+
+@code {
+    [Parameter] public bool Open { get; set; }
+    [Parameter, EditorRequired] public ProductNaam Naam { get; set; } = default!;
+    /// <summary>De opbouwboom van het type, zoals de pagina hem geladen heeft.</summary>
+    [Parameter, EditorRequired] public OpbouwBoom Boom { get; set; } = new(Array.Empty<OpbouwStap>());
+    [Parameter] public EventCallback OpGesloten { get; set; }
+
+    private const string BronNieuw = "nieuw";      // uit de stuklijst of van het gereedschap: er komt een regel bij
+    private const string BronRegel = "regel";      // een regel die al in een stap staat: verplaatsen
+    private sealed record Sleep(string Bron, int ArtikelId, decimal Aantal, string Soort, int RegelId);
+
+    private static readonly System.Globalization.CultureInfo Nl = System.Globalization.CultureInfo.GetCultureInfo("nl-NL");
+    private static string N(decimal d) => d.ToString("0.###", Nl);
+
+    private bool _geladen, _aan, _bezig, _alles;
+    private int _voor;
+    private string? _fout;
+    private string _status = "", _zoek = "";
+    private List<StuklijstRij> _rijen = new();
+    private List<OpbouwOnderdeel> _delen = new();
+    private StuklijstVerdeling _verdeling = new(0, Array.Empty<StuklijstRij>(), Array.Empty<OpbouwOnderdeel>());
+    private readonly HashSet<string> _open = new();      // opengeklapte samenstellingen links
+    private Sleep? _sleep;
+    private int? _boven;                                  // de stap waar je nu boven sleept
+    private string? _zoekSoort;                           // het artikelzoekvenster staat open voor deze soort
+    private int? _zoekStap;                               // en voor deze stap (null = links)
+
+    private string ZoekTitel => (_zoekSoort ?? "") switch
+    {
+        OnderdeelSoort.Gereedschap => "Gereedschap zoeken",
+        OnderdeelSoort.Hulpstuk => "Hulpstuk zoeken",
+        _ => "Onderdeel zoeken",
+    } + (_zoekStap is int id && Boom.Alle.FirstOrDefault(s => s.Id == id) is { } st ? $" voor stap '{st.Naam}'" : "");
+
+    /// <summary>De regels van de stuklijst (zonder samenstellingen die via hun onderdelen gaan) die nog niet verdeeld zijn.</summary>
+    private List<StukKnoop> TeVerdelen => _verdeling.Alle.Where(k => !k.Klaar && k.Kinderen.Count == 0).ToList();
+    private int Verdeeld => _verdeling.Alle.Count(k => k.Klaar && k.Kinderen.Count == 0 && k.Nodig > 0);
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (!Open) { _geladen = false; return; }
+        if (_geladen && _voor == Naam.Id) return;
+        _voor = Naam.Id;
+        _fout = null; _status = ""; _zoek = ""; _open.Clear(); _sleep = null; _boven = null; _zoekSoort = null;
+        try
+        {
+            _aan = Opbouw.Beschikbaar && await Opbouw.HeeftOnderdelenAsync();
+            _rijen = _aan && Naam.ArtikelId is int a ? await Opbouw.GetStuklijstBoomAsync(a) : new();
+            await Herlaad();
+        }
+        catch (Exception ex) { _fout = "Laden mislukt: " + ex.Message; }
+        _geladen = true;
+    }
+
+    private async Task Herlaad()
+    {
+        _delen = _aan ? await Opbouw.GetOnderdelenAsync(Naam.Id) : new();
+        // wat aan een stap hangt die niet meer bestaat kan niet (de database ruimt het mee op), maar een stap van een ander type wel negeren
+        _verdeling = new StuklijstVerdeling(Naam.ArtikelId ?? 0, _rijen, _delen);
+    }
+
+    private Task Sluit() => OpGesloten.InvokeAsync();
+
+    private List<OpbouwOnderdeel> DelenVan(OpbouwStap s) => _delen.Where(d => d.StapId == s.Id).OrderBy(d => d.Volgorde).ThenBy(d => d.Id).ToList();
+
+    /// <summary>Het gereedschap of de hulpstukken van dit type: alles wat links klaarstaat of in een stap gebruikt wordt, één keer per artikel.</summary>
+    private List<OpbouwOnderdeel> Palet(string soort)
+        => _delen.Where(d => d.Soort == soort).GroupBy(d => d.ArtikelId).Select(g => g.First()).OrderBy(d => d.Nummer).ToList();
+
+    // ---- links: de stuklijst ----
+
+    private bool Past(StukKnoop k)
+        => _zoek.Length == 0 || k.Code.Contains(_zoek, StringComparison.OrdinalIgnoreCase) || k.Omschrijving.Contains(_zoek, StringComparison.OrdinalIgnoreCase)
+           || k.ArtikelId.ToString() == _zoek;
+    private bool Zichtbaar(StukKnoop k)
+        => (_alles || !k.Klaar) && (Past(k) || k.Kinderen.Any(Zichtbaar));
+
+    private RenderFragment Knopen(List<StukKnoop> knopen, int diepte) => __builder =>
+    {
+        foreach (var k in knopen.Where(Zichtbaar))
+        {
+            var open = k.Kinderen.Count > 0 && (_open.Contains(k.Pad) || (_zoek.Length > 0 && !Past(k)));
+            <div class="opbd-stuk @(k.Klaar ? "klaar" : "")" style="--diepte:@diepte" draggable="@(k.Over > 0 ? "true" : "false")" @key="k.Pad"
+                 title="@(k.Over > 0 ? "Sleep naar een stap" : null)"
+                 @ondragstart="() => Start(new Sleep(BronNieuw, k.ArtikelId, k.Over, OnderdeelSoort.Onderdeel, 0))" @ondragend="Einde">
+                @if (k.Kinderen.Count > 0)
+                {
+                    <button class="opbd-pijl" title="@(open ? "Inklappen" : "Openklappen: de onderdelen los verdelen")" @onclick="() => Klap(k.Pad)">@(open ? "▾" : "▸")</button>
+                }
+                else
+                {
+                    <span class="opbd-pijl"></span>
+                }
+                @if (k.ExtraId is int extra)
+                {
+                    <input class="opbd-aantal" value="@N(k.Nodig)" title="Hoeveel er te verdelen zijn (dit onderdeel staat niet in de stuklijst)"
+                           disabled="@_bezig" @onchange="e => ZetAantal(extra, e)" />
+                }
+                <span class="opbd-over" title="Nog te verdelen van het aantal in het product">@N(k.Over)<small>/@N(k.Nodig)</small></span>
+                <img class="opbd-mini" src="@($"artikelfoto/{k.ArtikelId}")" alt="" loading="lazy" onerror="this.style.visibility='hidden'"
+                     @onmouseenter="e => Groot(e, k.ArtikelId)" @onmouseleave="Klein" />
+                <span class="opbd-code">@k.Nummer</span>
+                <span class="opbd-oms" title="@k.Omschrijving">@k.Omschrijving</span>
+                @if (k.Kinderen.Count > 0) { <span class="opb-chip" title="@(k.Opengeklapt ? "Onderdelen hiervan staan los in stappen" : "Sleep als geheel, of klap open voor de losse onderdelen")">@(k.Opengeklapt ? "los verdeeld" : "samenstelling")</span> }
+                @if (k.ExtraId is int weg)
+                {
+                    <span class="opb-chip" title="Niet in de stuklijst; hier toegevoegd">toegevoegd</span>
+                    <button class="klein rood" title="Weghalen (wat al in stappen staat blijft daar)" @onclick="() => VerwijderId(weg)">✕</button>
+                }
+            </div>
+            @if (open)
+            {
+                @Knopen(k.Kinderen, diepte + 1)
+            }
+        }
+    };
+
+    private void Klap(string pad) { if (!_open.Remove(pad)) _open.Add(pad); }
+
+    // ---- rechts: de opbouwboom ----
+
+    private RenderFragment Tak(IReadOnlyList<OpbouwStap> items, int diepte) => __builder =>
+    {
+        foreach (var s in items)
+        {
+            if (Boom.IsGroep(s))
+            {
+                <div class="opbd-groep @(Boom.IsHoofdfase(s) ? "hoofdfase" : "")" style="--diepte:@diepte" @key="s.Id">
+                    @if (Boom.IsHoofdfase(s)) { <span class="boomb-nr">@Boom.FaseNummer(s)</span> }
+                    <b>@s.Naam</b> <span class="uitleg">@s.Omschrijving</span>
+                </div>
+                @Tak(Boom.Kinderen(s), diepte + 1)
+            }
+            else
+            {
+                var delen = DelenVan(s);
+                <div class="opbd-stap @(_boven == s.Id && _sleep is not null ? "boven" : "")" style="--diepte:@diepte" @key="s.Id"
+                     @ondragover:preventDefault="true" @ondragenter="() => Boven(s.Id)" @ondrop="() => Drop(s, null)">
+                    <div class="opbd-stapkop">
+                        @if (Boom.IsHoofdfase(s)) { <span class="boomb-nr">@Boom.FaseNummer(s)</span> }
+                        <b>@s.Naam</b> <span class="uitleg">@s.Omschrijving</span>
+                        <span class="opbd-stapknoppen">
+                            <button class="klein" title="Een onderdeel uit de artikeldatabase bij deze stap" @onclick="() => Zoek(OnderdeelSoort.Onderdeel, s.Id)">+</button>
+                            <button class="klein" title="Gereedschap bij deze stap" @onclick="() => Zoek(OnderdeelSoort.Gereedschap, s.Id)">🔧</button>
+                            <button class="klein" title="Een hulpstuk bij deze stap" @onclick="() => Zoek(OnderdeelSoort.Hulpstuk, s.Id)">📐</button>
+                        </span>
+                    </div>
+                    @foreach (var d in delen)
+                    {
+                        @* slepen kan alleen aan de greep (wens Peter 2-12-2026): zo pak je een regel niet per ongeluk op bij het aantal of de tekst *@
+                        <div class="opbd-regel @d.Soort" @key="d.Id"
+                             @ondragover:preventDefault="true" @ondrop="() => Drop(s, d.Id)" @ondrop:stopPropagation="true">
+                            <span class="boom-greep" draggable="true" title="Sleep om de volgorde te veranderen of naar een andere stap"
+                                  @ondragstart="() => Start(new Sleep(BronRegel, d.ArtikelId, d.Aantal, d.Soort, d.Id))" @ondragend="Einde">⠿</span>
+                            @if (d.IsOnderdeel)
+                            {
+                                <input class="opbd-aantal" value="@N(d.Aantal)" title="Aantal in deze stap; 0 haalt de regel weg" disabled="@_bezig" @onchange="e => ZetAantal(d.Id, e)" />
+                            }
+                            else
+                            {
+                                <span class="opbd-soort" title="@OnderdeelSoort.Naam(d.Soort)">@OnderdeelSoort.Teken(d.Soort)</span>
+                            }
+                            <img class="opbd-mini" src="@($"artikelfoto/{d.ArtikelId}")" alt="" loading="lazy" onerror="this.style.visibility='hidden'"
+                     @onmouseenter="e => Groot(e, d.ArtikelId)" @onmouseleave="Klein" />
+                            <span class="opbd-code">@d.Nummer</span>
+                            <span class="opbd-oms" title="@d.Omschrijving">@d.Omschrijving</span>
+                            <button class="klein rood" title="@(d.IsOnderdeel ? "Uit deze stap halen (komt links weer bij wat nog te verdelen is)" : "Uit deze stap halen")" @onclick="() => Verwijder(d)">✕</button>
+                        </div>
+                    }
+                    @if (delen.Count == 0) { <div class="opbd-leeg">sleep hier onderdelen, gereedschap of hulpstukken heen</div> }
+                </div>
+            }
+        }
+    };
+
+    // ---- slepen ----
+
+    private (int ArtikelId, int X, int Y)? _groot;
+    private void Groot(MouseEventArgs e, int artikelId) => _groot = (artikelId, (int)e.ClientX, (int)e.ClientY);
+    private void Klein() => _groot = null;
+
+    private void Start(Sleep s) { _sleep = s; _fout = null; _groot = null; }
+    private void Einde() { _sleep = null; _boven = null; }
+    private void Boven(int stapId) { if (_sleep is not null) _boven = stapId; }
+
+    /// <summary>Loslaten op een stap (achteraan) of op een regel in die stap (ervoor).</summary>
+    private async Task Drop(OpbouwStap s, int? voorId)
+    {
+        var sl = _sleep;
+        _sleep = null; _boven = null;
+        if (sl is null || _bezig || !_aan) return;
+        if (sl.Bron == BronRegel && voorId == sl.RegelId) return;
+        _bezig = true; _fout = null;
+        try
+        {
+            var inStap = DelenVan(s);
+            var gelijk = inStap.FirstOrDefault(d => d.ArtikelId == sl.ArtikelId && d.Soort == sl.Soort && d.Id != sl.RegelId);
+            int id;
+            if (sl.Bron == BronRegel)
+            {
+                if (_delen.FirstOrDefault(d => d.Id == sl.RegelId) is not { } regel) return;
+                if (gelijk is not null)
+                {
+                    // hetzelfde artikel stond al in deze stap: samenvoegen
+                    if (regel.IsOnderdeel) { gelijk.Aantal += regel.Aantal; await Opbouw.BewaarOnderdeelAsync(gelijk, Ik.WerknemerId); }
+                    await Opbouw.VerwijderOnderdeelAsync(regel.Id);
+                    id = gelijk.Id;
+                }
+                else
+                {
+                    if (regel.StapId != s.Id) { regel.StapId = s.Id; await Opbouw.BewaarOnderdeelAsync(regel, Ik.WerknemerId); }
+                    id = regel.Id;
+                }
+            }
+            else if (gelijk is not null)
+            {
+                if (gelijk.IsOnderdeel) { gelijk.Aantal += sl.Aantal; await Opbouw.BewaarOnderdeelAsync(gelijk, Ik.WerknemerId); }
+                id = gelijk.Id;
+            }
+            else
+            {
+                id = await Opbouw.BewaarOnderdeelAsync(new OpbouwOnderdeel
+                {
+                    ProductNameId = Naam.Id, StapId = s.Id, ArtikelId = sl.ArtikelId, Soort = sl.Soort,
+                    Aantal = sl.Soort == OnderdeelSoort.Onderdeel ? sl.Aantal : 1,
+                }, Ik.WerknemerId);
+            }
+            var rij = inStap.Select(d => d.Id).Where(x => x != id && x != sl.RegelId).ToList();
+            var plek = voorId is int v ? rij.IndexOf(v) : -1;
+            if (plek >= 0) rij.Insert(plek, id); else rij.Add(id);
+            await Opbouw.ZetOnderdeelVolgordeAsync(rij);
+            await Herlaad();
+            _status = $"Opgeslagen · {DateTime.Now:HH:mm:ss}";
+        }
+        catch (Exception ex) { _fout = "Opslaan mislukt: " + ex.Message; }
+        finally { _bezig = false; }
+    }
+
+    // ---- aantal, weghalen, toevoegen ----
+
+    private async Task ZetAantal(int regelId, ChangeEventArgs e)
+    {
+        if (_bezig || _delen.FirstOrDefault(d => d.Id == regelId) is not { } regel) return;
+        var aantal = OpbouwControlepunt.Getal((string?)e.Value);
+        _fout = null;
+        if (aantal is null || aantal < 0) { _fout = "Vul een aantal in (0 haalt de regel weg)."; return; }
+        if (aantal == regel.Aantal) return;
+        _bezig = true;
+        try
+        {
+            if (aantal == 0) await Opbouw.VerwijderOnderdeelAsync(regel.Id);
+            else { regel.Aantal = aantal.Value; await Opbouw.BewaarOnderdeelAsync(regel, Ik.WerknemerId); }
+            await Herlaad();
+            _status = $"Opgeslagen · {DateTime.Now:HH:mm:ss}";
+        }
+        catch (Exception ex) { _fout = "Opslaan mislukt: " + ex.Message; }
+        finally { _bezig = false; }
+    }
+
+    private Task Verwijder(OpbouwOnderdeel d) => VerwijderId(d.Id);
+
+    private async Task VerwijderId(int regelId)
+    {
+        if (_bezig) return;
+        _bezig = true; _fout = null;
+        try
+        {
+            await Opbouw.VerwijderOnderdeelAsync(regelId);
+            await Herlaad();
+            _status = $"Weggehaald · {DateTime.Now:HH:mm:ss}";
+        }
+        catch (Exception ex) { _fout = "Weghalen mislukt: " + ex.Message; }
+        finally { _bezig = false; }
+    }
+
+    private void Zoek(string soort, int? stapId) { _zoekSoort = soort; _zoekStap = stapId; _fout = null; }
+
+    /// <summary>Een artikel gekozen in het zoekvenster: links erbij, of meteen in de stap waar op + geklikt is.</summary>
+    private async Task Gekozen(int artikelId)
+    {
+        var soort = _zoekSoort ?? OnderdeelSoort.Onderdeel;
+        var stapId = _zoekStap;
+        _zoekSoort = null;
+        if (artikelId == 0 || _bezig || !_aan) return;
+        _bezig = true; _fout = null;
+        try
+        {
+            var bestaat = _delen.FirstOrDefault(d => d.StapId == stapId && d.ArtikelId == artikelId && d.Soort == soort);
+            if (bestaat is null)
+                await Opbouw.BewaarOnderdeelAsync(new OpbouwOnderdeel { ProductNameId = Naam.Id, StapId = stapId, ArtikelId = artikelId, Soort = soort, Aantal = 1 }, Ik.WerknemerId);
+            else if (bestaat.IsOnderdeel)
+            {
+                bestaat.Aantal += 1;
+                await Opbouw.BewaarOnderdeelAsync(bestaat, Ik.WerknemerId);
+            }
+            await Herlaad();
+            _status = $"Toegevoegd · {DateTime.Now:HH:mm:ss}";
+        }
+        catch (Exception ex) { _fout = "Toevoegen mislukt: " + ex.Message; }
+        finally { _bezig = false; }
+    }
+}
