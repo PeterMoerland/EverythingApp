@@ -1,0 +1,126 @@
+@inject Kerstman Spel
+@inject HuidigeGebruiker Ik
+@inject NavigationManager Nav
+@implements IDisposable
+
+@* De verstopte kerstman (idee van Peter, 2-12-2026; Services/Kerstman.cs). Van 1 december tot en met 1 januari:
+   - in de bovenbalk een knopje "🎅 3" (zo vaak is hij vandaag al gevonden); een klik toont het lijstje en de stand;
+   - op de pagina van de dag piept een klein kerstmannetje ergens uit de rand; wie hem aanklikt komt op het lijstje.
+   Alleen voor wie ingelogd is als zichzelf (niet op een gedeelde werkplek), en alleen als de kerstmodus aan staat
+   (html.kerst: het sneeuwvlokje ernaast zet ook dit uit). Staat in MainLayout, dus op elke pagina. *@
+
+@if (Kerstman.InSeizoen(DateTime.Today) && _wie is { } ik)
+{
+    var mijn = _vandaag.FindIndex(v => v.WerknemerId == ik.Id) + 1;
+    <button type="button" class="themaknop kmknop" @onclick="OpenLijst"
+            title="@($"Zoek de kerstman: hij zit vandaag ergens in de app. Vandaag {(_vandaag.Count == 0 ? "nog niet" : _vandaag.Count + " keer")} gevonden.")">
+        🎅 @_vandaag.Count
+    </button>
+
+    @if (mijn == 0 && Pad() == Kerstman.PaginaVan(DateTime.Today))
+    {
+        <button type="button" class="km-man km-plek@(Kerstman.PlekVan(DateTime.Today))" title="Ho ho ho!" aria-label="De kerstman" @onclick="Gevonden">🎅</button>
+    }
+
+    @if (_open)
+    {
+        <div class="cmdk-overlay midden km-overlay" @onclick="() => _open = false">
+            <div class="factuurvenster km-venster" @onclick:stopPropagation="true">
+                <header class="bijlagekop"><h2>🎅 Zoek de kerstman</h2></header>
+                <div class="factuurvenster-inhoud">
+                    @if (_net)
+                    {
+                        <p class="km-groot">Ho ho ho! Gevonden@(mijn == 1 ? ", en als eerste vandaag!" : $": jij bent nummer {mijn} vandaag.")</p>
+                    }
+                    else if (mijn > 0)
+                    {
+                        <p>Jij hebt hem vandaag al gevonden (nummer @mijn). Morgen zit hij ergens anders.</p>
+                    }
+                    else
+                    {
+                        <p>Hij zit vandaag ergens op een pagina in de app en piept uit de rand van het scherm. Zie je hem? Klik hem aan, dan kom je op het lijstje. Elke dag zit hij op een andere pagina.</p>
+                    }
+
+                    <h3>Vandaag gevonden</h3>
+                    @if (_vandaag.Count == 0) { <p class="km-zacht">Nog door niemand.</p> }
+                    else
+                    {
+                        <ol class="km-lijst">
+                            @foreach (var v in _vandaag) { <li class="@(v.WerknemerId == ik.Id ? "ik" : "")"><span>@v.Naam</span><span class="km-zacht">@v.Op.ToString("HH:mm")</span></li> }
+                        </ol>
+                    }
+
+                    @if (_stand.Count > 0)
+                    {
+                        <h3>De stand deze maand</h3>
+                        <table class="km-stand">
+                            <thead><tr><th></th><th>Dagen gevonden</th><th>Als eerste</th></tr></thead>
+                            <tbody>
+                                @foreach (var s in _stand.Take(15)) { <tr class="@(s.Naam == ik.Naam ? "ik" : "")"><td>@s.Naam</td><td>@s.Dagen</td><td>@(s.Eerste > 0 ? s.Eerste.ToString() : "")</td></tr> }
+                            </tbody>
+                        </table>
+                    }
+                    <div class="km-knoppen"><button type="button" class="klein" @onclick="() => _open = false">Sluiten</button></div>
+                </div>
+            </div>
+        </div>
+    }
+}
+
+@code {
+    private (int Id, string Naam)? _wie;
+    private List<KerstVondst> _vandaag = new();
+    private List<(string Naam, int Dagen, int Eerste)> _stand = new();
+    private bool _open, _net;
+
+    private string Pad() => Nav.ToBaseRelativePath(Nav.Uri).Split('?', '#')[0].Trim('/');
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!Kerstman.InSeizoen(DateTime.Today)) return;
+        Spel.Gewijzigd += OpGewijzigd;
+        Nav.LocationChanged += OpLocatie;
+        try
+        {
+            await Ik.ZorgGeladenAsync();
+            // meedoen: wie als zichzelf is ingelogd; in de testversie (Kerst:Geheugen, niet ingelogd) een proefpersoon
+            if (!Ik.IsWerkplek && Ik.Ingelogd && Ik.WerknemerId is int id) _wie = (id, Ik.Naam.Length > 0 ? Ik.Naam : "Werknemer " + id);
+            else if (Spel.Geheugen && !Ik.Ingelogd && !Ik.IsWerkplek) _wie = (-1, "Proefpersoon");
+            if (_wie is not null) _vandaag = (await Spel.VandaagAsync()).ToList();
+        }
+        catch { _wie = null; /* een spelletje mag de app nooit hinderen */ }
+    }
+
+    private void OpLocatie(object? s, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e) => InvokeAsync(StateHasChanged);
+
+    private void OpGewijzigd() => InvokeAsync(async () =>
+    {
+        try { _vandaag = (await Spel.VandaagAsync()).ToList(); if (_open) _stand = await Spel.StandAsync(); StateHasChanged(); } catch { }
+    });
+
+    private async Task OpenLijst()
+    {
+        _net = false;
+        try { _vandaag = (await Spel.VandaagAsync()).ToList(); _stand = await Spel.StandAsync(); } catch { }
+        _open = true;
+    }
+
+    private async Task Gevonden()
+    {
+        if (_wie is not { } ik) return;
+        try
+        {
+            await Spel.GevondenAsync(ik.Id, ik.Naam);
+            _vandaag = (await Spel.VandaagAsync()).ToList();
+            _stand = await Spel.StandAsync();
+            _net = true; _open = true;
+        }
+        catch { }
+    }
+
+    public void Dispose()
+    {
+        Spel.Gewijzigd -= OpGewijzigd;
+        Nav.LocationChanged -= OpLocatie;
+    }
+}

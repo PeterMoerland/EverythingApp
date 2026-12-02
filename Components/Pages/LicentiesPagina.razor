@@ -215,7 +215,11 @@
                 {
                     <p class="lc-info @(n.InfoGoed ? "goed" : "let-op")">@n.Info</p>
                 }
-                <label class="cs-veld"><span>Serienummer van Joint3 (Drive B) (decimaal of 16#hex)</span>
+                @* het infoteken (punt van Arnold, 2-12-2026): waar je dit nummer in de PLC vindt; aanwijzen of klikken *@
+                <label class="cs-veld"><span>Serienummer van Joint3 (Drive B) (decimaal of 16#hex)
+                        <button type="button" class="lc-i" aria-label="Waar vind ik dit nummer?" title="@DriveWaar"
+                                @onclick="() => _driveInfo = !_driveInfo" @onclick:preventDefault="true">i</button></span>
+                    @if (_driveInfo) { <span class="lc-itekst">@DriveWaar</span> }
                     <input value="@n.DriveTekst" maxlength="20" autocomplete="off" inputmode="numeric"
                            @oninput="e => { n.DriveTekst = (string?)e.Value ?? string.Empty; n.DriveUitRobot = false; n.Uitkomst = null; }" /></label>
                 <label class="cs-veld"><span>Notitie (klant, project; mag leeg)</span>
@@ -272,7 +276,9 @@
         public MPedeLicentieUitkomst? Uitkomst;
     }
 
-    private bool _geladen, _mag, _tabel, _fout, _bezig, _ookGewist, _wijzig;
+    private bool _geladen, _mag, _tabel, _fout, _bezig, _ookGewist, _wijzig, _driveInfo;
+    /// <summary>Waar het serienummer van Joint3 in de PLC staat (tekst van Arnold).</summary>
+    private const string DriveWaar = "Te vinden in Robots[x].Status.Joint[3].Drive.Identity.SerialNumber";
     private string? _melding;
     private string _zoek = "", _wRobot = "", _wNotitie = "";
     private List<MPedeLicentie> _lijst = new();

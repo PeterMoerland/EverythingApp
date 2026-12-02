@@ -678,6 +678,18 @@ i.v.m. 1Password".
     applicatie werkt ("getest en het werkt"). Het bureaubladprogramma hoort daarmee niet meer gebruikt te worden.
     **Door mij niet getest:** proeflicentie vervangen, status wijzigen, de wijzigvensters, CSV, donker thema, en
     het recht voor iemand zonder Directie.
+- **Kerst** (idee van Peter, 2-12-2026): van **1 december t/m 1 januari** (`html.kerst-tijd`, gezet in het
+  hoofdscript van `App.razor`; `localStorage` `kerst-test` = 1 toont het ook daarbuiten) en **standaard aan**
+  (`html.kerst`; uit met het vlokje ❄ naast de themaknop, `localStorage` `kerst` = uit, per browser).
+  `wwwroot/kerst.js`: sneeuw (een doek, `pointer-events: none`), de schakelaar, en de lampjes knipperen als er een
+  `.melding.ok` verschijnt (MutationObserver). Muts op het logo en de slinger onder `.shell-top` zijn alleen CSS
+  (`html.kerst …` in app.css). **De verstopte kerstman**: `Services/Kerstman.cs` (singleton; pagina en plek van de
+  dag volgen uit de datum, `PaginaVan`/`PlekVan`, lijst van menupagina's waar iedereen bij kan) en
+  `Components/KerstmanSpel.razor` in de bovenbalk van `MainLayout` (tellertje "🎅 n", het mannetje `km-plekN` met
+  `position: fixed`, venster met de vondsten van vandaag en de stand). Meedoen kan wie als zichzelf is ingelogd,
+  niet op een gedeelde werkplek. Tabel `KerstVondsten` (**`KerstVondsten_MariaDB.sql`**, zelf draaien); zonder de
+  tabel of met `Kerst:Geheugen` alleen in het geheugen van de app. Lokaal bekeken in geheugenmodus; **niet
+  getest** met de echte tabel, een echte login, twee mensen tegelijk en de animatie van de lampjes.
 - **Wiki, fase 1** (opzet van Freek, prototype `wiki_prototype.html` buiten de repo; 25-11-2026; script
   **`Wiki_MariaDB.sql`**, zelf draaien): menu **Wiki** (`/wiki`, `Components/Pages/WikiPagina.razor`,
   `Services/Wiki.cs`, singleton; `Wiki:Geheugen` = alles in het geheugen). **Besluiten gebruiker:** de database is

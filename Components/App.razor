@@ -27,18 +27,18 @@
             document.documentElement.dataset.thema = keuze;
 
             // Kerst (wwwroot/kerst.js): van 1 december tot en met 1 januari. Hier al gezet, zodat de muts en de
-            // lampjes er meteen staan als iemand ze eerder aan had; "kerst-test" = 1 in de opslag toont het ook daarbuiten.
+            // lampjes er meteen staan (standaard aan, tenzij iemand het uitzette); "kerst-test" = 1 in de opslag toont het ook daarbuiten.
             var nu = new Date(), kerst = '', proef = '';
             try { kerst = localStorage.getItem('kerst') || ''; proef = localStorage.getItem('kerst-test') || ''; } catch (e) { }
             if (nu.getMonth() === 11 || (nu.getMonth() === 0 && nu.getDate() === 1) || proef === '1') {
                 document.documentElement.classList.add('kerst-tijd');
-                if (kerst === 'aan') document.documentElement.classList.add('kerst');
+                if (kerst !== 'uit') document.documentElement.classList.add('kerst');   // standaard aan
             }
         })();
     </script>
     <!-- ?v= verhogen na een stijlwijziging: dwingt browsers de nieuwe CSS op te halen -->
     <link rel="icon" type="image/svg+xml" href="favicon.svg" />
-    <link rel="stylesheet" href="app.css?v=553" />
+    <link rel="stylesheet" href="app.css?v=555" />
     <title>MDE</title>
     <HeadOutlet @rendermode="InteractiveServer" />
 </head>
@@ -77,7 +77,7 @@
     <script src="kabel.js?v=2"></script>
     <script src="invoerfilter.js?v=2"></script>
     <script src="vensters.js?v=2"></script>
-    <script src="kerst.js?v=1"></script>
+    <script src="kerst.js?v=2"></script>
     <script>
         // Wachtwoordbeheerders (1Password, LastPass, Bitwarden, Dashlane) zetten hun icoontje in elk tekstvak dat op een
         // naam of aanmelding lijkt, bv. "Naam" van een ruimte in de wiki (melding gebruiker 25-11-2026). De app heeft geen

@@ -314,6 +314,7 @@ builder.Services.AddSingleton<Wiki>();              // Wiki: ruimtes met artikel
 builder.Services.AddSingleton<InventorSamenstellingen>();   // de artikeldatabase bijwerken met een export uit Inventor (30-11-2026)
 builder.Services.AddSingleton<InventorBoom>();      // Artikelen ▸ Inventor-boom: de export uit Inventor bekijken (InventorAssemblyTree)
 builder.Services.AddSingleton<Planbord>();          // Planning: groepen en activiteiten op een tijdbalk (uit Tom's Planner)
+builder.Services.AddSingleton<Kerstman>();    // de verstopte kerstman (1 december t/m 1 januari): wie hem vandaag gevonden heeft
 builder.Services.AddSingleton<PadplanningLicenties>();    // Tools ▸ Licenties ▸ Padplanning: de License Manager van MPR PathPlanning
 builder.Services.AddSingleton<MPedeLicenties>();    // Tools ▸ Licenties ▸ M-Pede Robotics: licentiecodes maken en bewaren
 builder.Services.AddSingleton<SnelIconen>();   // snelbalk: Lucide-iconen uit wwwroot/iconen

@@ -1,7 +1,7 @@
 // Kerst in de app (wens Peter, 2-12-2026): een kerstmuts op het logo, zachte sneeuw en een slinger met lampjes onder de
 // bovenbalk. Alleen van 1 december tot en met 1 januari (html.kerst-tijd, gezet in App.razor), en per browser uit te
-// zetten met het sneeuwvlokje naast de themaknop (localStorage "kerst" = aan | uit). Op een gedeelde werkplek en bij
-// "minder beweging" in Windows staat het uit tot iemand het aanzet. De muts en de lampjes zijn alleen opmaak
+// zetten met het sneeuwvlokje naast de themaknop (localStorage "kerst" = aan | uit). Staat standaard aan, voor
+// iedereen en overal (wens Peter, 2-12-2026: ook op de werkplekken). De muts en de lampjes zijn alleen opmaak
 // (app.css, html.kerst); hier staan de sneeuw, de schakelaar en het knipperen van de lampjes als er iets bewaard is.
 window.mdeKerst = (function () {
     var html = document.documentElement;
@@ -65,7 +65,7 @@ window.mdeKerst = (function () {
         html.classList.toggle('kerst', nu);
         if (nu) sneeuwAan(); else sneeuwUit();
         var knop = document.querySelector('.kerstknop');
-        if (knop) knop.title = nu ? 'Kerst uitzetten (sneeuw, muts en lampjes)' : 'Kerst aanzetten (sneeuw, muts en lampjes)';
+        if (knop) knop.title = nu ? 'Kerst uitzetten (sneeuw, muts, lampjes en de kerstman)' : 'Kerst aanzetten (sneeuw, muts, lampjes en de kerstman)';
     }
 
     // De lampjes knipperen even als er iets bewaard is: de app toont dan een groene melding (.melding.ok).
@@ -90,18 +90,8 @@ window.mdeKerst = (function () {
                     if (isBewaard(lijst[i].addedNodes[j])) { flits(); return; }
         }).observe(document.body, { childList: true, subtree: true });
 
-        var k = keuze();
-        if (k) { zet(k === 'aan'); return; }
-        // geen keuze gemaakt: aan, behalve op een gedeelde werkplek (staat op de knop) en bij "minder beweging".
-        // De knop komt pas als de app getekend is; tot dan nog even niets.
-        var rustig = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-        var pogingen = 0;
-        (function wacht() {
-            var knop = document.querySelector('.kerstknop');
-            if (!knop && ++pogingen < 60) { setTimeout(wacht, 500); return; }
-            if (keuze()) return;
-            zet(!rustig && !(knop && knop.dataset.werkplek === '1'));
-        })();
+        // standaard aan; alleen uit als iemand het in deze browser heeft uitgezet
+        zet(keuze() !== 'uit');
     }
 
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', begin); else begin();
