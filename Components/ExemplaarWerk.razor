@@ -770,6 +770,31 @@
                             }
                             @if (_mdeReeks.Count > 0) { <div class="prod-mde-tijd"><span>Tijd</span><b>@_mdeReeks[^1].T.ToString("0.0") s · @_mdeReeks.Count metingen</b></div> }
                         </div>
+                        @* Een meter per waarde met een onder- en bovengrens (min en max bij het monitor-object): een baan van min
+                           tot max met een wijzer op de waarde van nu, en een streepje op nul als die ertussen ligt (wens Peter,
+                           2-12-2026: na Nulpositie instellen de posities controleren). *@
+                        var meters = _mdeReeks.Count == 0 ? new List<string>()
+                            : _mdeWaarden.Keys.Where(n => !_mdeBits.Contains(n) && _mdeGrenzen.TryGetValue(n, out var mg) && mg.Min is double a && mg.Max is double z && z > a).ToList();
+                        @if (meters.Count > 0)
+                        {
+                            <div class="prod-mde-meters">
+                                @foreach (var naam in meters)
+                                {
+                                    var (lo, hi) = (_mdeGrenzen[naam].Min!.Value, _mdeGrenzen[naam].Max!.Value);
+                                    var nu = Lees(_mdeReeks[^1].Waarden, naam);
+                                    string Plek(double w) => (Math.Clamp((w - lo) / (hi - lo), 0, 1) * 100).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + "%";
+                                    <div class="prod-mde-meter @(BuitenGrens(naam) ? "buiten" : "")">
+                                        <span class="prod-mde-meternaam">@naam</span>
+                                        <b class="prod-mde-meterwaarde">@(nu?.ToString("0.##") ?? "—")</b>
+                                        <div class="prod-mde-meterbaan">
+                                            @if (lo < 0 && hi > 0) { <i class="nul" style="left:@Plek(0)"></i> }
+                                            @if (nu is double w) { <i class="wijzer" style="left:@Plek(w)"></i> }
+                                        </div>
+                                        <div class="prod-mde-meterschaal"><span>@lo.ToString("0.##")</span>@if (lo < 0 && hi > 0) { <span class="nul" style="left:@Plek(0)">0</span> }<span>@hi.ToString("0.##")</span></div>
+                                    </div>
+                                }
+                            </div>
+                        }
                         @if (_mdeGekozen.Any(_mdeWaarden.ContainsKey) && _mdeReeks.Count > 1)
                         {
                             <div class="bankfilters prod-mde-opties">
@@ -3590,7 +3615,8 @@
         var titel = ReceptTitel(rc);
         _mdeGrenzen = r.Grenzen(); _mdeBits = r.BitNamen(); _mdeGeschreven = new(); _bedienInvoer = new();
         // een bediening-stap wacht op de gebruiker (standaard tot een uur, max. 4 uur): de app moet zolang blijven volgen
-        var maxSeconden = r.Stappen.Contains("\"bediening\"", StringComparison.Ordinal) ? 4 * 3600 + 900 : 900;
+        // (hetzelfde voor een wacht-stap met "tot_stop": meekijken tot de gebruiker op Stop drukt)
+        var maxSeconden = r.Stappen.Contains("\"bediening\"", StringComparison.Ordinal) || r.Stappen.Contains("\"tot_stop\"", StringComparison.Ordinal) ? 4 * 3600 + 900 : 900;
         await VoerTaakUit("mde.test", body, titel, maxSeconden, async res =>
         {
             var geslaagd = res.ValueKind == JsonValueKind.Object && res.TryGetProperty("geslaagd", out var g) && g.ValueKind == JsonValueKind.True;

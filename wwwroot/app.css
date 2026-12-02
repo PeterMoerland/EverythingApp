@@ -668,10 +668,13 @@ button.bestandnaam:hover { text-decoration: underline; }
 .plb-afhgreep:hover { opacity: 1; }
 .plb-afhlijn { position: fixed; height: 2px; margin-top: -1px; background: #e8770e; transform-origin: 0 50%; pointer-events: none; z-index: 3000; }
 /* Planning: de lineaal, een verticale lijn die je naar een dag sleept */
-.plb-lineaal { position: absolute; top: 0; bottom: 0; left: -50px; width: 9px; margin-left: -4px; z-index: 4; cursor: ew-resize; touch-action: none;
+.plb-lineaal { position: absolute; top: 0; bottom: auto; min-height: 100%; left: -50px; width: 9px; margin-left: -4px; z-index: 4; cursor: ew-resize; touch-action: none;
     background: linear-gradient(to right, transparent 3px, #7a3fd0 3px, #7a3fd0 5px, transparent 5px); }
 .plb-lineaal span { position: absolute; top: 2px; left: 9px; background: #7a3fd0; color: #fff; font-size: 11px; line-height: 16px; padding: 0 6px;
     border-radius: 3px; white-space: nowrap; user-select: none; }
+/* de knop Lineaal in de kleur van de lineaal zolang hij aan staat */
+.plb-pagina button.klein.actief { background: #7a3fd0; border-color: #7a3fd0; color: #fff; font-weight: 600; }
+.plb-pagina button.klein.actief:hover:not(:disabled) { background: #6a33bb; }
 /* Planning: in de legenda klik je een soort aan of uit */
 .plb-legenda span.klik { cursor: pointer; }
 .plb-legenda span.uit { text-decoration: line-through; opacity: .45; }
@@ -3238,7 +3241,7 @@ html[data-thema="donker"] .br-chip { background: #1d3557; border-color: #2b4a73;
 html[data-thema="donker"] .br-tabel .br-mist { background: #3a2020; }
 
 /* ---- PO's van klanten ---- */
-.po-lijst { width: 100%; min-width: 92rem; table-layout: fixed; }     /* vaste breedtes uit de kopjes; omschrijving krijgt de rest */
+.po-lijst { width: 100%; min-width: 86rem; table-layout: fixed; }     /* vaste breedtes uit de kopjes; omschrijving krijgt de rest */
 .po-lijst tr.po-regel-klik { cursor: default; }
 .po-lijst tr.po-regel-klik:hover td { background: rgba(26, 95, 180, .06); }
 .po-lijst td.po-klaar { color: #1e7b34; font-weight: 600; }
@@ -3679,6 +3682,20 @@ html[data-thema="donker"] .drv-recept { border-color: #2b4a73; }
 .prod-mde-opties { margin: .2rem 0; }
 .prod-mde-grafiek { height: 16rem; width: 100%; }
 .prod-mde-waarden b { font-variant-numeric: tabular-nums; }
+/* een meter per waarde met min en max: baan met een wijzer, streepje op nul */
+.prod-mde-meters { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: .6rem 1.4rem; margin: .5rem 0 .7rem; }
+.prod-mde-meter { display: grid; grid-template-columns: 1fr auto; gap: .15rem .6rem; align-items: baseline; }
+.prod-mde-meterwaarde { font-size: 1.5rem; font-variant-numeric: tabular-nums; line-height: 1.1; }
+.prod-mde-meter.buiten .prod-mde-meterwaarde { color: var(--rood); }
+.prod-mde-meterbaan { grid-column: 1 / -1; position: relative; height: .9rem; border-radius: .45rem; background: #dfe6ee; }
+.prod-mde-meterbaan i { position: absolute; top: 0; bottom: 0; }
+.prod-mde-meterbaan i.nul { width: 2px; margin-left: -1px; background: #8a96a5; }
+.prod-mde-meterbaan i.wijzer { top: -.25rem; bottom: -.25rem; width: .5rem; margin-left: -.25rem; border-radius: .2rem; background: var(--accent); box-shadow: 0 0 0 2px #fff; }
+.prod-mde-meter.buiten .prod-mde-meterbaan i.wijzer { background: var(--rood); }
+.prod-mde-meterschaal { grid-column: 1 / -1; position: relative; display: flex; justify-content: space-between; font-size: .75rem; color: #7a8491; font-variant-numeric: tabular-nums; }
+.prod-mde-meterschaal span.nul { position: absolute; transform: translateX(-50%); }
+html[data-thema="donker"] .prod-mde-meterbaan { background: #22364f; }
+html[data-thema="donker"] .prod-mde-meterbaan i.wijzer { box-shadow: 0 0 0 2px #16273d; }
 /* monitor-object met "bit" (bv. een ingang): lampje aan/uit */
 .prod-mde-waarden b.prod-mde-bit { display: inline-flex; align-items: center; gap: .3rem; font-weight: 600; color: #6b7a8c; }
 .prod-mde-waarden b.prod-mde-bit::before { content: ""; width: .8rem; height: .8rem; border-radius: 50%; background: #c9d3df; box-shadow: inset 0 0 0 1px rgba(0,0,0,.15); }
@@ -4781,6 +4798,8 @@ html[data-thema="donker"] button.plb-wis { color: #ffb4ae; border-color: #a8443d
 .ib-tabel th { position: sticky; top: 0; background: var(--wit, #fff); z-index: 1; }
 html[data-thema="donker"] .ib-tabel th { background: var(--d1); }
 .ib-tabel td small { opacity: .65; margin-left: 8px; }
+/* de eerste kolom niet breder dan dit: een lange omschrijving uit Inventor duwde de rest van het scherm */
+.ib-tabel td.ib-onderdeel { max-width: 34rem; overflow: hidden; text-overflow: ellipsis; }
 .ib-tabel .ib-getal { text-align: right; }
 .ib-tabel tr.ib-assy td:first-child span { font-weight: 600; }
 /* het overzicht van Artikeldatabase bijwerken (30-11-2026) */
@@ -5124,6 +5143,8 @@ html[data-thema="donker"] .idee-plakvak { border-color: #2b4a73; color: #9fb0c4;
 .verbeter-nieuw { display: grid; gap: .4rem; margin: 0 0 .6rem; max-width: 52rem; }
 .verbeter-nieuw > button { justify-self: start; }
 .verbeter-gedaan td { opacity: .75; }
+.verbeter-bezig td { background: #e6f5e8; }     /* waar aan gewerkt wordt (wens Peter, 2-12-2026); uitgelicht gaat voor */
+html[data-thema="donker"] .verbeter-bezig td { background: #1c3222; }
 .verbeter-uitgelicht td { background: #fff7d6; }
 html[data-thema="donker"] .verbeter-uitgelicht td { background: #3a3215; }
 /* Verbeterverzoeken: gesprek per verzoek (wens collega 6-11-2026) */

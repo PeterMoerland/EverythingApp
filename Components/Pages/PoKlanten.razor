@@ -81,14 +81,14 @@
                         <tr>
                             <th style="width:6.5rem">Datum</th>
                             <th style="width:3.5rem">BV</th>
-                            <th style="width:28rem">Klant</th>
+                            <th style="width:18rem">Klant</th>
                             <th style="width:10rem">PO-nummer</th>
                             <th style="width:6.5rem" title="Project van de PO; het PO-bedrag staat als budget bij dit project">Project</th>
                             <th>Omschrijving</th>
                             <th style="width:10rem">Contactpersoon</th>
                             <th class="r" style="width:8rem">Bedrag</th>
                             <th class="r" style="width:8rem">Gefactureerd</th>
-                            <th class="c" style="width:4rem" title="Aantal betaaltermijnen">Term.</th>
+                            <th class="c" style="width:6.5rem" title="Aantal betaaltermijnen">Termijnen</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -97,7 +97,7 @@
                             <tr @key="p.Id" class="po-regel-klik" @ondblclick="() => _poOpen = p.Id" title="Dubbelklik om te openen">
                                 <td>@(p.Datum?.ToString("d-M-yyyy"))</td>
                                 <td>@p.Bv</td>
-                                <td>@p.Klant</td>
+                                <td title="@p.Klant">@p.Klant</td>
                                 <td>@p.PoNummer</td>
                                 <td title="@p.Project">@(p.Project.Split(" · ")[0])</td>
                                 <td>@p.Omschrijving</td>

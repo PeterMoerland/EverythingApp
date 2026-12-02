@@ -112,7 +112,7 @@
             <tbody>
                 @foreach (var v in Zichtbaar)
                 {
-                    <tr @key="v.Id" class="@(v.Status == VerzoekStatus.Gedaan ? "verbeter-gedaan" : "") @(v.Id == VerzoekUitUrl ? "verbeter-uitgelicht" : "")">
+                    <tr @key="v.Id" class="@(v.Status == VerzoekStatus.Gedaan ? "verbeter-gedaan" : "") @(v.Status == VerzoekStatus.Bezig ? "verbeter-bezig" : "") @(v.Id == VerzoekUitUrl ? "verbeter-uitgelicht" : "")">
                         <td>@v.IngediendOp.ToString("dd-MM-yyyy")<br /><small class="uitleg">@v.IngediendOp.ToString("HH:mm")</small></td>
                         <td>@(v.IngediendDoor.Length > 0 ? v.IngediendDoor : "—")
                             @if (v.Werkplek.Length > 0) { <br /><small class="uitleg">👥 @v.Werkplek</small> }</td>
@@ -200,7 +200,7 @@
                     </tr>
                     @if (_gesprekOpen.Contains(v.Id))
                     {
-                        <tr @key="-v.Id" class="verbeter-gesprek-rij @(v.Id == VerzoekUitUrl ? "verbeter-uitgelicht" : "")">
+                        <tr @key="-v.Id" class="verbeter-gesprek-rij @(v.Status == VerzoekStatus.Bezig ? "verbeter-bezig" : "") @(v.Id == VerzoekUitUrl ? "verbeter-uitgelicht" : "")">
                             <td></td>
                             <td colspan="@(_prioMogelijk ? 5 : 4)">
                                 <div class="verbeter-gesprek">

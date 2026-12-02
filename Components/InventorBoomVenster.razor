@@ -100,7 +100,8 @@
                                     <tr @key="r.Volgnummer" class="@(r.Samenstelling ? "ib-assy" : "") @(zonder ? "ib-zonder" : "") @(r.Dummy ? "ib-dummy" : "") @(_zoekVoor == r || _nieuwVoor == r || _negeerVoor == r ? "ib-menurij" : "")"
                                         title="@RijTitel(r)"
                                         @ondblclick="() => Dubbelklik(r)">
-                                        <td style="@($"padding-left:{diepte * 16 + 6}px")">
+                                        @* de kolom is begrensd (ib-onderdeel): een lange omschrijving eindigt op … (wens gebruiker 2-12-2026) *@
+                                        <td class="ib-onderdeel" style="@($"padding-left:{diepte * 16 + 6}px")">
                                             @* twee keer snel op het pijltje klapt open en weer dicht; dat is geen dubbelklik op de regel *@
                                             @if (groep) { <button type="button" class="ib-pijl" aria-expanded="@open" title="@(open ? "Dichtklappen" : "Openklappen")" @onclick="() => Wissel(r.Volgnummer)" @ondblclick:stopPropagation>@(open ? "▾" : "▸")</button> }
                                             else { <span class="ib-pijl"></span> }
@@ -110,7 +111,7 @@
                                                 <span class="ib-mini" @onmouseenter="e => ToonPlaatje(e, r)" @onmouseleave="() => VerbergPlaatje(r)">@if (_plaatjes.GetValueOrDefault(r.Id) is { } mini) { <img src="@mini" alt="" loading="lazy" /> }</span>
                                             }
                                             <span>@Naam(r)</span>
-                                            @if (Extra(r) is { Length: > 0 } extra) { <small> @extra</small> }
+                                            @if (Extra(r) is { Length: > 0 } extra) { <small title="@extra"> @extra</small> }
                                         </td>
                                         <td class="ib-getal">@r.Aantal</td>
                                         <td>

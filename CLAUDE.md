@@ -678,6 +678,16 @@ i.v.m. 1Password".
     applicatie werkt ("getest en het werkt"). Het bureaubladprogramma hoort daarmee niet meer gebruikt te worden.
     **Door mij niet getest:** proeflicentie vervangen, status wijzigen, de wijzigvensters, CSV, donker thema, en
     het recht voor iemand zonder Directie.
+- **Testrecept: controle tot Stop, en een meter** (wens Peter, 2-12-2026; recept "Nulpositie instellen" van de
+  Swivel). Stap `wacht` met `"tot_stop": true` (agent **1.28.0**, `_stap_wacht` in `MdeAgent/mde_agent/taken/mde.py`):
+  de monitor meet door tot Stop (hooguit `seconden`, standaard 3600); die Stop wordt opgebruikt (`_STOP.clear()`),
+  de stap is geslaagd en het recept loopt door. De agent breekt de werker 8 s na Stop af, dus wat erna komt moet kort
+  zijn. Een oudere agent wacht gewoon en meldt na Stop MISLUKT. `ExemplaarWerk.StartRecept` volgt zo'n recept tot
+  4 uur. Een monitor-object met `min` en `max` krijgt in Test PCB een **meter** (`prod-mde-meter`: baan, wijzer,
+  streepje op nul). Script **`DriveRecepten_SwivelNulpositie2_MariaDB.sql`** (zelf draaien; werkt het bestaande
+  recept bij). **Aanname**: posities in 0x6010:1 en :2, INT, -512..512. Getoetst: de stap zonder hardware
+  (scratchpad `totstop_toets.py`); **niet getest**: de meter in het venster, het recept op een echte Swivel, en of
+  de werker na Stop binnen 8 s klaar is.
 - **Kerst** (idee van Peter, 2-12-2026): van **1 december t/m 1 januari** (`html.kerst-tijd`, gezet in het
   hoofdscript van `App.razor`; `localStorage` `kerst-test` = 1 toont het ook daarbuiten) en **standaard aan**
   (`html.kerst`; uit met het vlokje ❄ naast de themaknop, `localStorage` `kerst` = uit, per browser).

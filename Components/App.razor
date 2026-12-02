@@ -38,7 +38,7 @@
     </script>
     <!-- ?v= verhogen na een stijlwijziging: dwingt browsers de nieuwe CSS op te halen -->
     <link rel="icon" type="image/svg+xml" href="favicon.svg" />
-    <link rel="stylesheet" href="app.css?v=555" />
+    <link rel="stylesheet" href="app.css?v=560" />
     <title>MDE</title>
     <HeadOutlet @rendermode="InteractiveServer" />
 </head>
@@ -346,6 +346,10 @@
                 const b = bord.getBoundingClientRect(), t = kop.getBoundingClientRect();
                 const dagen = parseInt(bord.dataset.dagen) || 7;
                 l.style.left = (t.left - b.left + (parseInt(l.dataset.dag) || 0) / dagen * t.width) + 'px';
+                // het bord schuift zelf: "bottom: 0" is dan de onderkant van wat in beeld is, niet van de hele lijst.
+                // Daarom de hoogte van alles wat erin staat (eerst terug naar niets, anders meet hij zichzelf mee).
+                l.style.height = '0px';
+                l.style.height = bord.scrollHeight + 'px';
             },
             lijnen: function (paren) {
                 if (paren) window.mdePlan.paren = paren;

@@ -27,6 +27,10 @@ Taak mde.test           parameters: positie, stappen (lijst), naam. Een testrece
                                        tolerantie (5), timeout (5 s), controlword? {index, sub, aan, uit}, naam?
                           doorgeefluik motor, register, verwacht? (lezen) of waarde (schrijven), index (0x8000)
                           pauze        = wacht
+                                       "tot_stop": true (agent 1.28.0): meekijken tot de gebruiker op Stop drukt
+                                       (hooguit `seconden`, standaard 3600, max. 4 uur). Stop telt dan als klaar: de
+                                       stap is geslaagd en het recept gaat verder met de volgende stap. Voor een
+                                       controle na het instellen (met een monitor-stap ervoor).
                           wacht_tot    index, sub, type, gelijk? / min? / max?, timeout (10 s): wachten tot de
                                        waarde aan de voorwaarde voldoet (bv. druk onder 50 binnen 5 s)
                           herhaal      keer (n), stappen [ … ]: het blok n keer uitvoeren; stopt bij de eerste
@@ -323,6 +327,20 @@ def _stap_monitor(d: _Drive, s: dict, log) -> tuple[bool, str]:
 
 
 def _stap_wacht(d: _Drive, s: dict, log) -> tuple[bool, str]:
+    if s.get("tot_stop"):
+        # Controle door de gebruiker: de monitor blijft meten tot Stop. Die Stop is hier het gewone einde van de stap
+        # en geen afbreken: hij wordt "opgebruikt", zodat het recept doorloopt en als geslaagd kan eindigen. De agent
+        # breekt de werker 8 s na Stop af; wat hierna nog komt moet dus kort zijn.
+        t = max(1.0, min(4 * 3600.0, float(s.get("seconden") or 3600)))
+        begin = time.time()
+        log("  meekijken tot Stop (Stop = klaar) …")
+        _monitor_meet(d, altijd=True)
+        try:
+            _slaap(d, t)
+        except _Gestopt:
+            _STOP.clear()
+            return True, f"gecontroleerd, Stop na {time.time() - begin:.0f} s"
+        return True, f"{t:g} s meegekeken, geen Stop"
     t = float(s.get("seconden") or 1)
     _slaap(d, t)
     return True, f"{t:g} s gewacht"
@@ -1334,7 +1352,7 @@ def _duur(stappen: list) -> float:
         soort = (s.get("stap") or "").lower()
         if soort == "herhaal":
             totaal += max(1, int(s.get("keer") or 1)) * _duur(s.get("stappen") or [])
-        elif soort == "bediening":
+        elif soort == "bediening" or (soort in ("wacht", "pauze") and s.get("tot_stop")):
             totaal += min(4 * 3600.0, float(s.get("seconden") or 3600))
         else:
             totaal += float(s.get("timeout") or 5) + float(s.get("seconden") or 0)
