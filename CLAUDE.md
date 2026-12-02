@@ -684,10 +684,19 @@ i.v.m. 1Password".
   de stap is geslaagd en het recept loopt door. De agent breekt de werker 8 s na Stop af, dus wat erna komt moet kort
   zijn. Een oudere agent wacht gewoon en meldt na Stop MISLUKT. `ExemplaarWerk.StartRecept` volgt zo'n recept tot
   4 uur. Een monitor-object met `min` en `max` krijgt in Test PCB een **meter** (`prod-mde-meter`: baan, wijzer,
-  streepje op nul). Script **`DriveRecepten_SwivelNulpositie2_MariaDB.sql`** (zelf draaien; werkt het bestaande
+  streepje op nul). Script **`DriveRecepten_SwivelNulpositie2_MariaDB.sql`** (gedraaid 2-12-2026, nagekeken; werkt het bestaande
   recept bij). **Aanname**: posities in 0x6010:1 en :2, INT, -512..512. Getoetst: de stap zonder hardware
   (scratchpad `totstop_toets.py`); **niet getest**: de meter in het venster, het recept op een echte Swivel, en of
   de werker na Stop binnen 8 s klaar is.
+- **Kleine verbeteringen 2-12-2026** (wensen Peter, commit `bff1d2b`): **Planning**: de lineaal (`.plb-lineaal`) kreeg
+  `bottom: 0` van een bord dat zelf schuift en stopte dus onderaan het scherm; `mdePlan.lineaal` (App.razor) zet nu
+  de hoogte op `bord.scrollHeight` (eerst op 0, anders meet hij zichzelf mee), en de knop Lineaal is paars zolang hij
+  aan staat (`.plb-pagina button.klein.actief`; lokaal bekeken). **PO's van klanten**: kolom Klant 28 -> 18 rem,
+  "Term." heet Termijnen (6,5 rem), `.po-lijst` min-width 92 -> 86 rem (niet bekeken: Financiën is lokaal afgeschermd).
+  **Inventor-boom**: `td.ib-onderdeel` max-width 34 rem met "…", de hele tekst in het wolkje. **Verbeterverzoeken**:
+  status Bezig = `tr.verbeter-bezig` (lichtgroen, ook de gespreksregel; `verbeter-uitgelicht` gaat voor). **Licenties**:
+  infoteken `button.lc-i` bij het serienummer van Joint3 in Nieuwe licentie (punt van Arnold). De laatste drie zijn
+  niet in de browser bekeken. Nog te doen door de gebruiker: werkplek-agent 1.28.0 bouwen en uitrollen.
 - **Kerst** (idee van Peter, 2-12-2026): van **1 december t/m 1 januari** (`html.kerst-tijd`, gezet in het
   hoofdscript van `App.razor`; `localStorage` `kerst-test` = 1 toont het ook daarbuiten) en **standaard aan**
   (`html.kerst`; uit met het vlokje ❄ naast de themaknop, `localStorage` `kerst` = uit, per browser).
@@ -697,7 +706,7 @@ i.v.m. 1Password".
   dag volgen uit de datum, `PaginaVan`/`PlekVan`, lijst van menupagina's waar iedereen bij kan) en
   `Components/KerstmanSpel.razor` in de bovenbalk van `MainLayout` (tellertje "🎅 n", het mannetje `km-plekN` met
   `position: fixed`, venster met de vondsten van vandaag en de stand). Meedoen kan wie als zichzelf is ingelogd,
-  niet op een gedeelde werkplek. Tabel `KerstVondsten` (**`KerstVondsten_MariaDB.sql`**, zelf draaien); zonder de
+  niet op een gedeelde werkplek. Tabel `KerstVondsten` (**`KerstVondsten_MariaDB.sql`**, gedraaid 2-12-2026); zonder de
   tabel of met `Kerst:Geheugen` alleen in het geheugen van de app. Lokaal bekeken in geheugenmodus; **niet
   getest** met de echte tabel, een echte login, twee mensen tegelijk en de animatie van de lampjes.
 - **Wiki, fase 1** (opzet van Freek, prototype `wiki_prototype.html` buiten de repo; 25-11-2026; script
