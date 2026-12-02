@@ -697,7 +697,7 @@ i.v.m. 1Password".
   subfase hangt telt in `OntbreektIn` van de hoofdfase, historie met de hoofdfase (`FaseIdVan`). **Controlepunten**:
   tabellen `ProductOpbouwControlepunten` (bij een stap: Naam, Soort getal/janee/keuze/tekst, Eenheid, Min, Max,
   Keuzes, Verplicht, Toelichting) en `ProductOpbouwControlewaarden` (per exemplaar; een lege waarde = regel weg),
-  script **`ProductOpbouwControlepunten_MariaDB.sql`** (zelf draaien; zonder de tabellen is de menukeuze grijs met
+  script **`ProductOpbouwControlepunten_MariaDB.sql`** (gedraaid 2-12-2026, nagekeken; zonder de tabellen is de menukeuze grijs met
   de naam van het script). Model `OpbouwControlepunt`/`ControleSoort` in `Models/Opbouw.cs` (`Beoordeel`,
   `HoudtTegen`, `GrensTekst`; een getal mag met komma of punt), `IOpbouwRepository` (`HeeftControlepuntenAsync`,
   `GetControlepuntenAsync`, `BewaarControlepuntAsync`, `VerwijderControlepuntAsync`, `ZetControlewaardeAsync`).
