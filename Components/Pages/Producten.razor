@@ -979,7 +979,7 @@
                                     <th style="width:5rem">Verplicht</th>
                                     <th style="width:7rem" title="Wordt gevraagd bij het aanmaken">Bij aanmaak</th>
                                     <th style="width:15rem" title="Test PCB vult dit attribuut automatisch vanuit de werkplek-agent">Automatisch gevuld uit</th>
-                                    @if (ToonInvulFase) { <th style="width:13rem" title="In welke fase van de opbouw dit attribuut wordt ingevuld. Met een fase vul je het bij een exemplaar in die fase in (tab Opbouw) en is het op het tabblad Info alleen te lezen.">Invullen in fase</th> }
+                                    @if (ToonInvulFase) { <th style="width:16rem" title="In welke fase of bij welke stap van de opbouw dit attribuut wordt ingevuld. Met een fase vul je het bij een exemplaar in die fase in (tab Opbouw); met een stap staat het onder die stap en moet het ingevuld zijn voor de stap afgevinkt kan worden. Op het tabblad Info is het dan alleen te lezen.">Invullen in fase of stap</th> }
                                     <th style="width:3rem"></th>
                                 </tr>
                             </thead>
@@ -1011,6 +1011,10 @@
                                                     @foreach (var f in Hoofdfases)
                                                     {
                                                         <option value="@f.Id" selected="@(a.FaseStapId == f.Id)">@_typeBoom.FaseNummer(f) · @f.Naam</option>
+                                                        @foreach (var st in _typeBoom.Stappen(f))
+                                                        {
+                                                            <option value="@st.Id" selected="@(a.FaseStapId == st.Id)">&nbsp;&nbsp;&nbsp;↳ @StapPad(st)</option>
+                                                        }
                                                     }
                                                 </select>
                                             </td>
@@ -2625,7 +2629,21 @@
     }
     /// <summary>De fase waarin een attribuut wordt ingevuld ("2 · Mechanisch opbouwen"); leeg = vrij.</summary>
     private string FaseVan(ProductAttribuut a)
-        => InfoMetSlot && a.FaseStapId is int f && Hoofdfases.FirstOrDefault(x => x.Id == f) is { } fase ? $"{_typeBoom.FaseNummer(fase)} · {fase.Naam}" : "";
+    {
+        // de fase zelf, of een stap eronder ("2 · Mechanisch opbouwen › Lagers plaatsen"; sinds 2-12-2026)
+        if (!InfoMetSlot || a.FaseStapId is not int id || _typeBoom.Alle.FirstOrDefault(x => x.Id == id) is not { } item) return "";
+        var fase = item;
+        while (_typeBoom.Ouder(fase) is { } o) fase = o;
+        var naam = $"{_typeBoom.FaseNummer(fase)} · {fase.Naam}";
+        return item.Id == fase.Id ? naam : $"{naam} › {StapPad(item)}";
+    }
+    /// <summary>De naam van een stap met de subfases erboven, zonder de hoofdfase.</summary>
+    private string StapPad(OpbouwStap s)
+    {
+        var delen = new List<string> { s.Naam };
+        for (var o = _typeBoom.Ouder(s); o is not null && !_typeBoom.IsHoofdfase(o); o = _typeBoom.Ouder(o)) delen.Insert(0, o.Naam);
+        return string.Join(" › ", delen);
+    }
     private bool AttribuutOpSlot(ProductAttribuut a) => !_corrigeren && FaseVan(a).Length > 0;
     /// <summary>Een document van een exemplaar weghalen: bij een type met fases alleen bij corrigeren (toevoegen mag altijd).</summary>
     private bool DocumentOpSlot => InfoMetSlot && !_corrigeren;

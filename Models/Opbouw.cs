@@ -191,6 +191,94 @@ public sealed class StapFaseStand
     }
 }
 
+/// <summary>
+/// Een controlepunt bij een stap van de opbouw (ProductOpbouwControlepunten_MariaDB.sql; wens Peter 2-12-2026): een meting
+/// of controle die de monteur bij het exemplaar vastlegt, met grenzen. Iets anders dan een attribuut van het product: een
+/// controlepunt hoort bij de stap. Een verplicht punt dat leeg is, of een waarde die niet goed is (buiten de grenzen,
+/// "nee"), houdt het afvinken van de stap tegen.
+/// </summary>
+public class OpbouwControlepunt
+{
+    private static readonly System.Globalization.CultureInfo Inv = System.Globalization.CultureInfo.InvariantCulture;
+    private static readonly System.Globalization.CultureInfo Nl = System.Globalization.CultureInfo.GetCultureInfo("nl-NL");
+
+    public int Id { get; set; }
+    public int StapId { get; set; }
+    public int Volgorde { get; set; }
+    public string Naam { get; set; } = "";
+    public string Soort { get; set; } = ControleSoort.Getal;
+    public string Eenheid { get; set; } = "";
+    /// <summary>Soort getal: de grenzen; leeg = geen grens aan die kant.</summary>
+    public decimal? Min { get; set; }
+    public decimal? Max { get; set; }
+    /// <summary>Soort keuze: de mogelijkheden, gescheiden door een puntkomma.</summary>
+    public string Keuzes { get; set; } = "";
+    public bool Verplicht { get; set; } = true;
+    public string Toelichting { get; set; } = "";
+
+    // Bij een exemplaar: wat er is ingevuld.
+    public string Waarde { get; set; } = "";
+    public DateTime? Op { get; set; }
+    public string Door { get; set; } = "";
+
+    public List<string> KeuzeLijst => Keuzes.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
+    public bool Leeg => string.IsNullOrWhiteSpace(Waarde);
+
+    /// <summary>Een getal lezen zoals het getypt wordt: met een komma of een punt.</summary>
+    public static decimal? Getal(string? tekst)
+        => decimal.TryParse((tekst ?? "").Trim().Replace(',', '.'), System.Globalization.NumberStyles.Float, Inv, out var d) ? d : null;
+    public static string Toon(decimal? getal) => getal is decimal d ? d.ToString("0.######", Nl) : "";
+
+    /// <summary>Is deze waarde goed? null = leeg (niets te beoordelen).</summary>
+    public bool? Beoordeel(string? waarde)
+    {
+        var w = (waarde ?? "").Trim();
+        if (w.Length == 0) return null;
+        switch (Soort)
+        {
+            case ControleSoort.JaNee: return w.Equals("ja", StringComparison.OrdinalIgnoreCase);
+            case ControleSoort.Keuze: return KeuzeLijst.Count == 0 || KeuzeLijst.Contains(w, StringComparer.OrdinalIgnoreCase);
+            case ControleSoort.Tekst: return true;
+            default:
+                return Getal(w) is decimal g && (Min is not decimal min || g >= min) && (Max is not decimal max || g <= max);
+        }
+    }
+
+    public bool? Goed => Beoordeel(Waarde);
+    /// <summary>Houdt dit punt het afvinken van de stap tegen? Leeg en verplicht, of ingevuld en niet goed.</summary>
+    public bool HoudtTegen => Leeg ? Verplicht : Goed == false;
+
+    /// <summary>"0,05 – 0,15 mm", "min. 12 Nm", "ja / nee"; voor naast het invulvak.</summary>
+    public string GrensTekst
+    {
+        get
+        {
+            var e = Eenheid.Trim().Length > 0 ? " " + Eenheid.Trim() : "";
+            return Soort switch
+            {
+                ControleSoort.JaNee => "moet ja zijn",
+                ControleSoort.Keuze => "",
+                ControleSoort.Tekst => "",
+                _ => Min is not null && Max is not null ? $"{Toon(Min)} – {Toon(Max)}{e}"
+                   : Min is not null ? $"min. {Toon(Min)}{e}"
+                   : Max is not null ? $"max. {Toon(Max)}{e}" : e.Trim(),
+            };
+        }
+    }
+}
+
+public static class ControleSoort
+{
+    public const string Getal = "getal";
+    public const string JaNee = "janee";
+    public const string Keuze = "keuze";
+    public const string Tekst = "tekst";
+    public static readonly (string Code, string Naam)[] Alle =
+    {
+        (Getal, "getal (meting)"), (JaNee, "ja / nee"), (Keuze, "keuze uit een lijst"), (Tekst, "tekst"),
+    };
+}
+
 public static class OpbouwSoort
 {
     public const string Opbouw = "opbouw";

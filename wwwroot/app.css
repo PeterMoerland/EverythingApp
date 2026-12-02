@@ -1501,6 +1501,26 @@ html[data-thema="donker"] .opb-acties { background: var(--d2); border-color: #2b
 .opb-invul-rij.ontbreekt input { border-color: #e0b04a; background: #fff8e6; }
 .opb-invul-naam { display: flex; flex-wrap: wrap; gap: .3rem; align-items: center; }
 .opb-invul .sam-tabel { margin-top: .2rem; }
+/* invullen bij een stap: attributen aan de stap en controlepunten (2-12-2026) */
+.opb-stapinvul { margin: .15rem 0 .45rem 2.1rem; padding: .35rem .6rem; }
+.opb-invul-rij select { font: inherit; padding: .15rem .3rem; }
+.opb-invul-rij.fout input, .opb-invul-rij.fout select { border-color: #d9534f; background: #fdecea; }
+.opb-invul-rij.fout .uitleg { color: #b3261e; font-weight: 600; }
+.opb-invul-rij .opb-cp-wie { font-weight: 400; color: var(--muted, #6b7280); }
+.boomb-punten { display: flex; flex-direction: column; gap: .3rem; padding: .4rem .6rem .5rem calc(3.4rem + var(--diepte, 0) * 1.5rem); background: #f7f9fc; }
+.boomb-punten-kop { font-size: .85em; font-weight: 600; }
+.boomb-punten-kop .uitleg { font-weight: 400; margin-left: .4rem; }
+.boomb-punt-rij { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; }
+.boomb-punt-rij input:not([type="checkbox"]), .boomb-punt-rij select { font: inherit; padding: .15rem .35rem; border: 1px solid #b9c6d6; border-radius: 4px; background: #fff; color: inherit; }
+.boomb-punt-rij .cp-naam { width: 16rem; }
+.boomb-punt-rij .cp-getal { width: 5rem; }
+.boomb-punt-rij .cp-eenheid { width: 5rem; }
+.boomb-punt-rij .cp-keuzes { width: 16rem; }
+.boomb-punt-rij .cp-toel { flex: 1 1 12rem; min-width: 10rem; }
+html[data-thema="donker"] .opb-invul-rij.fout input, html[data-thema="donker"] .opb-invul-rij.fout select { background: #40201f; border-color: #b0423d; }
+html[data-thema="donker"] .opb-invul-rij.fout .uitleg { color: #f0958f; }
+html[data-thema="donker"] .boomb-punten { background: #1b2a3f; }
+html[data-thema="donker"] .boomb-punt-rij input:not([type="checkbox"]), html[data-thema="donker"] .boomb-punt-rij select { background: #1b2533; border-color: #3a4a5e; }
 .info-slot { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; justify-content: space-between; margin: 0 0 .7rem; padding: .45rem .7rem; border: 1px solid #b9c6d6; border-left-width: 5px; border-radius: 8px; background: #f3f6fa; }
 .info-slot.aan { border-color: #e0b04a; background: #fff8e6; }
 html[data-thema="donker"] .opb-invul { background: var(--d2); border-color: #3a4a5e; }

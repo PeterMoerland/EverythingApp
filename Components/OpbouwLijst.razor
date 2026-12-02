@@ -34,6 +34,12 @@
    toont de aanroeper die blokken via FaseActies (Producten: ExemplaarWerk met AlleenFase); zonder FaseActies en in de
    andere fases staat er alleen welke blokken erbij horen. Het slot zelf zit in ExemplaarWerk (StapFaseStand).
 
+   Invullen bij een stap (2-12-2026, wens Peter): een attribuut kan bij het type ook aan een stap hangen in plaats van aan
+   een hoofdfase; het staat dan onder die stap en een leeg verplicht attribuut houdt het vinkje van de stap tegen. En
+   controlepunten (ProductOpbouwControlepunten_MariaDB.sql): metingen bij een stap met grenzen (OpbouwControlepunt). Een
+   verplicht punt dat leeg is of een waarde die niet goed is houdt het vinkje tegen; de waarde wordt wel bewaard en komt
+   in de historie. Bij "Terug naar een fase" blijven attributen en controlewaarden staan (alleen de vinkjes vervallen).
+
    Elke wijziging komt in de historie; is alles af, dan wordt de knop 'Product gereed' actief die de status van het
    exemplaar omzet. Gebruikt in Half-fabricaten, Producten (Productie) en het tabblad Opbouw bij een exemplaar. De
    regels van de boom staan in Models/Opbouw.cs (OpbouwBoom). *@
@@ -156,6 +162,7 @@ else
                                 <p class="uitleg">Deze fase heeft geen afvinkstappen.@(actief ? " Klik op Fase klaar als het werk van deze fase gedaan is." : "")</p>
                             }
                             @Invullen(f, actief && !Geblokkeerd)
+                            @if (!_boom.IsGroep(f)) { @StapInvullen(f, actief && !Geblokkeerd, metAttributen: false) }
                             @if (_stand.StappenVan(f.Id) is { Count: > 0 } blokken)
                             {
                                 @* de blokken van Programmeren en testen die bij deze fase horen; ook bij een open fout te gebruiken
@@ -341,6 +348,8 @@ else
     private List<StuklijstRegel> _stuklijst = new();      // de regels van de stuklijst die bij een hoofdfase horen
     private List<SamenstellingRegel> _onderdelen = new(); // wat er nu in dit exemplaar zit
     private StapFaseStand _stand = StapFaseStand.Leeg;    // welke blokken van Programmeren en testen bij welke fase horen
+    private List<OpbouwControlepunt> _punten = new();     // de controlepunten van dit type, met wat bij dit exemplaar is ingevuld
+    private const string EerstInvullen = "Eerst invullen wat bij deze stap hoort; een controle die niet goed is houdt de stap tegen (meld dan een fout)";
 
     private bool Geblokkeerd => _blokkades.Any(b => b.Open);
     private string ExemplaarTekst => Exemplaar.Trim().Length > 0 ? Exemplaar.Trim() : "dit exemplaar";
@@ -402,7 +411,9 @@ else
             if (_invulFase)
             {
                 var fases = _boom.Hoofdfases.Select(f => f.Id).ToHashSet();
-                attributen = (await Repo.GetAttributenAsync(ProductId)).Where(a => a.FaseStapId is int f && fases.Contains(f)).ToList();
+                // een attribuut kan bij een hoofdfase horen of bij een stap eronder
+                var inBoom = _boom.Alle.Select(s => s.Id).ToHashSet();
+                attributen = (await Repo.GetAttributenAsync(ProductId)).Where(a => a.FaseStapId is int f && inBoom.Contains(f)).ToList();
                 var heleStuklijst = await Repo.GetStuklijstAsync(ProductNameId);
                 stuklijst = heleStuklijst.Where(s => s.FaseStapId is int f && fases.Contains(f)).ToList();
                 if (stuklijst.Count > 0)
@@ -425,6 +436,14 @@ else
         }
         catch { }
         _stand = stand;
+        var punten = new List<OpbouwControlepunt>();
+        try
+        {
+            if (Opbouw.Beschikbaar && ProductNameId != 0 && _boom.Alle.Count > 0 && await Opbouw.HeeftControlepuntenAsync())
+                punten = await Opbouw.GetControlepuntenAsync(ProductNameId, ProductId);
+        }
+        catch { }
+        _punten = punten;
         // de foto's van open fouten staan er meteen bij; die van opgeloste pas na een klik
         foreach (var b in blokkades.Where(b => b.AantalFotos > 0 && (b.Open || _blokFotos.ContainsKey(b.Id))))
         {
@@ -463,14 +482,16 @@ else
                             <span class="fase-rechts">@(vrij || af ? $"{st.Count(x => x.Klaar)} van {st.Count}" : "op slot")</span>
                         </div>
                         @DocsVan(s)
+                        @StapInvullen(s, vrij)
                         @Tak(_boom.Kinderen(s))
                     </div>
                 }
                 else
                 {
+                    var nogIn = s.Klaar ? 0 : StapOntbreekt(s);
                     <div class="opb-stap @(s.Klaar ? "klaar" : "") @(vrij ? "" : "slot")" @key="s.Id">
-                        <input type="checkbox" class="opb-vink" checked="@s.Klaar" disabled="@(_bezig || !vrij)"
-                               title="@(vrij ? null : SlotReden(s))" @onchange="e => Vink(s, e)" />
+                        <input type="checkbox" class="opb-vink" checked="@s.Klaar" disabled="@(_bezig || !vrij || nogIn > 0)"
+                               title="@(!vrij ? SlotReden(s) : nogIn > 0 ? EerstInvullen : null)" @onchange="e => Vink(s, e)" />
                         <span class="opb-stapnaam">
                             <b>@s.Naam</b>@(s.Moet ? "" : " (optioneel)")
                             @if (s.Omschrijving.Length > 0) { <br /><small class="uitleg">@s.Omschrijving</small> }
@@ -487,6 +508,7 @@ else
                         </span>
                     </div>
                     @DocsVan(s)
+                    @StapInvullen(s, vrij)
                 }
             }
         </div>
@@ -537,6 +559,12 @@ else
         if (!_boom.Vrij(s) || Geblokkeerd)
         {
             _statusFout = SlotReden(s) + ".";
+            await Laad();
+            return;
+        }
+        if (klaar && StapOntbreekt(s) > 0)
+        {
+            _statusFout = EerstInvullen + ".";
             await Laad();
             return;
         }
@@ -836,9 +864,24 @@ else
     private bool HeeftInvullen(OpbouwStap f) => _invulFase && (_attributen.Any(a => a.FaseStapId == f.Id) || _stuklijst.Any(s => s.FaseStapId == f.Id));
     /// <summary>Wat er in deze fase nog ingevuld moet worden: lege verplichte attributen en nog niet gekoppelde halffabricaten.</summary>
     private int OntbreektIn(OpbouwStap f)
-        => !_invulFase ? 0
-         : AttributenVan(f).Count(a => a.Verplicht && string.IsNullOrWhiteSpace(a.Waarde))
-           + StuklijstVan(f).Sum(s => Math.Max(0, s.Aantal - (_verdeling.TryGetValue(s.Id, out var staat) ? staat.Count : 0)));
+        => (!_invulFase ? 0
+            : AttributenVan(f).Count(a => a.Verplicht && string.IsNullOrWhiteSpace(a.Waarde))
+              + StuklijstVan(f).Sum(s => Math.Max(0, s.Aantal - (_verdeling.TryGetValue(s.Id, out var staat) ? staat.Count : 0))))
+           // wat aan de fase zelf of aan een subfase hangt heeft geen eigen vinkje: dat telt hier
+           + _punten.Count(p => p.StapId == f.Id && p.HoudtTegen)
+           + _boom.Nakomelingen(f).Where(_boom.IsGroep).Sum(StapOntbreekt);
+    /// <summary>Wat er bij een stap nog ingevuld moet worden voor hij afgevinkt kan: lege verplichte attributen, en controlepunten die leeg en verplicht of niet goed zijn.</summary>
+    private int StapOntbreekt(OpbouwStap s)
+        => (_invulFase ? _attributen.Count(a => a.FaseStapId == s.Id && a.Verplicht && string.IsNullOrWhiteSpace(a.Waarde)) : 0)
+           + _punten.Count(p => p.StapId == s.Id && p.HoudtTegen);
+    /// <summary>De hoofdfase waar een item onder valt (voor de kolom Fase in de historie); null bij een type zonder fases.</summary>
+    private int? FaseIdVan(OpbouwStap s)
+    {
+        if (!_boom.MetFases) return null;
+        var wortel = s;
+        while (_boom.Ouder(wortel) is { } o) wortel = o;
+        return wortel.Id;
+    }
     /// <summary>Per regel van de stuklijst de exemplaren die daar staan (StuklijstRegel.Verdeel).</summary>
     private Dictionary<int, List<SamenstellingRegel>> _verdeling = new();
 
@@ -851,24 +894,7 @@ else
                 <div class="opb-invul-kop">@(vrij ? "Invullen in deze fase" : "Ingevuld in deze fase")</div>
                 @foreach (var a in attributen)
                 {
-                    var leeg = string.IsNullOrWhiteSpace(a.Waarde);
-                    <div class="opb-invul-rij @(a.Verplicht && leeg ? "ontbreekt" : "")" @key="a.Id">
-                        <span class="opb-invul-naam">
-                            @a.Attribuut
-                            @if (a.Verplicht) { <span class="tl-vlag">verplicht</span> }
-                            @if (a.Bron.Length > 0) { <span class="opb-chip" title="Wordt ook automatisch gevuld bij het uitlezen (Programmeren en testen)">automatisch</span> }
-                        </span>
-                        @if (vrij)
-                        {
-                            <input value="@a.Waarde" maxlength="45" disabled="@_bezig" placeholder="@(a.Verplicht ? "invullen" : "")"
-                                   title="@(a.Opmerking.Length > 0 ? a.Opmerking : null)" @onchange="e => ZetAttribuut(f, a, e)" />
-                        }
-                        else
-                        {
-                            <b title="@(a.Opmerking.Length > 0 ? a.Opmerking : null)">@(leeg ? "—" : a.Waarde)</b>
-                        }
-                        <span class="uitleg">@a.Eenheid</span>
-                    </div>
+                    @AttribuutRij(f, a, vrij)
                 }
                 @if (StuklijstVan(f).Count > 0)
                 {
@@ -879,16 +905,131 @@ else
         }
     };
 
-    /// <summary>Een attribuut invullen in zijn fase; alleen in de actieve fase en niet als de opbouw op slot staat.</summary>
+    /// <summary>Eén attribuut om in te vullen, bij een hoofdfase of bij een stap.</summary>
+    private RenderFragment AttribuutRij(OpbouwStap f, ProductAttribuut a, bool vrij) => __builder =>
+    {
+        var leeg = string.IsNullOrWhiteSpace(a.Waarde);
+        <div class="opb-invul-rij @(a.Verplicht && leeg ? "ontbreekt" : "")" @key="a.Id">
+            <span class="opb-invul-naam">
+                @a.Attribuut
+                @if (a.Verplicht) { <span class="tl-vlag">verplicht</span> }
+                @if (a.Bron.Length > 0) { <span class="opb-chip" title="Wordt ook automatisch gevuld bij het uitlezen (Programmeren en testen)">automatisch</span> }
+            </span>
+            @if (vrij)
+            {
+                <input value="@a.Waarde" maxlength="45" disabled="@_bezig" placeholder="@(a.Verplicht ? "invullen" : "")"
+                       title="@(a.Opmerking.Length > 0 ? a.Opmerking : null)" @onchange="e => ZetAttribuut(f, a, e)" />
+            }
+            else
+            {
+                <b title="@(a.Opmerking.Length > 0 ? a.Opmerking : null)">@(leeg ? "—" : a.Waarde)</b>
+            }
+            <span class="uitleg">@a.Eenheid</span>
+        </div>
+    };
+
+    /// <summary>Wat er bij een stap wordt ingevuld: de attributen die aan de stap hangen en de controlepunten.</summary>
+    private RenderFragment StapInvullen(OpbouwStap s, bool vrij, bool metAttributen = true) => __builder =>
+    {
+        var attributen = metAttributen && _invulFase && !_boom.IsHoofdfase(s) ? AttributenVan(s) : new List<ProductAttribuut>();
+        var punten = _punten.Where(p => p.StapId == s.Id).ToList();
+        if (attributen.Count + punten.Count > 0)
+        {
+            <div class="opb-invul opb-stapinvul">
+                @foreach (var a in attributen)
+                {
+                    @AttribuutRij(s, a, vrij)
+                }
+                @foreach (var p in punten)
+                {
+                    var fout = !p.Leeg && p.Goed == false;
+                    var tip = p.Toelichting.Length > 0 ? p.Toelichting : null;
+                    <div class="opb-invul-rij @(p.Leeg && p.Verplicht ? "ontbreekt" : "") @(fout ? "fout" : "")" @key="@("c" + p.Id)">
+                        <span class="opb-invul-naam" title="@tip">
+                            <span class="opb-chip">controle</span> @p.Naam
+                            @if (p.Verplicht) { <span class="tl-vlag">verplicht</span> }
+                        </span>
+                        @if (!vrij)
+                        {
+                            <b title="@tip">@(p.Leeg ? "—" : p.Waarde)</b>
+                        }
+                        else if (p.Soort == ControleSoort.JaNee || p.Soort == ControleSoort.Keuze)
+                        {
+                            var keuzes = p.Soort == ControleSoort.JaNee ? new List<string> { "ja", "nee" } : p.KeuzeLijst;
+                            if (!p.Leeg && !keuzes.Contains(p.Waarde, StringComparer.OrdinalIgnoreCase)) keuzes.Add(p.Waarde);
+                            <select disabled="@_bezig" title="@tip" @onchange="e => ZetControle(s, p, e)">
+                                <option value="" selected="@p.Leeg">@(p.Verplicht ? "— kies —" : "")</option>
+                                @foreach (var k in keuzes)
+                                {
+                                    <option value="@k" selected="@string.Equals(k, p.Waarde, StringComparison.OrdinalIgnoreCase)">@k</option>
+                                }
+                            </select>
+                        }
+                        else
+                        {
+                            <input value="@p.Waarde" maxlength="100" disabled="@_bezig" title="@tip"
+                                   inputmode="@(p.Soort == ControleSoort.Getal ? "decimal" : null)"
+                                   placeholder="@(p.Verplicht ? (p.Soort == ControleSoort.Getal ? "meten" : "invullen") : "")" @onchange="e => ZetControle(s, p, e)" />
+                        }
+                        <span class="uitleg">
+                            @p.GrensTekst@(fout ? (p.GrensTekst.Length > 0 ? " · " : "") + "niet goed" : "")
+                            @if (!p.Leeg && p.Op is { } op) { <span class="opb-cp-wie"> · @op.ToString("dd-MM HH:mm")@(p.Door.Length > 0 ? " " + p.Door : "")</span> }
+                        </span>
+                    </div>
+                }
+            </div>
+        }
+    };
+
+    /// <summary>
+    /// Een controlepunt invullen. De waarde wordt altijd bewaard (ook als hij niet goed is: dat is juist wat je wilt weten)
+    /// en komt in de historie; een stap die al afgevinkt was en nu niet meer klopt, gaat weer open.
+    /// </summary>
+    private async Task ZetControle(OpbouwStap s, OpbouwControlepunt p, ChangeEventArgs e)
+    {
+        var nieuw = ((string?)e.Value ?? "").Trim();
+        if (nieuw == p.Waarde.Trim() || _bezig) return;
+        _statusFout = null;
+        if (!_boom.Vrij(s) || Geblokkeerd)
+        {
+            _statusFout = Geblokkeerd ? "Op slot: er staat een fout open." : SlotReden(s) + ".";
+            await Laad();
+            return;
+        }
+        _bezig = true;
+        try
+        {
+            var goed = p.Beoordeel(nieuw);
+            await Opbouw.ZetControlewaardeAsync(ProductId, p.Id, nieuw, goed, Ik.WerknemerId);
+            var eenheid = p.Soort == ControleSoort.Getal && p.Eenheid.Trim().Length > 0 ? " " + p.Eenheid.Trim() : "";
+            var naam = _boom.IsHoofdfase(s) ? p.Naam : $"{Pad(s)} › {p.Naam}";
+            await Repo.VoegHistorieToeAsync(ProductId,
+                nieuw.Length == 0 ? $"Controle '{naam}': gewist"
+                : $"Controle '{naam}': {nieuw}{eenheid}{(goed == false ? " — niet goed" + (p.GrensTekst.Length > 0 ? $" ({p.GrensTekst})" : "") : "")}",
+                ProductVelden.HistorieLevensloop, Ik.WerknemerId, uitkomst: goed, faseId: FaseIdVan(s));
+            if (s.Klaar && !_boom.IsHoofdfase(s) && !_boom.IsGroep(s) && (goed == false || (nieuw.Length == 0 && p.Verplicht)))
+            {
+                await Opbouw.ZetStatusAsync(ProductId, s.Id, false, Ik.WerknemerId);
+                await Repo.VoegHistorieToeAsync(ProductId, $"Opbouw: '{Pad(s)}' teruggezet naar niet klaar (controle '{p.Naam}' niet goed)",
+                    ProductVelden.HistorieLevensloop, Ik.WerknemerId, faseId: FaseIdVan(s));
+            }
+            await Laad();
+            await OpGewijzigd.InvokeAsync();
+        }
+        catch (Exception ex) { _statusFout = "Opslaan mislukt: " + ex.Message; }
+        finally { _bezig = false; }
+    }
+
+    /// <summary>Een attribuut invullen in zijn fase of bij zijn stap; alleen als daar nu gewerkt mag worden en de opbouw niet op slot staat.</summary>
     private async Task ZetAttribuut(OpbouwStap f, ProductAttribuut a, ChangeEventArgs e)
     {
         var nieuw = ((string?)e.Value ?? "").Trim();
         var oud = a.Waarde.Trim();
         if (nieuw == oud || _bezig) return;
         _statusFout = null;
-        if (f.Id != _boom.ActieveFase?.Id || Geblokkeerd)
+        if (!_boom.Vrij(f) || Geblokkeerd)
         {
-            _statusFout = Geblokkeerd ? "Op slot: er staat een fout open." : "Dit attribuut hoort bij een fase die nu niet actief is.";
+            _statusFout = Geblokkeerd ? "Op slot: er staat een fout open." : "Dit attribuut hoort bij een fase of stap die nu niet aan de beurt is.";
             await Laad();
             return;
         }
@@ -900,7 +1041,7 @@ else
             var eenheid = a.Eenheid.Trim().Length > 0 ? " " + a.Eenheid.Trim() : "";
             await Repo.VoegHistorieToeAsync(ProductId,
                 oud.Length > 0 ? $"{a.Attribuut}: {oud} → {(nieuw.Length > 0 ? nieuw + eenheid : "(leeg)")}" : $"{a.Attribuut}: {nieuw}{eenheid}",
-                ProductVelden.HistorieAttributen, Ik.WerknemerId, faseId: f.Id);
+                ProductVelden.HistorieAttributen, Ik.WerknemerId, faseId: FaseIdVan(f));
             await Laad();
             await OpGewijzigd.InvokeAsync();
         }

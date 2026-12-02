@@ -688,6 +688,29 @@ i.v.m. 1Password".
   recept bij). **Aanname**: posities in 0x6010:1 en :2, INT, -512..512. Getoetst: de stap zonder hardware
   (scratchpad `totstop_toets.py`); **niet getest**: de meter in het venster, het recept op een echte Swivel, en of
   de werker na Stop binnen 8 s klaar is.
+- **Opbouw: invullen bij een stap en controlepunten** (wens Peter 2-12-2026; stap 1 en 2 van het plan voor de
+  werkinstructie, zie hieronder wat nog komt). **Attribuut bij een stap**: `ProductNameAttributes.FaseStapID` mag nu
+  ook een stap zijn (geen nieuw script); Producten ▸ type ▸ Attributen, kolom "Invullen in fase of stap" (de stappen
+  ingesprongen onder hun fase, `StapPad`), `FaseVan` geeft dan "2 · Fase › stap" en het attribuut staat op Info op
+  slot. `OpbouwLijst`: attributen waarvan de FaseStapId ergens in de boom zit; onder de stap `StapInvullen`
+  (`AttribuutRij` is gedeeld met de fase), `StapOntbreekt(s)` houdt het vinkje tegen (ook in `Vink`), wat aan een
+  subfase hangt telt in `OntbreektIn` van de hoofdfase, historie met de hoofdfase (`FaseIdVan`). **Controlepunten**:
+  tabellen `ProductOpbouwControlepunten` (bij een stap: Naam, Soort getal/janee/keuze/tekst, Eenheid, Min, Max,
+  Keuzes, Verplicht, Toelichting) en `ProductOpbouwControlewaarden` (per exemplaar; een lege waarde = regel weg),
+  script **`ProductOpbouwControlepunten_MariaDB.sql`** (zelf draaien; zonder de tabellen is de menukeuze grijs met
+  de naam van het script). Model `OpbouwControlepunt`/`ControleSoort` in `Models/Opbouw.cs` (`Beoordeel`,
+  `HoudtTegen`, `GrensTekst`; een getal mag met komma of punt), `IOpbouwRepository` (`HeeftControlepuntenAsync`,
+  `GetControlepuntenAsync`, `BewaarControlepuntAsync`, `VerwijderControlepuntAsync`, `ZetControlewaardeAsync`).
+  Beheer in `OpbouwBoomBewerker` (rechtermuisknop op een stap ▸ Controlepunten…, regeltje `boomb-punten` zoals de
+  documenten, vlag "✓ n"); invullen in `OpbouwLijst.ZetControle`: de waarde wordt altijd bewaard, ook als hij niet
+  goed is, met een historieregel (uitkomst goed/fout); een stap die al af was en nu niet meer klopt gaat weer open.
+  Bij "Terug naar een fase" blijven attributen en controlewaarden staan. **Bekeken lokaal**: de build, het menu
+  (grijs zonder tabellen) en de opbouwtab van een exemplaar. **Niet getest**: alles wat de tabellen nodig heeft
+  (beheer, invullen, tegenhouden, historie) en een attribuut aan een stap bij een exemplaar (MPR-1 heeft geen
+  attributen; koppelen is schrijven). **Bewust nog niet**: foto bij een controlepunt, bevestigen door een tweede
+  persoon, een overzicht van meetwaarden over exemplaren. **Volgende stappen van het plan**: 3 = groot sleepscherm
+  (stuklijst links, opbouwboom rechts, gereedschap en hulpstukken), 4 = vergelijken na een Inventor-import,
+  5 = animaties en koppeling met Test PCB.
 - **Kleine verbeteringen 2-12-2026** (wensen Peter, commit `bff1d2b`): **Planning**: de lineaal (`.plb-lineaal`) kreeg
   `bottom: 0` van een bord dat zelf schuift en stopte dus onderaan het scherm; `mdePlan.lineaal` (App.razor) zet nu
   de hoogte op `bord.scrollHeight` (eerst op 0, anders meet hij zichzelf mee), en de knop Lineaal is paars zolang hij

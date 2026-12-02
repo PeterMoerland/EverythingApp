@@ -10,7 +10,9 @@
    - slepen met de greep ⠿: boven of onder een rij loslaten = ervoor of erna, op een rij = eronder hangen;
    - sneltoetsen: Ctrl+Enter nieuw item hierna, Ctrl+Shift+Enter nieuw item eronder, Alt+Shift+←/→ uit- en inspringen,
      Alt+↑/↓ schuiven, ↑/↓ naar de rij erboven of eronder;
-   - rechtermuisknop (of ⋯) voor de rest: verplicht, op volgorde, documenten, verwijderen.
+   - rechtermuisknop (of ⋯) voor de rest: verplicht, op volgorde, documenten, controlepunten, verwijderen.
+   Controlepunten (2-12-2026, ProductOpbouwControlepunten_MariaDB.sql): bij een stap de metingen die de monteur bij het
+   exemplaar vastlegt (OpbouwControlepunt in Models/Opbouw.cs); het regeltje eronder werkt zoals dat van de documenten.
    Het browserdeel staat in App.razor (window.mdeBoomBewerk); de regels van de boom in Models/Opbouw.cs. Alles wordt meteen
    opgeslagen; na een wijziging in de opbouw vraagt dit onderdeel de pagina om de boom opnieuw te laden (OpGewijzigd). *@
 
@@ -65,6 +67,11 @@
                 <button role="menuitem" title="Een verplichte stap moet af zijn voordat de fase klaar kan" @onclick="@(() => Doe(ms.Id, "verplicht"))"><span>@(ms.Moet ? "☑" : "☐") Verplicht</span></button>
             }
             <button role="menuitem" @onclick="@(() => Doe(ms.Id, "docs"))"><span>📎 Documenten met uitleg…</span>@if (ms.AantalDocumenten > 0) { <kbd>@ms.AantalDocumenten</kbd> }</button>
+            @if (!mGroep && !mHoofd)
+            {
+                <button role="menuitem" disabled="@(!_puntenAan)" @onclick="@(() => Doe(ms.Id, "punten"))"
+                        title="@(_puntenAan ? "Metingen en controles die de monteur bij deze stap vastlegt, met grenzen" : "Draai eerst het script ProductOpbouwControlepunten_MariaDB.sql")"><span>✓ Controlepunten…</span>@if (PuntenVan(ms).Count > 0) { <kbd>@PuntenVan(ms).Count</kbd> }</button>
+            }
             <hr />
             <button role="menuitem" class="gevaar" @onclick="@(() => Doe(ms.Id, "verwijder"))"><span>Verwijderen…</span></button>
         </div>
@@ -94,6 +101,13 @@
     private int? _docsVan;                                 // item waarvan de documenten open staan
     private List<Bestand> _docs = new();
     private string _status = "";
+    private bool _puntenAan;                               // de tabellen voor controlepunten zijn er
+    private bool _laadPunten;
+    private List<OpbouwControlepunt> _punten = new();      // alle controlepunten van dit type
+    private int? _puntenVan;                               // stap waarvan de controlepunten open staan
+
+    private List<OpbouwControlepunt> PuntenVan(OpbouwStap s) => _punten.Where(p => p.StapId == s.Id).ToList();
+    private static string Tekst(ChangeEventArgs e) => ((string?)e.Value ?? string.Empty).Trim();
 
     private static readonly System.Globalization.CultureInfo Inv = System.Globalization.CultureInfo.InvariantCulture;
     private static string Px(double x) => ((int)Math.Max(0, x)).ToString(Inv) + "px";
@@ -108,6 +122,69 @@
         if (_type == ProductNameId) return;
         _type = ProductNameId;
         _dicht.Clear(); _gekozen = null; _focusNa = null; _menu = null; _docsVan = null; _docs = new(); _status = "";
+        _puntenVan = null; _punten = new(); _laadPunten = true;
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (!_laadPunten) return;
+        _laadPunten = false;
+        await LaadPunten();
+    }
+
+    private async Task LaadPunten()
+    {
+        try
+        {
+            _puntenAan = Opbouw.Beschikbaar && await Opbouw.HeeftControlepuntenAsync();
+            _punten = _puntenAan && ProductNameId != 0 ? await Opbouw.GetControlepuntenAsync(ProductNameId) : new();
+        }
+        catch { _puntenAan = false; _punten = new(); }
+    }
+
+    // ---- controlepunten bij een stap ----
+
+    private async Task NieuwPunt(OpbouwStap s)
+    {
+        await _slot.WaitAsync();
+        try
+        {
+            await Opbouw.BewaarControlepuntAsync(new OpbouwControlepunt { StapId = s.Id, Naam = "Nieuw controlepunt" });
+            await LaadPunten();
+            _status = $"Controlepunt toegevoegd · {DateTime.Now:HH:mm:ss}";
+        }
+        catch (Exception ex) { await Fout("Toevoegen mislukt: " + ex.Message); }
+        finally { _slot.Release(); }
+    }
+
+    private async Task ZetPunt(OpbouwControlepunt p, Action<OpbouwControlepunt> zet)
+    {
+        await _slot.WaitAsync();
+        try
+        {
+            zet(p);
+            if (p.Naam.Length == 0) p.Naam = "Controlepunt";
+            await Opbouw.BewaarControlepuntAsync(p);
+            _status = $"Opgeslagen · {DateTime.Now:HH:mm:ss}";
+        }
+        catch (Exception ex) { await Fout("Opslaan mislukt: " + ex.Message); await LaadPunten(); }
+        finally { _slot.Release(); }
+    }
+
+    private async Task VerwijderPunt(OpbouwControlepunt p)
+    {
+        bool ja;
+        try { ja = await JS.InvokeAsync<bool>("mdeBevestig", $"Controlepunt '{p.Naam}' verwijderen? Wat bij bestaande exemplaren is ingevuld gaat mee (het blijft wel in de historie staan)."); } catch { ja = false; }
+        if (!ja) return;
+        await _slot.WaitAsync();
+        try
+        {
+            await Opbouw.VerwijderControlepuntAsync(p.Id);
+            await LaadPunten();
+            _status = $"Verwijderd · {DateTime.Now:HH:mm:ss}";
+        }
+        catch (Exception ex) { await Fout("Verwijderen mislukt: " + ex.Message); }
+        finally { _slot.Release(); }
     }
 
     protected override async Task OnAfterRenderAsync(bool eerste)
@@ -181,6 +258,10 @@
                         {
                             <button class="boomb-vlag" tabindex="-1" title="Documenten met uitleg" @onclick="@(() => Doe(s.Id, "docs"))">📎 @s.AantalDocumenten</button>
                         }
+                        @if (PuntenVan(s).Count > 0 || _puntenVan == s.Id)
+                        {
+                            <button class="boomb-vlag" tabindex="-1" title="Controlepunten: wat de monteur bij deze stap meet of controleert" @onclick="@(() => Doe(s.Id, "punten"))">✓ @PuntenVan(s).Count</button>
+                        }
                     </span>
                     <button class="boomb-meer" tabindex="-1" title="Meer (of rechtermuisknop)" @onclick="e => OpenMenu(s.Id, e.ClientX, e.ClientY)">⋯</button>
                 </div>
@@ -198,6 +279,49 @@
                         @if (_docs.Count == 0) { <span class="uitleg">Nog geen documenten bij dit item.</span> }
                         <InputFile OnChange="e => UploadDoc(s, e)" multiple />
                         <button class="klein" @onclick="() => _docsVan = null">Sluiten</button>
+                    </div>
+                }
+                @if (_puntenVan == s.Id)
+                {
+                    <div class="boomb-punten" style="--diepte:@diepte">
+                        <div class="boomb-punten-kop">Controlepunten <span class="uitleg">de monteur vult ze bij het exemplaar onder deze stap in. Verplicht en leeg, of niet goed (buiten de grenzen, "nee"), houdt het vinkje tegen.</span></div>
+                        @foreach (var p in PuntenVan(s))
+                        {
+                            <div class="boomb-punt-rij" @key="p.Id">
+                                <input class="cp-naam" value="@p.Naam" maxlength="80" placeholder="wat wordt gemeten of gecontroleerd"
+                                       @onchange="@(e => ZetPunt(p, x => x.Naam = Tekst(e)))" />
+                                <select title="Soort" @onchange="@(e => ZetPunt(p, x => x.Soort = Tekst(e)))">
+                                    @foreach (var soort in ControleSoort.Alle)
+                                    {
+                                        <option value="@soort.Code" selected="@(p.Soort == soort.Code)">@soort.Naam</option>
+                                    }
+                                </select>
+                                @if (p.Soort == ControleSoort.Getal)
+                                {
+                                    <input class="cp-getal" value="@OpbouwControlepunt.Toon(p.Min)" placeholder="min" title="Ondergrens; leeg = geen"
+                                           @onchange="@(e => ZetPunt(p, x => x.Min = OpbouwControlepunt.Getal(Tekst(e))))" />
+                                    <input class="cp-getal" value="@OpbouwControlepunt.Toon(p.Max)" placeholder="max" title="Bovengrens; leeg = geen"
+                                           @onchange="@(e => ZetPunt(p, x => x.Max = OpbouwControlepunt.Getal(Tekst(e))))" />
+                                    <input class="cp-eenheid" value="@p.Eenheid" maxlength="20" placeholder="eenheid"
+                                           @onchange="@(e => ZetPunt(p, x => x.Eenheid = Tekst(e)))" />
+                                }
+                                else if (p.Soort == ControleSoort.Keuze)
+                                {
+                                    <input class="cp-keuzes" value="@p.Keuzes" maxlength="300" placeholder="mogelijkheden, gescheiden door ;"
+                                           @onchange="@(e => ZetPunt(p, x => x.Keuzes = Tekst(e)))" />
+                                }
+                                <label class="vink" title="Een verplicht controlepunt moet ingevuld zijn voor de stap afgevinkt kan worden">
+                                    <input type="checkbox" checked="@p.Verplicht" @onchange="@(e => ZetPunt(p, x => x.Verplicht = e.Value is true))" /> verplicht
+                                </label>
+                                <input class="cp-toel" value="@p.Toelichting" maxlength="300" placeholder="toelichting voor de monteur (wolkje)"
+                                       @onchange="@(e => ZetPunt(p, x => x.Toelichting = Tekst(e)))" />
+                                <button class="klein rood" title="Verwijderen" @onclick="() => VerwijderPunt(p)">✕</button>
+                            </div>
+                        }
+                        <div class="btngroup">
+                            <button class="klein" @onclick="() => NieuwPunt(s)">+ Controlepunt</button>
+                            <button class="klein" @onclick="() => _puntenVan = null">Sluiten</button>
+                        </div>
                     </div>
                 }
                 @if (groep && !dicht)
@@ -295,6 +419,7 @@
                     }
                     break;
                 case "docs": if (s is not null) await ToonDocs(s); break;
+                case "punten": if (s is not null && _puntenAan) _puntenVan = _puntenVan == s.Id ? null : s.Id; break;
                 case "verwijder": if (s is not null) await Verwijder(s); break;
             }
         }
@@ -404,8 +529,8 @@
         var eronder = Boom.Nakomelingen(s).ToList();
         var naam = s.Naam.Length > 0 ? s.Naam : "(zonder naam)";
         var vraag = eronder.Count > 0
-            ? $"'{naam}' verwijderen, met de {eronder.Count} item(s) die eronder hangen? De vinkjes van bestaande exemplaren gaan mee."
-            : $"'{naam}' verwijderen? De vinkjes van bestaande exemplaren voor dit item gaan mee.";
+            ? $"'{naam}' verwijderen, met de {eronder.Count} item(s) die eronder hangen? De vinkjes en controlewaarden van bestaande exemplaren gaan mee."
+            : $"'{naam}' verwijderen? De vinkjes en controlewaarden van bestaande exemplaren voor dit item gaan mee.";
         bool ja;
         try { ja = await JS.InvokeAsync<bool>("mdeBevestig", vraag); } catch { ja = false; }
         if (!ja) return;
@@ -416,6 +541,8 @@
         foreach (var item in eronder.Prepend(s))
             foreach (var d in await WnRepo.GetBestandenAsync(OpbouwStore.Stap, item.Id)) { try { await Store.VerwijderAsync(d.FileStoreId); } catch { } }
         await Opbouw.VerwijderStapAsync(s.Id);
+        _punten.RemoveAll(p => p.StapId == s.Id || eronder.Any(x => x.Id == p.StapId));      // gaan in de database vanzelf mee
+        if (_puntenVan is int pv && Vind(pv) is null) _puntenVan = null;
         if (_docsVan is int open && (open == s.Id || eronder.Any(e => e.Id == open))) { _docsVan = null; _docs = new(); }
         _gekozen = volgende?.Id; _focusNa = volgende?.Id;
         await Herlaad("Verwijderd");
