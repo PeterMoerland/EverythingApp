@@ -640,7 +640,7 @@ i.v.m. 1Password".
   de Python-berekening met een testsleutel (zelfde codes); **niet getest** met de echte sleutel, de echte tabel en
   het recht.
 - **Tools ▸ Licenties ▸ Padplanning** (2-12-2026, opzet van Arnold `LICENSE-WEB-SPEC.md`, buiten de repo; script
-  **`LicentiesPadplanning_MariaDB.sql`**, zelf draaien, **nog niet gedraaid**): de License Manager van MPR
+  **`LicentiesPadplanning_MariaDB.sql`**, door Peter gedraaid op 2-12-2026): de License Manager van MPR
   PathPlanning in de app, `?product=padplanning`. `Services/PadplanningLicenties.cs` (singleton; alle regels, geen
   WPF/Blazor) en `Components/PadplanningLicentieBeheer.razor` (tabs Klanten, Aanvraag innemen, Alle machines,
   Logboek, Sleutels; parameter `Beheer` = Directie). Tabellen `PpLic*` (klant › project › machine › pc, aanvragen,
@@ -657,7 +657,7 @@ i.v.m. 1Password".
     `Licenties:PadplanningSleutels:<KeyId>` = de privésleutel **onversleuteld** (Base64 op een regel, PKCS#8 of EC,
     of PEM); dan ondertekent de app zonder wachtwoord (`SleutelInInstellingen`, `LeesSleutel`) en is het recht
     Licenties de enige drempel. Staat een KeyId er niet, dan geldt de route hieronder (bestand + wachtwoord).
-    Lokaal getest met een eigen testsleutel; niet met de echte.
+    Lokaal getest met een eigen testsleutel; door Peter met de echte sleutel in gebruik genomen (2-12-2026).
   - **Sleutel als bestand**: het versleutelde bestand `<Licenties:PadplanningMap>\keys\<KeyId>.key` op de server; het
     wachtwoord typt de gebruiker en gaat alleen mee met de aanroep (`GeefUitAsync`), staat nergens. Na het
     ondertekenen controleert de dienst met de publieke sleutel voor er iets bewaard wordt. Een oude actieve licentie
@@ -672,9 +672,12 @@ i.v.m. 1Password".
   - **Getest lokaal in geheugenmodus** (`Licenties:Geheugen`, kopie van de gegevens zonder `keys`): overzetten
     (2/4/8/12/17/14/2/86, alle 14 nagerekend), machinekaart, testsleutel maken, aanvraag innemen met
     waarschuwingen, fout wachtwoord, volledige licentie ondertekenen en narekenen, Alle machines, Logboek.
-    **Niet getest:** alles tegen de echte database (de MySQL-kant van `Wijzig` en `LaadAsync` heeft nooit gedraaid),
-    ondertekenen met de echte sleutel, of de applicatie een hier gemaakte licentie aanneemt, proeflicentie en
-    vervangen, status wijzigen, de wijzigvensters, downloaden en CSV, donker thema, het recht.
+  - **In gebruik sinds 2-12-2026**: Peter heeft het script gedraaid, overgezet (13:01; in de database nagekeken:
+    2/4/8/12/17/14/2 en 87 logregels, bij alle 14 licenties klopt de SHA-256 van de payload en staat de
+    handtekening in het bestand), de echte sleutel in appsettings.json gezet en een licentie uitgegeven die in de
+    applicatie werkt ("getest en het werkt"). Het bureaubladprogramma hoort daarmee niet meer gebruikt te worden.
+    **Door mij niet getest:** proeflicentie vervangen, status wijzigen, de wijzigvensters, CSV, donker thema, en
+    het recht voor iemand zonder Directie.
 - **Wiki, fase 1** (opzet van Freek, prototype `wiki_prototype.html` buiten de repo; 25-11-2026; script
   **`Wiki_MariaDB.sql`**, zelf draaien): menu **Wiki** (`/wiki`, `Components/Pages/WikiPagina.razor`,
   `Services/Wiki.cs`, singleton; `Wiki:Geheugen` = alles in het geheugen). **Besluiten gebruiker:** de database is
