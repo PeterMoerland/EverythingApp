@@ -1066,6 +1066,35 @@ html[data-thema="donker"] .tegel.nog-niet .tegel-icoon { background: rgba(255,25
 
 /* schakelaar licht/donker in de topbalk (geldt in beide weergaven) */
 .themaknop { padding: .3rem .55rem; font-size: 1rem; line-height: 1; }
+/* ===== Kerst (2-12-2026, wwwroot/kerst.js): alleen van 1 december t/m 1 januari (html.kerst-tijd) en alleen als het
+   aan staat (html.kerst). Muts op het logo, sneeuw (een doek) en lampjes onder de bovenbalk. ===== */
+.kerstknop { display: none; color: #4a7fb5; }
+html.kerst-tijd .kerstknop { display: inline-block; }
+html.kerst-tijd:not(.kerst) .kerstknop { color: #999; opacity: .7; }
+.kerst-sneeuw { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; z-index: 40; }
+html.kerst .sidebar .logo { position: relative; overflow: visible; font-size: 0; }
+html.kerst .sidebar .logo::after { content: ""; position: absolute; left: -.55rem; top: -.95rem; width: 2.7rem; height: 2.36rem;
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 56'%3E%3Cpath d='M9 41C11 19 25 6 43 7c8 0 14 6 17 15l-6 3c-3-6-7-8-12-6 7 6 11 14 12 22z' fill='%23d5202a'/%3E%3Cpath d='M9 41C11 24 20 12 33 8c-9 8-13 19-14 33z' fill='%23b0151e'/%3E%3Crect x='3' y='38' width='56' height='13' rx='6.5' fill='%23fff' stroke='%23c9d3de' stroke-width='1.2'/%3E%3Ccircle cx='58' cy='26' r='6' fill='%23fff' stroke='%23c9d3de' stroke-width='1.2'/%3E%3C/svg%3E") no-repeat center / contain; transform: rotate(-16deg); pointer-events: none; }
+/* de slinger: een draad met om en om twee groepen lampjes, die elkaar afwisselen */
+html.kerst .shell-top { position: relative; }
+html.kerst .shell-top::before, html.kerst .shell-top::after { content: ""; position: absolute; left: 0; right: 0; top: 100%; height: 13px;
+    pointer-events: none; z-index: 5; background-repeat: repeat-x; background-size: 120px 13px; }
+html.kerst .shell-top::before {
+    background-image: radial-gradient(circle at 15px 7px, #e5352b 0 3.5px, rgba(229,53,43,.28) 4.5px, transparent 7px),
+                      radial-gradient(circle at 75px 7px, #2f9e4a 0 3.5px, rgba(47,158,74,.28) 4.5px, transparent 7px),
+                      linear-gradient(#6b7785, #6b7785);
+    background-size: 120px 13px, 120px 13px, 100% 1px; background-position: 0 0, 0 0, 0 1px; background-repeat: repeat-x, repeat-x, no-repeat;
+    animation: kerst-lamp-a 2.8s ease-in-out infinite; }
+html.kerst .shell-top::after {
+    background-image: radial-gradient(circle at 45px 7px, #f2b705 0 3.5px, rgba(242,183,5,.3) 4.5px, transparent 7px),
+                      radial-gradient(circle at 105px 7px, #3b82d6 0 3.5px, rgba(59,130,214,.28) 4.5px, transparent 7px);
+    animation: kerst-lamp-b 2.8s ease-in-out infinite; }
+@keyframes kerst-lamp-a { 0%, 100% { opacity: 1; } 50% { opacity: .45; } }
+@keyframes kerst-lamp-b { 0%, 100% { opacity: .45; } 50% { opacity: 1; } }
+/* er is iets bewaard: de lampjes knipperen even snel */
+html.kerst.kerst-flits .shell-top::before, html.kerst.kerst-flits .shell-top::after { animation-duration: .36s; filter: brightness(1.25) saturate(1.3); }
+@media (prefers-reduced-motion: reduce) { html.kerst .shell-top::before, html.kerst .shell-top::after { animation: none; opacity: .9; } }
+@media print { .kerst-sneeuw, html.kerst .shell-top::before, html.kerst .shell-top::after, html.kerst .sidebar .logo::after { display: none !important; } }
 
 /* ===== inkomende facturen ===== */
 .factuurknoppen { flex-wrap: wrap; gap: .3rem; margin: .5rem 0 .2rem; }

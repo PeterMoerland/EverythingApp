@@ -97,6 +97,10 @@
                 <a class="uitlogknop" href="login" title="Inloggen met Google">Inloggen</a>
             }
             <button class="kioskknop" title="Volledig scherm" @onclick="KioskAan">⛶ Volledig scherm</button>
+            @* Kerst (wwwroot/kerst.js): alleen te zien van 1 december tot en met 1 januari (html.kerst-tijd); zet sneeuw,
+               muts en lampjes aan of uit in deze browser. Op een gedeelde werkplek staat het uit tot iemand het aanzet. *@
+            <button type="button" class="themaknop kerstknop" data-werkplek="@(Ik.IsWerkplek ? "1" : "0")" title="Kerst aan of uit (sneeuw, muts en lampjes)"
+                    onclick="mdeKerst.wissel()">❄</button>
             <button class="themaknop" @onclick="WisselThema"
                     title="@(_donker ? "Naar lichte weergave" : "Naar donkere weergave")">
                 @(_donker ? "☀" : "☾")
