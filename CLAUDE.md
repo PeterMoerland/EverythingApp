@@ -4586,6 +4586,40 @@ voorraadscherm) die de foto klein hield: de regels van het venster beginnen nu m
 over de volle breedte (venster 56rem, foto max 26rem hoog, `object-fit: contain`) met de omschrijving eronder; klik =
 de foto in een nieuw tabblad. Lokaal bekeken in Bestellingen (artikel 56466: foto 864 x 416 in plaats van ca. 140 breed).
 
+## Projectmappen op de projectenschijf (3-12-2026, verzoeken Peter)
+
+Commits `fdc503d`, `ce7dc0f`, `8ecf27a`. **Niets hiervan is in de browser of tegen de echte projectenschijf getest**;
+alleen het kopiëren van de sjabloonmap is in een proefmap getoetst (13 controles).
+
+- **`Services/Mappenlezer.cs`** (singleton) is de enige plek die mappen op de schijf leest of maakt, en alleen onder
+  de hoofdmap(pen) `Projectmappen:Hoofdmap` (`;`-gescheiden). Ontbreekt de instelling, dan geldt
+  `\\172.16.1.4\data\Projects` (`StandaardHoofdmap`); een lege instelling zet alles uit (`Hoofdmappen.Count == 0`).
+  `Binnen(pad)` weigert alles buiten de hoofdmap en elk pad met `..`. Nieuwe functies die een pad van de gebruiker
+  aannemen moeten daar doorheen.
+- **Relaties ▸ Opties ▸ Projectmap** (alleen bij een klant): kolom `Relations.Projectmap`
+  (`RelatieProjectmap_MariaDB.sql`, gedraaid op 3-12-2026). Kiezen met `Components/MapKiezer.razor`, die server-side
+  bladert (`SubmappenAsync`); een browser geeft het pad van een gekozen map niet door.
+- **Projecten ▸ Nieuw project**: vinkje "Map met de standaard structuur aanmaken" (standaard aan, alleen als de kolom
+  en een hoofdmap er zijn). `MaakProjectmapAsync(klantmap, ProjectmapNaam(nummer, omschrijving))` kopieert de
+  sjabloonmap (`Projectmappen:Sjabloon`, standaard `@New project\ProjectNr ProjectName` onder de hoofdmap) naar
+  `<klantmap>\<nummer> <omschrijving>`. Bestaat de map al: niets; er wordt nooit overschreven of verwijderd. Heeft de
+  klant geen map, dan opent `MaakProject` eerst de MapKiezer, bewaart de keuze bij de klant en roept zichzelf opnieuw
+  aan; annuleren = geen project. Mislukt de map, dan bestaat het project wel en zegt de melding waarom. Zonder klant
+  geen map. De service heeft schrijfrechten op de projectenschijf nodig.
+- **Knoppen rechts van de projecttabs** (`.pr-knoppen`, `order: 99` in de flex-rij):
+  - **📁 Folder**: `ZoekProjectmapAsync(klantmap, nummer)` = de map onder de klantmap waarvan de naam met het nummer
+    begint en het teken erna geen cijfer is. Toont `Components/ProjectMap.razor` als "tab" `FolderTab`: bladeren binnen
+    de projectmap (`InhoudAsync`), bestanden via `/projectmap/bestand?pad=` in Program.cs (pdf, plaatje, tekst in de
+    browser, de rest als download; alleen ingelogd). **Besluit Peter: iedereen mag de projectinhoud zien**, dus geen
+    apart recht. Alleen lezen.
+  - **📅 Planning**: `planning?rij=<eerste rij van _planRijen>`; het tabblad Planning (mijlpalen) bestaat daarnaast nog.
+  - **🗂 Activity board**: het board met `ProjectId` van dit project uit `GetBoardsAsync()` (aantal open op de knop);
+    boards van werkorders tellen niet mee.
+  - Zonder map, planning of board is de knop grijs en zegt het wolkje waarom.
+- **Klantfilter onthouden**: `mdeOpslag` sleutel `proj-klant` (per browser). Lezen kan pas na de eerste render, dus
+  `ZetOnthoudenKlant` wacht tot zowel `OnInitializedAsync` klaar is (`_initKlaar`) als de opslag gelezen is; niet bij
+  `?project=`. Relaties zet bij het openen de cursor in het zoekvak (`_zoekVak`).
+
 ## Projecten: tabblad Documenten, zoals in Access (12-11-2026)
 
 Wens gebruiker: het tabblad Documenten uit Access terug, met het bestaande type; alleen bij projecten (werkorders
