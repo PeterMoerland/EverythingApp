@@ -1,5 +1,7 @@
 @page "/projecten"
 @inject IProjectRepository Repo
+@inject IRelatieRepository RelRepo
+@inject Mappenlezer Mappen
 @inject Planbord Planning
 @inject IPOKlantRepository PoRepo
 @inject IBestelRepository BestelRepo
@@ -116,6 +118,27 @@
                                 </select>
                             </div>
                         }
+                        @* De map met de standaard structuur onder de map van de klant (wens Peter 3-12-2026) *@
+                        @if (_mapKan)
+                        {
+                            <div class="wn-veld">
+                                <label>Projectmap</label>
+                                <div class="pr-nieuwmap">
+                                    <label class="vink" title="Onder de map van de klant een map voor dit project maken, met de standaard mapstructuur (een kopie van de sjabloonmap)">
+                                        <input type="checkbox" checked="@_nieuwMap" @onchange="e => _nieuwMap = e.Value is true" />
+                                        Map met de standaard structuur aanmaken
+                                    </label>
+                                    @if (_nieuwMap)
+                                    {
+                                        <span class="uitleg">
+                                            @if (_nieuwKlant is null) { <text>Kies een klant: de map komt onder de map van de klant.</text> }
+                                            else if (_nieuwKlantmap.Length == 0) { <text>Deze klant heeft nog geen map; die kies je bij Aanmaken (wordt bij de klant bewaard).</text> }
+                                            else { <text>@_nieuwKlantmap\@(int.TryParse(_nieuwNummer, out var mapNr) ? Mappenlezer.ProjectmapNaam(mapNr, _nieuwOms) : "…")</text> }
+                                        </span>
+                                    }
+                                </div>
+                            </div>
+                        }
                         @* Meteen de werkorders erbij (wens gebruiker 19-11-2026): vijf regels, minstens één aangevinkt, een
                            aangevinkte regel heeft een omschrijving nodig. Het vinkje erachter zet Inkoop toegestaan van die werkorder. *@
                         <div class="wn-veld">
@@ -146,6 +169,8 @@
                     </div>
                     </div>
                     </div>
+                    <MapKiezer Open="_klantmapKiezer" Titel="@("Map van " + NieuwKlantNaam + " (waar de projecten komen)")"
+                               OpKeuze="KlantmapGekozen" OpSluiten="KlantmapGeannuleerd" />
                 }
 
                 <div class="wn-namen">
@@ -887,8 +912,48 @@
         _nieuwWo = Enumerable.Range(0, NieuwWoAantal).Select(i => new NieuweWo { Aan = i == 0 }).ToArray();
         _nieuwWoFout = false;
         _nieuwFout = null;
+        // de projectmap: alleen als de kolom Relations.Projectmap er is en er een hoofdmap is ingesteld
+        _nieuwKlantmap = ""; _klantmapKiezer = false;
+        try { _mapKan = Mappen.Hoofdmappen.Count > 0 && (await RelRepo.KolommenAsync()).Contains("Projectmap"); } catch { _mapKan = false; }
+        _nieuwMap = _mapKan;
         _nieuwOpen = true;
         _focusNieuw = true;
+    }
+
+    // ---- de map van het nieuwe project (Mappenlezer.MaakProjectmapAsync, wens Peter 3-12-2026) ----
+    private bool _mapKan, _nieuwMap, _klantmapKiezer;
+    private string _nieuwKlantmap = "";
+    private bool WilMap => _mapKan && _nieuwMap && _nieuwKlant is not null;
+    private string NieuwKlantNaam => Lijst("Klant").FirstOrDefault(k => k.Id == _nieuwKlant)?.Naam ?? "de klant";
+
+    /// <summary>De map van de gekozen klant ophalen (Relations.Projectmap).</summary>
+    private async Task LaadKlantmap()
+    {
+        _nieuwKlantmap = "";
+        if (!_mapKan || _nieuwKlant is not int klant) return;
+        try
+        {
+            var velden = await RelRepo.GetVeldenAsync(klant);
+            _nieuwKlantmap = velden.TryGetValue("Projectmap", out var v) ? (v?.ToString() ?? "").Trim() : "";
+        }
+        catch { }
+    }
+
+    /// <summary>De klant had nog geen map: de gekozen map bij de klant bewaren en verder met aanmaken.</summary>
+    private async Task KlantmapGekozen(string pad)
+    {
+        _klantmapKiezer = false;
+        if (_nieuwKlant is not int klant) return;
+        try { await RelRepo.UpdateVeldAsync(klant, "Projectmap", pad.Length > 255 ? pad[..255] : pad); }
+        catch (Exception ex) { _nieuwFout = "De map bij de klant bewaren lukte niet: " + ex.Message; return; }
+        _nieuwKlantmap = pad;
+        await MaakProject();
+    }
+
+    private void KlantmapGeannuleerd()
+    {
+        _klantmapKiezer = false;
+        _nieuwFout = "Er is geen map voor deze klant gekozen. Klik nog eens op Aanmaken om een map te kiezen, of zet het vinkje bij Projectmap uit.";
     }
 
     private void SluitNieuwProject() => _nieuwOpen = false;
@@ -900,8 +965,11 @@
         wo.Oms = (string?)e.Value ?? "";
         if (wo.Oms.Trim().Length > 0) wo.Aan = true;
     }
-    private void NieuwKlantGewijzigd(ChangeEventArgs e)
-        => _nieuwKlant = int.TryParse((string?)e.Value, out var v) ? v : null;
+    private async Task NieuwKlantGewijzigd(ChangeEventArgs e)
+    {
+        _nieuwKlant = int.TryParse((string?)e.Value, out var v) ? v : null;
+        await LaadKlantmap();
+    }
     private void NieuwBvGewijzigd(ChangeEventArgs e)
         => _nieuwBv = int.TryParse((string?)e.Value, out var v) ? v : null;
 
@@ -948,6 +1016,9 @@
         }
         if (_nieuwBezig) return;
 
+        // de klant heeft nog geen map: eerst vragen (wordt bij de klant bewaard), daarna komt MaakProject opnieuw
+        if (WilMap && _nieuwKlantmap.Length == 0) { _klantmapKiezer = true; return; }
+
         _nieuwBezig = true;
         var id = 0;
         var gemaakt = 0;
@@ -962,10 +1033,18 @@
                 // een nieuwe werkorder krijgt Inkoop toegestaan = ja; alleen uitzetten hoeft nog
                 if (!wo.Inkoop) await Repo.UpdateWerkorderVeldAsync(werkbonId, "InkoopToegestaan", 0);
             }
+            // de map met de standaard structuur; het project bestaat al, dus een fout hier is alleen een melding
+            var mapTekst = ""; var mapFout = false;
+            if (WilMap)
+            {
+                var (gelukt, pad, melding) = await Mappen.MaakProjectmapAsync(_nieuwKlantmap, Mappenlezer.ProjectmapNaam(nummer, _nieuwOms));
+                mapFout = !gelukt;
+                mapTekst = gelukt ? $" Projectmap: {pad} ({melding})" : $" De projectmap is NIET aangemaakt: {melding}";
+            }
             _nieuwOpen = false;
             await Laad();
             await KiesProject(new ProjectRegel(id, nummer, _nieuwOms.Trim()));
-            Toon($"Project {nummer} aangemaakt met {gemaakt} werkorder{(gemaakt == 1 ? "" : "s")}. Vul de gegevens aan.", false);
+            Toon($"Project {nummer} aangemaakt met {gemaakt} werkorder{(gemaakt == 1 ? "" : "s")}. Vul de gegevens aan.{mapTekst}", mapFout);
         }
         catch (ProjectnummerBezetException)
         {

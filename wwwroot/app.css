@@ -4637,6 +4637,26 @@ html[data-thema="donker"] .kiezer-tabel.regels input:focus, html[data-thema="don
 /* ---- Bestellingen ▸ zoeken in bestelregels (Components/BestelZoekVenster.razor) ---- */
 .brz-venster { width: min(110rem, 97vw); height: 88vh; max-height: 88vh; }
 .brz-uitleg { font-size: .8rem; color: #667; flex: 1; }
+/* Een map kiezen door te bladeren op de server (MapKiezer; Relaties > Projectmap) */
+.mapk-venster { width: min(46rem, 94vw); height: 70vh; max-height: 70vh; }
+.mapk-pad { display: flex; flex-wrap: wrap; align-items: center; gap: .15rem; padding: .45rem .9rem; border-bottom: 1px solid #e2e8f0; font-size: .9rem; }
+.mapk-kruimel { border: 0; background: none; padding: .1rem .25rem; color: var(--accent); cursor: pointer; border-radius: 3px; }
+.mapk-kruimel:hover { background: #eef2f7; }
+.mapk-sep { color: #9aa5b1; font-size: .8em; }
+.mapk-pad .mapk-sep:last-child { display: none; }
+.mapk-lijst { flex: 1; overflow: auto; padding: .3rem 0; }
+.mapk-map { display: block; width: 100%; text-align: left; border: 0; background: none; padding: .3rem .9rem; cursor: pointer; }
+.mapk-map:hover { background: #eef2f7; }
+.mapk-map.omhoog { color: #667; }
+.mapk-gekozen { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: .85rem; color: #556; direction: rtl; text-align: left; }
+.pr-nieuwmap { display: flex; flex-direction: column; gap: .15rem; min-width: 0; }
+.pr-nieuwmap .uitleg { overflow-wrap: anywhere; }
+.mapk-veld { display: flex; align-items: center; gap: .3rem; min-width: 0; }
+.mapk-waarde { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.mapk-waarde.leeg { color: #9aa5b1; font-style: italic; }
+html[data-thema="donker"] .mapk-pad { border-bottom-color: #2c3440; }
+html[data-thema="donker"] .mapk-kruimel:hover, html[data-thema="donker"] .mapk-map:hover { background: #232b36; }
+html[data-thema="donker"] .mapk-gekozen { color: #aab4c0; }
 /* Bestellingen: artikelen aanmaken van regels zonder MDE-nummer (BestelArtikelenVenster) */
 .bav-venster { width: min(100rem, 97vw); max-height: 88vh; }
 .bav-lijst { overflow: auto; flex: 1; min-height: 8rem; }

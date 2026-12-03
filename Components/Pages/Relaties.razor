@@ -38,7 +38,7 @@
             <aside class="wn-lijst">
                 <div class="wn-filters">
                     <div class="zoekregel">
-                        <input data-zoeklijst placeholder="Zoek naam of alias…" value="@_zoek" @onchange="ZoekGewijzigd" />
+                        <input @ref="_zoekVak" data-zoeklijst placeholder="Zoek naam of alias…" value="@_zoek" @onchange="ZoekGewijzigd" />
                         <button class="klein" title="Zoekveld wissen" disabled="@(_zoek.Length == 0)"
                                 @onclick="WisZoek">✕</button>
                     </div>
@@ -473,11 +473,26 @@
                             @foreach (var veld in huidig.Velden)
                             {
                                 var kolom = Kolom(veld);
-                                @if (kolom is not null && !((_bankLijst || !MagIbansBeheren) && kolom is "IBAN" or "BIC"))
+                                @if (kolom is not null && !((_bankLijst || !MagIbansBeheren) && kolom is "IBAN" or "BIC")
+                                     && !(kolom == "Projectmap" && !Waar("Customer")))
                                 {
                                     <div class="wn-veld @(veld.Type == VeldType.Meerregelig ? "breed" : "")">
                                         <label>@veld.Label</label>
-                                        @if (veld.Type == VeldType.JaNee)
+                                        @if (kolom == "Projectmap")
+                                        {
+                                            @* de map met de projecten van deze klant: alleen vastleggen en tonen (wens Peter 3-12-2026) *@
+                                            var map = Tekst(kolom);
+                                            <span class="mapk-veld">
+                                                <span class="mapk-waarde @(map.Length == 0 ? "leeg" : "")" title="@map">@(map.Length == 0 ? "nog geen map gekozen" : map)</span>
+                                                <button class="klein" title="Bladeren door de mappen op de server" @onclick="() => _mapKiezerOpen = true">Kies…</button>
+                                                @if (map.Length > 0)
+                                                {
+                                                    <button class="klein" title="Pad kopiëren (om in de Verkenner te plakken)" @onclick="() => KopieerMap(map)">📋</button>
+                                                    <button class="klein" title="Map weghalen bij deze klant (de map zelf blijft staan)" @onclick="@(() => Bewaar("Projectmap", null))">✕</button>
+                                                }
+                                            </span>
+                                        }
+                                        else if (veld.Type == VeldType.JaNee)
                                         {
                                             <input type="checkbox" checked="@Waar(kolom)"
                                                    @onchange="e => Bewaar(kolom, Vink(e) ? 1 : 0)" />
@@ -662,6 +677,8 @@
                             }
                         </Zij>
                         </DetailMetZij>
+                        <MapKiezer Open="_mapKiezerOpen" Titel="@("Projectmap van " + (_gekozenNaam ?? "deze klant"))" Gekozen="@Tekst("Projectmap")"
+                                   OpKeuze="MapGekozen" OpSluiten="() => _mapKiezerOpen = false" />
                     }
                 }
             </section>
@@ -1402,6 +1419,33 @@
     }
 
     private string? Kolom(Veld veld) => veld.Kolommen.FirstOrDefault(k => _kolommen.Contains(k));
+
+    /// <summary>Het zoekvak; krijgt de cursor zodra het scherm er staat (wens Peter 3-12-2026).</summary>
+    private ElementReference _zoekVak;
+    private bool _zoekFocusGedaan;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        // het vak staat er pas als de pagina geladen is, dus niet alleen bij de eerste render proberen
+        if (_zoekFocusGedaan || _zoekVak.Context is null) return;
+        _zoekFocusGedaan = true;
+        try { await _zoekVak.FocusAsync(); } catch { }
+    }
+
+    // ---- Projectmap van een klant (MapKiezer, wens Peter 3-12-2026) ----
+    private bool _mapKiezerOpen;
+
+    private async Task MapGekozen(string pad)
+    {
+        _mapKiezerOpen = false;
+        await Bewaar("Projectmap", pad.Length > 255 ? pad[..255] : pad);
+    }
+
+    private async Task KopieerMap(string pad)
+    {
+        try { Toon(await JS.InvokeAsync<bool>("mdeKopieer", pad) ? "Pad gekopieerd." : "Kopiëren lukte niet.", false); }
+        catch { Toon("Kopiëren lukte niet.", true); }
+    }
 
     private string Tekst(string kolom)
     {

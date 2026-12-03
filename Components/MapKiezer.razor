@@ -1,0 +1,159 @@
+@inject Mappenlezer Mappen
+
+@* ============================================================================
+   Een map kiezen door te bladeren op de server (Relaties ▸ Opties ▸ Projectmap, wens Peter 3-12-2026). Een browser
+   geeft het pad van een gekozen map niet door, dus de app leest zelf de mappen (Services/Mappenlezer), alleen onder
+   de hoofdmap(pen) uit appsettings.json (Projectmappen:Hoofdmap). Klik op een map = erin; "Deze map kiezen" geeft het
+   pad terug. Alleen lezen: er wordt niets aangemaakt. Zonder ingestelde hoofdmap staat er alleen uitleg.
+   ============================================================================ *@
+
+@if (Open)
+{
+    <div class="cmdk-overlay midden">
+        <div class="kiezer mapk-venster" @onkeydown="Toets" role="dialog" aria-modal="true" aria-label="@Titel">
+            <div class="kiezer-kop">
+                <b>@Titel</b>
+                <button class="klein" title="Sluiten (Esc)" @onclick="Sluit">✕</button>
+            </div>
+
+            @if (Mappen.Hoofdmappen.Count == 0)
+            {
+                <div class="kiezer-info">
+                    Er is nog geen hoofdmap ingesteld. Zet in <code>appsettings.json</code> onder <code>Projectmappen</code>
+                    de instelling <code>Hoofdmap</code> op de map waar de klantmappen in staan (bv. de projectenschijf als
+                    netwerkpad) en herstart de app.
+                </div>
+            }
+            else
+            {
+                <div class="mapk-pad">
+                    @if (_pad is null)
+                    {
+                        <span>Kies een hoofdmap</span>
+                    }
+                    else
+                    {
+                        @foreach (var (naam, pad) in Kruimels())
+                        {
+                            <button class="mapk-kruimel" title="@pad" disabled="@_bezig" @onclick="() => Ga(pad)">@naam</button>
+                            <span class="mapk-sep">▸</span>
+                        }
+                    }
+                </div>
+
+                <div class="mapk-lijst">
+                    @if (_bezig) { <div class="kiezer-info">Bezig…</div> }
+                    else if (_pad is null)
+                    {
+                        @foreach (var h in Mappen.Hoofdmappen)
+                        {
+                            <button class="mapk-map" @onclick="() => Ga(h)">📁 @h</button>
+                        }
+                    }
+                    else
+                    {
+                        @if (Omhoog() is not null || Mappen.Hoofdmappen.Count > 1)
+                        {
+                            <button class="mapk-map omhoog" @onclick="() => Ga(Omhoog())">↑ een map omhoog</button>
+                        }
+                        @if (_fout is not null) { <div class="kiezer-info fout-tekst">@_fout</div> }
+                        else if (_mappen.Count == 0) { <div class="kiezer-info">Geen mappen hieronder.</div> }
+                        @foreach (var m in _mappen)
+                        {
+                            <button class="mapk-map" @onclick="() => Ga(Onder(m))">📁 @m</button>
+                        }
+                    }
+                </div>
+            }
+
+            <div class="kiezer-voet">
+                <span class="mapk-gekozen" title="@_pad">@(_pad ?? "")</span>
+                <button class="klein" style="margin-left:auto" @onclick="Sluit">Annuleren</button>
+                <button class="klein primair" disabled="@(_pad is null || _bezig || _fout is not null)" @onclick="Kies">Deze map kiezen</button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public bool Open { get; set; }
+    [Parameter] public string Titel { get; set; } = "Kies een map";
+
+    /// <summary>De map die nu geldt; het venster opent daar als hij onder een hoofdmap ligt.</summary>
+    [Parameter] public string? Gekozen { get; set; }
+
+    [Parameter] public EventCallback<string> OpKeuze { get; set; }
+    [Parameter] public EventCallback OpSluiten { get; set; }
+
+    private string? _pad;                    // null = de lijst met hoofdmappen
+    private List<string> _mappen = new();
+    private string? _fout;
+    private bool _bezig, _wasOpen;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (Open == _wasOpen) return;
+        _wasOpen = Open;
+        if (!Open) return;
+
+        var hoofd = Mappen.Hoofdmappen;
+        if (hoofd.Count == 0) { _pad = null; return; }
+        // openen bij de map die al gekozen was, anders bij de (enige) hoofdmap
+        var begin = Mappen.Binnen(Gekozen) ? Mappenlezer.Schoon(Gekozen) : hoofd.Count == 1 ? hoofd[0] : null;
+        await Ga(begin);
+        if (_fout is not null && begin is not null && hoofd.Count == 1 && !begin.Equals(hoofd[0], StringComparison.OrdinalIgnoreCase))
+            await Ga(hoofd[0]);         // de oude map bestaat niet meer: begin bovenaan
+    }
+
+    private async Task Ga(string? pad)
+    {
+        _pad = pad; _fout = null; _mappen = new();
+        if (pad is null) return;
+        _bezig = true;
+        StateHasChanged();
+        try { (_mappen, _fout) = await Mappen.SubmappenAsync(pad); }
+        finally { _bezig = false; }
+    }
+
+    private string Onder(string naam) => _pad!.TrimEnd('\\') + "\\" + naam;
+
+    /// <summary>De map erboven, of null bij een hoofdmap (dan terug naar de lijst met hoofdmappen als er meer zijn).</summary>
+    private string? Omhoog()
+    {
+        if (_pad is null) return null;
+        var hoofd = Mappen.HoofdmapVan(_pad);
+        if (hoofd is null || _pad.Equals(hoofd, StringComparison.OrdinalIgnoreCase)) return null;
+        var i = _pad.LastIndexOf('\\');
+        var boven = i > 0 ? Mappenlezer.Schoon(_pad[..i]) : "";
+        return boven.Length > 0 && Mappen.Binnen(boven) ? boven : hoofd;
+    }
+
+    /// <summary>De hoofdmap en elke map daaronder tot waar je staat, om terug te springen.</summary>
+    private List<(string Naam, string Pad)> Kruimels()
+    {
+        var uit = new List<(string, string)>();
+        if (_pad is null || Mappen.HoofdmapVan(_pad) is not { } hoofd) return uit;
+        uit.Add((hoofd, hoofd));
+        var rest = _pad.Length > hoofd.Length ? _pad[hoofd.Length..].Trim('\\') : "";
+        var pad = hoofd.TrimEnd('\\');
+        foreach (var deel in rest.Split('\\', StringSplitOptions.RemoveEmptyEntries))
+        {
+            pad += "\\" + deel;
+            uit.Add((deel, pad));
+        }
+        return uit;
+    }
+
+    private async Task Kies()
+    {
+        if (_pad is null) return;
+        await OpKeuze.InvokeAsync(_pad);
+    }
+
+    private Task Sluit() => OpSluiten.InvokeAsync();
+
+    private async Task Toets(KeyboardEventArgs e)
+    {
+        if (e.Key == "Escape") await Sluit();
+    }
+}

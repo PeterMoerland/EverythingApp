@@ -38,6 +38,8 @@ public static class RelatieVelden
         new("Opties", null,
             new Veld("Is klant", VeldType.JaNee, new[] { "Customer" }),
             new Veld("Extern klantnummer", VeldType.Tekst, new[] { "Klantnummer" }),
+            // alleen bij een klant, met een bladervenster (Relaties.razor, RelatieProjectmap_MariaDB.sql)
+            new Veld("Projectmap", VeldType.Tekst, new[] { "Projectmap" }),
             new Veld("Is leverancier", VeldType.JaNee, new[] { "Supplier" }),
             new Veld("Voorkeursleverancier", VeldType.JaNee, new[] { "preferred" }),
             new Veld("Betalingstermijn (dagen)", VeldType.Getal, new[] { "BetalingstermijnKlant" }),

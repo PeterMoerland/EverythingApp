@@ -395,6 +395,7 @@ builder.Services.AddSingleton<BestelregelLezer>();
 // prijzen van bestelregels uit de gekoppelde factuur (Bestellingen ▸ tab Facturen ▸ Prijzen bijwerken)
 builder.Services.AddSingleton<FactuurPrijsLezer>();
 builder.Services.AddSingleton<RelatieLezer>();
+builder.Services.AddSingleton<Mappenlezer>();    // bladeren door mappen op de server (Relaties ▸ Projectmap)
 builder.Services.AddSingleton<AiSignaal>();
 builder.Services.AddSingleton<AiAnalyseService>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<AiAnalyseService>());
