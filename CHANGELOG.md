@@ -5,6 +5,10 @@ app staat hij meestal dezelfde of de volgende werkdag. Ideeën of fouten? Gebrui
 
 Opbouw van een regel: `- **Onderdeel** — Nieuw/Verbeterd/Opgelost: wat er veranderd is (verzoek van …)`.
 
+## 3-12-2026
+
+- **Producten ▸ Opbouw** — Nieuw: **verschillen met de stuklijst**. Naast de knop Onderdelen per stap zie je of de onderdelen in de stappen nog kloppen met de stuklijst van het artikel, bijvoorbeeld na een nieuwe import uit Inventor ("3 nog te verdelen · 1 te veel in de stappen · 2 niet in de stuklijst", of een vinkje als alles klopt). In het scherm zelf zet de knop **Verschillen** links de lijst met wat niet klopt: een onderdeel dat in geen stap staat of te weinig verdeeld is sleep je vanuit die lijst naar een stap; bij een onderdeel dat te veel of niet meer in de stuklijst staat zie je in welke stappen het staat, en een klik wijst het rechts aan. Wat niet meer in de stuklijst staat haal je met één knop uit alle stappen (verzoek van Peter)
+
 ## 2-12-2026
 
 - **Producten ▸ Opbouw** — Nieuw: **Onderdelen per stap**, een groot scherm bij het producttype (knop **🧩 Onderdelen per stap…** op de tab Opbouw). Links staat de stuklijst van het artikel dat bij het type hoort, rechts de stappen van de opbouw. Je sleept een onderdeel naar de stap waar het wordt ingebouwd; wat verdeeld is verdwijnt links, zodat je ziet wat er nog over is. Een samenstelling sleep je als geheel of je klapt hem open en verdeelt de onderdelen los. In een stap versleep je de regels aan de greep ⠿ om de volgorde te veranderen, of naar een andere stap; met het aantal verdeel je een regel over meer stappen. Ook **gereedschap** en **hulpstukken** (poka-yoke) uit de artikeldatabase hang je zo aan een stap, en een onderdeel dat niet in de stuklijst staat kun je toevoegen. Ga je op een klein plaatje staan, dan zie je de artikelfoto groot. Bij het exemplaar staan ze onder de stap, om te lezen. Nodig: het script `ProductOpbouwOnderdelen_MariaDB.sql` (verzoek van Peter)

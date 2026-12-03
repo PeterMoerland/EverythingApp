@@ -688,6 +688,21 @@ i.v.m. 1Password".
   recept bij). **Aanname**: posities in 0x6010:1 en :2, INT, -512..512. Getoetst: de stap zonder hardware
   (scratchpad `totstop_toets.py`); **niet getest**: de meter in het venster, het recept op een echte Swivel, en of
   de werker na Stop binnen 8 s klaar is.
+- **Opbouw: verschillen met de stuklijst** (wens Peter 3-12-2026; stap 4 van het plan, de eenvoudige vorm: alleen de
+  stand van nu vergelijken, niets onthouden). `StuklijstVerdeling.Verschillen` (Models/Opbouw.cs, zonder database) geeft
+  per artikel een `StuklijstVerschil` met soort `nietinlijst` (in stappen, niet in de stuklijst), `teveel`, `teweinig`
+  of `geenstap`; een samenstelling die niet is opengeklapt telt als één regel. `Samenvatting` is de regel voor het
+  signaal, `Begonnen` zegt of er al iets in een stap staat. **Signaal**: naast de knop Onderdelen per stap op
+  Producten ▸ type ▸ tab Opbouw (`_delenVerschil`, `LaadDelenVerschil` aan het eind van `LaadOpbouw` en na het sluiten
+  van het scherm; alleen als er al onderdelen in stappen staan; kost de stuklijstvragen erbij). **In het scherm**: knop
+  Verschillen (`_verschilWeergave`) zet links de lijst; te verdelen regels zijn sleepbaar, de andere tonen de stappen
+  waar het artikel staat; klik = rechts aanwijzen (`_wijs`, class `wijs`); `UitAlleStappen` haalt een artikel dat niet
+  in de stuklijst staat uit alle stappen (tweede klik bevestigt). **Let op**: een onderdeel dat met + rechtstreeks in
+  een stap is gezet (niet via links) telt ook als "niet in de stuklijst"; en "nog te verdelen" zegt niet of iets nieuw
+  is na een import of gewoon nog niet gedaan (dat is de tweede vorm: de stand van de stuklijst onthouden, extra tabel,
+  nog niet gebouwd). **Bekeken lokaal (3-12-2026, echte gegevens MPR-1, alleen kijken)**: het signaal, de lijst (56
+  verschillen), het aanwijzen. **Niet getest**: slepen vanuit de lijst, Uit alle stappen halen, een echte nieuwe
+  import, donker thema.
 - **Opbouw: onderdelen per stap** (wens Peter 2-12-2026; stap 3 van het plan voor de werkinstructie). Scherm
   `Components/OpbouwOnderdelenVenster.razor` (bijna schermvullend, `.opbd-*`), geopend met de knop "🧩 Onderdelen per
   stap…" op Producten ▸ type ▸ tab Opbouw (`_delenOpen`). Links de stuklijst van `ProductNaam.ArtikelId`
@@ -740,8 +755,8 @@ i.v.m. 1Password".
   (grijs zonder tabellen) en de opbouwtab van een exemplaar. **Niet getest**: alles wat de tabellen nodig heeft
   (beheer, invullen, tegenhouden, historie) en een attribuut aan een stap bij een exemplaar (MPR-1 heeft geen
   attributen; koppelen is schrijven). **Bewust nog niet**: foto bij een controlepunt, bevestigen door een tweede
-  persoon, een overzicht van meetwaarden over exemplaren. **Volgende stappen van het plan**: 4 = vergelijken na een
-  Inventor-import, 5 = animaties en koppeling met Test PCB (3 = het sleepscherm, zie hierboven).
+  persoon, een overzicht van meetwaarden over exemplaren. **Volgende stappen van het plan**: 5 = animaties en koppeling met
+  Test PCB (3 = het sleepscherm en 4 = de verschillen met de stuklijst, zie hierboven).
 - **Kleine verbeteringen 2-12-2026** (wensen Peter, commit `bff1d2b`): **Planning**: de lineaal (`.plb-lineaal`) kreeg
   `bottom: 0` van een bord dat zelf schuift en stopte dus onderaan het scherm; `mdePlan.lineaal` (App.razor) zet nu
   de hoogte op `bord.scrollHeight` (eerst op 0, anders meet hij zichzelf mee), en de knop Lineaal is paars zolang hij

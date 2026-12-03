@@ -343,6 +343,33 @@ public sealed class StukKnoop
 }
 
 /// <summary>
+/// Eén verschil tussen de stuklijst en wat in de stappen staat (stap 4 van de werkinstructie, wens Peter 3-12-2026):
+/// bedoeld voor na een nieuwe import uit Inventor. Per artikel; <see cref="Aantal"/> is het verschil.
+/// </summary>
+public record StuklijstVerschil(string Soort, int ArtikelId, string Code, string Omschrijving, decimal Aantal, decimal Nodig, decimal InStappen)
+{
+    /// <summary>In de stuklijst, maar in geen enkele stap.</summary>
+    public const string GeenStap = "geenstap";
+    /// <summary>In stappen, maar minder dan de stuklijst vraagt.</summary>
+    public const string TeWeinig = "teweinig";
+    /// <summary>In stappen, maar meer dan de stuklijst vraagt.</summary>
+    public const string TeVeel = "teveel";
+    /// <summary>In stappen, maar niet (meer) in de stuklijst.</summary>
+    public const string NietInLijst = "nietinlijst";
+
+    public string Nummer => Code.Length > 0 ? Code : ArtikelId.ToString();
+    /// <summary>Er moet nog iets naar een stap (de andere twee soorten: er moet iets uit een stap).</summary>
+    public bool TeVerdelen => Soort is GeenStap or TeWeinig;
+    public string Tekst => Soort switch
+    {
+        GeenStap => "in geen stap",
+        TeWeinig => "te weinig verdeeld",
+        TeVeel => "te veel in de stappen",
+        _ => "niet in de stuklijst",
+    };
+}
+
+/// <summary>
 /// Rekent uit wat er van de stuklijst nog te verdelen is (zonder database). De koppeling is op artikel: wat in de stappen
 /// staat (soort onderdeel) wordt van boven naar beneden van de regels van de stuklijst afgehaald. Staat een samenstelling
 /// als geheel in een stap, dan tellen de onderdelen eronder voor dat aantal niet meer mee; staan de onderdelen los in
@@ -354,11 +381,35 @@ public sealed class StuklijstVerdeling
     public List<StukKnoop> Wortels { get; } = new();
     /// <summary>Per artikel hoeveel er meer in de stappen staan dan in de stuklijst.</summary>
     public Dictionary<int, decimal> Teveel { get; } = new();
+    /// <summary>
+    /// De verschillen tussen de stuklijst en de stappen, per artikel: eerst wat uit een stap moet (niet in de stuklijst,
+    /// te veel), dan wat er nog heen moet (te weinig, in geen stap). Een samenstelling die niet is opengeklapt telt als
+    /// één regel; staan er onderdelen van los in stappen, dan tellen de onderdelen die nog over zijn.
+    /// </summary>
+    public List<StuklijstVerschil> Verschillen { get; } = new();
+    /// <summary>Er staat minstens één onderdeel in een stap: het verdelen is begonnen.</summary>
+    public bool Begonnen { get; }
+
+    /// <summary>De verschillen in één regel ("3 nog te verdelen · 1 te veel"); leeg als alles klopt.</summary>
+    public string Samenvatting
+    {
+        get
+        {
+            var delen = new List<string>();
+            void Tel(int n, string tekst) { if (n > 0) delen.Add($"{n} {tekst}"); }
+            Tel(Verschillen.Count(v => v.TeVerdelen), "nog te verdelen");
+            Tel(Verschillen.Count(v => v.Soort == StuklijstVerschil.TeVeel), "te veel in de stappen");
+            Tel(Verschillen.Count(v => v.Soort == StuklijstVerschil.NietInLijst), "niet in de stuklijst");
+            return string.Join(" · ", delen);
+        }
+    }
 
     public StuklijstVerdeling(int wortelArtikelId, IEnumerable<StuklijstRij> rijen, IEnumerable<OpbouwOnderdeel> onderdelen)
     {
         var delen = onderdelen.Where(o => o.IsOnderdeel).ToList();
         var pot = delen.Where(o => o.StapId is not null).GroupBy(o => o.ArtikelId).ToDictionary(g => g.Key, g => g.Sum(o => o.Aantal));
+        var inStappen = new Dictionary<int, decimal>(pot);     // de pot loopt hieronder leeg; dit blijft het totaal per artikel
+        Begonnen = pot.Count > 0;
         var perOuder = rijen.Where(r => r.ArtikelId != 0).GroupBy(r => r.ParentArtikelId).ToDictionary(g => g.Key, g => g.ToList());
 
         decimal Neem(int artikelId, decimal nodig)
@@ -405,6 +456,36 @@ public sealed class StuklijstVerdeling
             });
         foreach (var (artikelId, rest) in pot)
             if (rest > 0) Teveel[artikelId] = rest;
+
+        // ---- de verschillen ----
+        var inLijst = rijen.Select(r => r.ArtikelId).ToHashSet();
+        foreach (var (artikelId, rest) in Teveel)
+        {
+            var d = delen.First(o => o.ArtikelId == artikelId && o.StapId is not null);
+            var totaal = inStappen.GetValueOrDefault(artikelId);
+            Verschillen.Add(new StuklijstVerschil(inLijst.Contains(artikelId) ? StuklijstVerschil.TeVeel : StuklijstVerschil.NietInLijst,
+                artikelId, d.Code, d.Omschrijving, rest, totaal - rest, totaal));
+        }
+        var over = new List<StukKnoop>();
+        void Zoek(IEnumerable<StukKnoop> knopen)
+        {
+            foreach (var k in knopen)
+            {
+                if (k.Klaar) continue;
+                if (k.Kinderen.Count > 0 && k.Opengeklapt) Zoek(k.Kinderen);
+                else if (k.Over > 0) over.Add(k);
+            }
+        }
+        Zoek(Wortels);
+        foreach (var g in over.GroupBy(k => k.ArtikelId))
+        {
+            var totaal = inStappen.GetValueOrDefault(g.Key);
+            Verschillen.Add(new StuklijstVerschil(totaal > 0 ? StuklijstVerschil.TeWeinig : StuklijstVerschil.GeenStap,
+                g.Key, g.First().Code, g.First().Omschrijving, g.Sum(k => k.Over), g.Sum(k => k.Nodig), totaal));
+        }
+        string[] volgorde = { StuklijstVerschil.NietInLijst, StuklijstVerschil.TeVeel, StuklijstVerschil.TeWeinig, StuklijstVerschil.GeenStap };
+        Verschillen.Sort((a, b) => Array.IndexOf(volgorde, a.Soort) is var x && Array.IndexOf(volgorde, b.Soort) is var y && x != y
+            ? x.CompareTo(y) : string.Compare(a.Nummer, b.Nummer, StringComparison.OrdinalIgnoreCase));
     }
 
     public IEnumerable<StukKnoop> Alle => Wortels.SelectMany(w => w.MetAllesEronder());

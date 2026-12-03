@@ -12,6 +12,9 @@
    - rechts de opbouwboom; op een stap loslaten = erbij, op een regel in een stap = ervoor. Regels in een stap versleep je
      aan de greep ⠿ (alleen daar) om de volgorde te veranderen of naar een andere stap. Het aantal is aan te passen (zo verdeel je een regel over
      meer stappen); 0 of ✕ haalt hem weg.
+   Verschillen (stap 4, wens Peter 3-12-2026): de knop "Verschillen" zet links de lijst met wat niet klopt tussen de
+   stuklijst en de stappen (bedoeld voor na een nieuwe import uit Inventor): niet in de stuklijst, te veel, te weinig, in
+   geen stap. Een klik wijst het artikel rechts aan; wat nog naar een stap moet sleep je vanuit die lijst.
    De koppeling is op artikel; het rekenwerk (wat is er nog over, wat staat er te veel) zit in StuklijstVerdeling
    (Models/Opbouw.cs). Alles wordt meteen opgeslagen. Slepen gaat met de sleepgebeurtenissen van de browser, via Blazor. *@
 
@@ -49,6 +52,11 @@
                             <label class="vink" title="Ook de regels tonen die al helemaal over de stappen verdeeld zijn">
                                 <input type="checkbox" checked="@_alles" @onchange="e => _alles = e.Value is true" /> ook wat verdeeld is
                             </label>
+                            <button class="klein opbd-verschilknop @(_verschilWeergave ? "aan" : "") @(_verdeling.Verschillen.Count > 0 ? "let-op" : "")"
+                                    title="Wat niet klopt tussen de stuklijst en de stappen, bijvoorbeeld na een nieuwe import uit Inventor"
+                                    @onclick="() => { _verschilWeergave = !_verschilWeergave; _zeker = null; }">
+                                @(_verschilWeergave ? "← Stuklijst" : _verdeling.Verschillen.Count > 0 ? $"⚠ Verschillen ({_verdeling.Verschillen.Count})" : "✓ Geen verschillen")
+                            </button>
                         </div>
                         <div class="opbd-balk">
                             <span class="uitleg">Toevoegen:</span>
@@ -57,6 +65,46 @@
                             <button class="klein" title="Een hulpstuk (poka-yoke, mal) uit de artikeldatabase; daarna naar de stappen slepen" @onclick="() => Zoek(OnderdeelSoort.Hulpstuk, null)">📐 + Hulpstuk</button>
                         </div>
                         <div class="opbd-lijst">
+                          @if (_verschilWeergave)
+                          {
+                            <div class="opbd-kopje">Verschillen met de stuklijst <span class="uitleg">klik op een regel om het artikel rechts aan te wijzen</span></div>
+                            @if (_verdeling.Verschillen.Count == 0)
+                            {
+                                <div class="kiezer-info">Geen verschillen: wat in de stappen staat klopt met de stuklijst.</div>
+                            }
+                            @foreach (var v in _verdeling.Verschillen)
+                            {
+                                var plekken = _delen.Where(d => d.StapId is not null && d.IsOnderdeel && d.ArtikelId == v.ArtikelId).ToList();
+                                <div class="opbd-stuk opbd-verschil @v.Soort @(_wijs == v.ArtikelId ? "wijs" : "")" draggable="@(v.TeVerdelen ? "true" : "false")" @key="@("v" + v.ArtikelId + v.Soort)"
+                                     title="@(v.TeVerdelen ? "Sleep naar een stap" : null)"
+                                     @onclick="() => _wijs = _wijs == v.ArtikelId ? null : v.ArtikelId"
+                                     @ondragstart="() => Start(new Sleep(BronNieuw, v.ArtikelId, v.Aantal, OnderdeelSoort.Onderdeel, 0))" @ondragend="Einde">
+                                    <span class="opbd-over" title="@($"In de stuklijst: {N(v.Nodig)} · in de stappen: {N(v.InStappen)}")">@N(v.Aantal)<small>@(v.TeVerdelen ? " te gaan" : " te veel")</small></span>
+                                    <img class="opbd-mini" src="@($"artikelfoto/{v.ArtikelId}")" alt="" loading="lazy" onerror="this.style.visibility='hidden'"
+                                         @onmouseenter="e => Groot(e, v.ArtikelId)" @onmouseleave="Klein" />
+                                    <span class="opbd-code">@v.Nummer</span>
+                                    <span class="opbd-oms" title="@v.Omschrijving">@v.Omschrijving</span>
+                                    <span class="opb-chip">@v.Tekst</span>
+                                    @if (plekken.Count > 0)
+                                    {
+                                        <span class="opbd-plekken">
+                                            staat in:
+                                            @foreach (var d in plekken)
+                                            {
+                                                <span class="opb-chip">@(Boom.Alle.FirstOrDefault(s => s.Id == d.StapId)?.Naam ?? "?") · @N(d.Aantal)</span>
+                                            }
+                                            @if (v.Soort == StuklijstVerschil.NietInLijst)
+                                            {
+                                                <button class="klein rood" disabled="@_bezig" title="Haalt dit onderdeel uit alle stappen waar het staat"
+                                                        @onclick:stopPropagation="true" @onclick="() => UitAlleStappen(v.ArtikelId)">@(_zeker == v.ArtikelId ? "Zeker? Klik nog eens" : "Uit alle stappen halen")</button>
+                                            }
+                                        </span>
+                                    }
+                                </div>
+                            }
+                          }
+                          else
+                          {
                             <div class="opbd-kopje">Stuklijst <span class="uitleg">@TeVerdelen.Count nog te verdelen · sleep naar een stap</span></div>
                             @if (Naam.ArtikelId is null)
                             {
@@ -111,6 +159,7 @@
                                     </div>
                                 }
                             }
+                          }
                         </div>
                     </aside>
                     <section class="opbd-rechts">
@@ -150,6 +199,9 @@
     private static string N(decimal d) => d.ToString("0.###", Nl);
 
     private bool _geladen, _aan, _bezig, _alles;
+    private bool _verschilWeergave;                       // links de verschillen met de stuklijst in plaats van de stuklijst
+    private int? _wijs;                                   // het artikel dat rechts aangewezen wordt (klik op een verschil)
+    private int? _zeker;                                  // "Uit alle stappen halen": eerst nog een keer klikken
     private int _voor;
     private string? _fout;
     private string _status = "", _zoek = "";
@@ -179,6 +231,7 @@
         if (_geladen && _voor == Naam.Id) return;
         _voor = Naam.Id;
         _fout = null; _status = ""; _zoek = ""; _open.Clear(); _sleep = null; _boven = null; _zoekSoort = null;
+        _verschilWeergave = false; _wijs = null; _zeker = null;
         try
         {
             _aan = Opbouw.Beschikbaar && await Opbouw.HeeftOnderdelenAsync();
@@ -285,7 +338,7 @@
                     @foreach (var d in delen)
                     {
                         @* slepen kan alleen aan de greep (wens Peter 2-12-2026): zo pak je een regel niet per ongeluk op bij het aantal of de tekst *@
-                        <div class="opbd-regel @d.Soort" @key="d.Id"
+                        <div class="opbd-regel @d.Soort @(_wijs == d.ArtikelId && d.IsOnderdeel ? "wijs" : "")" @key="d.Id"
                              @ondragover:preventDefault="true" @ondrop="() => Drop(s, d.Id)" @ondrop:stopPropagation="true">
                             <span class="boom-greep" draggable="true" title="Sleep om de volgorde te veranderen of naar een andere stap"
                                   @ondragstart="() => Start(new Sleep(BronRegel, d.ArtikelId, d.Aantal, d.Soort, d.Id))" @ondragend="Einde">⠿</span>
@@ -405,6 +458,23 @@
             await Opbouw.VerwijderOnderdeelAsync(regelId);
             await Herlaad();
             _status = $"Weggehaald · {DateTime.Now:HH:mm:ss}";
+        }
+        catch (Exception ex) { _fout = "Weghalen mislukt: " + ex.Message; }
+        finally { _bezig = false; }
+    }
+
+    /// <summary>Een onderdeel dat niet (meer) in de stuklijst staat uit alle stappen halen; de eerste klik vraagt om een tweede.</summary>
+    private async Task UitAlleStappen(int artikelId)
+    {
+        if (_bezig) return;
+        if (_zeker != artikelId) { _zeker = artikelId; return; }
+        _zeker = null; _bezig = true; _fout = null;
+        try
+        {
+            var weg = _delen.Where(d => d.StapId is not null && d.IsOnderdeel && d.ArtikelId == artikelId).ToList();
+            foreach (var d in weg) await Opbouw.VerwijderOnderdeelAsync(d.Id);
+            await Herlaad();
+            _status = $"Uit {weg.Count} {(weg.Count == 1 ? "stap" : "stappen")} gehaald · {DateTime.Now:HH:mm:ss}";
         }
         catch (Exception ex) { _fout = "Weghalen mislukt: " + ex.Message; }
         finally { _bezig = false; }
