@@ -688,6 +688,34 @@ i.v.m. 1Password".
   recept bij). **Aanname**: posities in 0x6010:1 en :2, INT, -512..512. Getoetst: de stap zonder hardware
   (scratchpad `totstop_toets.py`); **niet getest**: de meter in het venster, het recept op een echte Swivel, en of
   de werker na Stop binnen 8 s klaar is.
+- **Bestellingen: artikelen aanmaken van regels zonder MDE-nummer** (wens Peter 3-12-2026, commits `ffff7db`,
+  `051ff79`). Knop **Artikelen aanmaken… (n)** boven de regels (`ZonderMdeNummer`: regels met een artikelcode en zonder
+  geldig MDE-nummer) opent `Components/BestelArtikelenVenster.razor`: per regel een vinkje, code MDE en omschrijving
+  (aan te passen), de prijs en de artikelgroep via de bestaande `GroepenKiezer`; **↓ alle** zet de groep van een regel
+  bij alle regels. `Aanmaken` doet per aangevinkte regel: `NieuwArtikelAsync` (merk en code fabrikant leeg: de code op
+  de regel is het nummer van de leverancier), `BewaarLeverancierAsync` (leverancier van de bestelling als voorkeur,
+  zijn artikelnummer = de artikelcode van de regel, VE 2, 1 per verpakking, prijs en korting van de regel) en het
+  MDE-nummer op de bestelregel (`BewaarRegelAsync`). Een fout staat bij de regel (bv. de code bestaat al) en houdt de
+  andere niet tegen; alles gelukt = het venster sluit vanzelf (`OpGesloten` met het aantal, het scherm laadt de regels
+  opnieuw). Recht: Artikelbeheer of Directie (zonder opent het venster, Aanmaken is grijs). **Door Peter in de
+  praktijk bevestigd (3-12-2026, PO-18732, zeven O-ringen).** Niet getest: een bestaande code, het vanzelf sluiten,
+  donker thema. Bewust nog niet: een bestaande code meteen koppelen (dat gaat met het vergrootglas op de regel).
+  `GroepenKiezer`: het naamvak van een nieuwe groep krijgt meteen de cursor (`_nieuwFocus`, `OnAfterRenderAsync`);
+  geldt overal waar de kiezer gebruikt wordt. + Hoofdgroep = hoogste niveau, het + achter een groep = subgroep.
+- **Bestellingen: klant en project in de lijst, miniatuur bij een regel** (3-12-2026). Vinkje **Klant en project
+  tonen** onder de filters (wens Edwin, commit `91b51e0`): `ZoekAsync` haalt altijd de klant en het project van de
+  werkorder in de kop van de bestelling mee (`BestelRegel.Klant`/`Project`/`KlantProject`; regels op een andere
+  werkorder tellen niet), met het vinkje aan een derde regel per bestelling (`best-klantproject`); onthouden per
+  browser (`mdeOpslag`, sleutel `best-klantproject`). Zoeken zoekt niet op klant of project. **Miniatuur** (wens
+  Peter, commit `038b637`): tussen het MDE-nummer en het vergrootglas `img.best-mini` (`artikelfoto/{nr}`, geen foto =
+  leeg vakje), bij aanwijzen de foto groot (`_fotoGroot`, hergebruikt `.opbd-groot`, links van de muis); kolom MDE
+  8.2rem. Lokaal bekeken met echte bestellingen; donker thema niet.
+- **Artikelen: regels uit Inventor (INV) wissen** (wens Peter 3-12-2026, commit `726ea4a`). Tot nu toe had een regel
+  met `InventorImport` alleen het label INV. Nu ook een kruisje: in de stuklijst van een artikel
+  (`SamenstellingTak`) met een tweede klik ("zeker?", `_zeker`), in Artikelen ▸ Samenstellingen de gewone vraag met de
+  waarschuwing erbij (`Wis`). Een nieuwe import zet de regel terug, tenzij het onderdeel in Inventor weg is of
+  genegeerd wordt (dummy). Het aantal van een Inventor-regel blijft niet te wijzigen. Kolom `stuk-weg` 4.6rem.
+  Niet getest: het wissen zelf.
 - **Opbouw: verschillen met de stuklijst** (wens Peter 3-12-2026; stap 4 van het plan, de eenvoudige vorm: alleen de
   stand van nu vergelijken, niets onthouden). `StuklijstVerdeling.Verschillen` (Models/Opbouw.cs, zonder database) geeft
   per artikel een `StuklijstVerschil` met soort `nietinlijst` (in stappen, niet in de stuklijst), `teveel`, `teweinig`
