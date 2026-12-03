@@ -4615,10 +4615,56 @@ alleen het kopiëren van de sjabloonmap is in een proefmap getoetst (13 controle
   - **📅 Planning**: `planning?rij=<eerste rij van _planRijen>`; het tabblad Planning (mijlpalen) bestaat daarnaast nog.
   - **🗂 Activity board**: het board met `ProjectId` van dit project uit `GetBoardsAsync()` (aantal open op de knop);
     boards van werkorders tellen niet mee.
+  - Bij een **werkorder** staan Planning en Activity board ook (commit `1a1d900`): `_planRijenWo` en het board met
+    `WerkorderId` van die werkorder (`_boardWo`). Geen Folder bij de werkorder.
   - Zonder map, planning of board is de knop grijs en zegt het wolkje waarom.
 - **Klantfilter onthouden**: `mdeOpslag` sleutel `proj-klant` (per browser). Lezen kan pas na de eerste render, dus
   `ZetOnthoudenKlant` wacht tot zowel `OnInitializedAsync` klaar is (`_initKlaar`) als de opslag gelezen is; niet bij
   `?project=`. Relaties zet bij het openen de cursor in het zoekvak (`_zoekVak`).
+
+## Projecten: tabblad Open bestellingen (3-12-2026, punt van Arie)
+
+Commit `9fc03f1`. Tab `OpenTab` in `Projecten.razor` (alleen op projectniveau, met het aantal regels op de tab):
+`IOntvangstRepository.OpenVoorProjectAsync(projectId)` geeft `ProjectOpenRegel`s: bestelregels waar besteld meer is dan
+geleverd (`OrderItemsDelivered`), met dezelfde regels als Ontvangst (bestelling in status 4 of 5, geen toeslag of
+correctie, niet gewist). Een regel hoort bij het project via zijn eigen werkorder (`Orderitems.Workorder-ID`), anders
+via die van de bestelling. Gesorteerd op de afgesproken leverdatum; rood als die voorbij is; de PO linkt naar
+`bestellingen?order=`. Concepten en bestellingen die op goedkeuring wachten staan er niet bij.
+**Let op de gegevens:** bij oudere projecten staat veel open dat nooit is afgeboekt (3-12-2026: project 21760 230
+regels, 223159 176). De query is tegen de database gedraaid; de tab is niet in de browser bekeken.
+
+## Tools ▸ See Electrical: een .sep-project bekijken (3-12-2026, proef, verzoek Peter)
+
+Commit `9fc03f1`. `Components/Pages/SeeElectrical.razor` (`/tools/see-electrical`) + `Services/SeeElectricalLezer.cs`.
+
+- Een `.sep` is een **Access-database (Jet 4)** met een vast wachtwoord van SEE Electrical, voor alle bestanden gelijk.
+  Dat staat in `appsettings.json` (`SeeElectrical:Wachtwoord`, buiten Git; leeg in het voorbeeldbestand) en **nooit in
+  code, commits of chat**. Peter heeft op 3-12-2026 toestemming gegeven het te gebruiken om eigen bestanden
+  alleen-lezen te openen.
+- Lezen gaat met `System.Data.OleDb` en de ACE-provider (`Microsoft.ACE.OLEDB.16.0`, anders `12.0`), `Mode=Read`. Op
+  de server is daarvoor de **64-bits Access-driver** nodig (Office of de losse "Access Database Engine"); ontbreekt
+  hij, dan zegt het scherm dat. **Of hij op de server staat is niet bekend.**
+- Het scherm: `InputFile` in een sleepvlak (`.see-vlak`, het invoerveld ligt onzichtbaar over het hele vlak, dus
+  slepen werkt vanzelf). Het bestand gaat in stukken naar `%TEMP%\mde-see-electrical\<guid>.sep`, wordt gelezen en
+  meteen weer verwijderd; er wordt niets bewaard. Grens 1 GB.
+- Wat de lezer doet (indeling uit de aantekeningen van een collega, skill "wasbox-schema", `sep-format.md`; die staat
+  niet in de repo): `Component` + `ComponentText` (160030 functie, 160040..160048 typen, 160101 lengte, 160200
+  kabelsamenstelling), `Connection` → `Content` voor de bladen (kastbladen, DrawingType 1100, krijgen een K),
+  `DeviceLocation.FullDevLoc`, en de stuklijst uit `AllTypes` (de telling van SEE zelf) met de omschrijving uit
+  `_Types`. Alleen componenten die op een blad staan; zonder code en zonder "-" vooraan = potentiaal of signaal en
+  telt niet mee; een lege code komt uit de naam (`-200W3` = W); dezelfde naam op dezelfde locatie is één regel.
+  `Content.Page` telt per tekeningsoort en is dus niet uniek.
+- **Getoetst** met een proefprogramma op één echt bestand (59 MB, 334 bladen: 0,6 s). **Niet getest:** het uploaden
+  via de browser en het slepen. **Nog niet gebouwd:** koppeling met Artikelen (typen herkennen via de aliassen), en
+  een bestand rechtstreeks uit de projectmap openen.
+
+## Verborgen: nieuwjaar (3-12-2026)
+
+`wwwroot/nieuwjaar.js` (commits `ccc3f2d`, `9c18b5b`, bewust met een neutraal bericht en **niet in CHANGELOG.md**:
+het is een verrassing). Van 1 t/m 14 januari bij het openen van de app één keer per jaar per browser
+(`localStorage` `nieuwjaar-gezien` = jaar) vuurwerk met de wens; klik of Esc sluit. De Windows-instelling
+"animaties uit" wordt bewust genegeerd (besluit Peter). Proberen: dubbelklik op het logo, alleen met
+`data-nj-proef` (MainLayout zet dat voor Directie; tijdelijk). Door Peter bekeken: werkt.
 
 ## Projecten: tabblad Documenten, zoals in Access (12-11-2026)
 
