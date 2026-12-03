@@ -11,7 +11,6 @@ window.mdeNieuwjaar = (function () {
     function inPeriode(d) { return d.getMonth() === 0 && d.getDate() <= 14; }
     function gezien(jaar) { try { return localStorage.getItem('nieuwjaar-gezien') === String(jaar); } catch (e) { return true; } }
     function onthoud(jaar) { try { localStorage.setItem('nieuwjaar-gezien', String(jaar)); } catch (e) { } }
-    function rustig() { try { return window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { return false; } }
 
     function maat() {
         if (!doek) return;
@@ -101,13 +100,8 @@ window.mdeNieuwjaar = (function () {
         laag.addEventListener('click', stop);
         document.addEventListener('keydown', toets);
 
-        if (rustig()) {
-            // wie beweging heeft uitgezet krijgt alleen de wens
-            laag.appendChild(tekst);
-            document.body.appendChild(laag);
-            stopTimer = setTimeout(stop, 7000);
-            return;
-        }
+        // de instelling "animaties uit" van Windows wordt hier bewust genegeerd (besluit Peter 3-12-2026):
+        // iedereen krijgt het vuurwerk, een klik of Esc sluit het
         doek = document.createElement('canvas');
         laag.appendChild(doek); laag.appendChild(tekst);
         document.body.appendChild(laag);

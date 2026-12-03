@@ -4658,7 +4658,6 @@ html[data-thema="donker"] .kiezer-tabel.regels input:focus, html[data-thema="don
 .nieuwjaar-jaar { font-size: clamp(1.6rem, 5vw, 3.6rem); font-weight: 600; color: #ffd98a; margin-top: .3rem; }
 @keyframes nj-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes nj-tekst { from { opacity: 0; transform: scale(.85); } to { opacity: 1; transform: scale(1); } }
-@media (prefers-reduced-motion: reduce) { .nieuwjaar, .nieuwjaar-tekst { animation: none; } }
 .pmap-pad { padding-left: 0; padding-right: 0; }
 .pmap-kopie { margin-left: auto; }
 .pmap-melding { padding: .3rem 0; overflow-wrap: anywhere; }
