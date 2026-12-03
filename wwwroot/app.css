@@ -4649,6 +4649,16 @@ html[data-thema="donker"] .kiezer-tabel.regels input:focus, html[data-thema="don
 .mapk-map:hover { background: #eef2f7; }
 .mapk-map.omhoog { color: #667; }
 .mapk-gekozen { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: .85rem; color: #556; direction: rtl; text-align: left; }
+/* Nieuwjaar (wwwroot/nieuwjaar.js): vuurwerk over het hele scherm met de wens; een klik sluit het */
+.nieuwjaar { position: fixed; inset: 0; z-index: 99999; background: rgba(4, 8, 22, .82); cursor: pointer; display: flex; align-items: center; justify-content: center; animation: nj-in .6s ease-out; transition: opacity .6s; }
+.nieuwjaar.weg { opacity: 0; pointer-events: none; }
+.nieuwjaar canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.nieuwjaar-tekst { position: relative; text-align: center; color: #fff; padding: 0 1rem; text-shadow: 0 0 18px rgba(255, 210, 120, .75), 0 2px 6px rgba(0, 0, 0, .6); animation: nj-tekst 1.4s ease-out; }
+.nieuwjaar-groot { font-size: clamp(2.2rem, 8vw, 6rem); font-weight: 700; letter-spacing: .02em; line-height: 1.1; }
+.nieuwjaar-jaar { font-size: clamp(1.6rem, 5vw, 3.6rem); font-weight: 600; color: #ffd98a; margin-top: .3rem; }
+@keyframes nj-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes nj-tekst { from { opacity: 0; transform: scale(.85); } to { opacity: 1; transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) { .nieuwjaar, .nieuwjaar-tekst { animation: none; } }
 .pmap-pad { padding-left: 0; padding-right: 0; }
 .pmap-kopie { margin-left: auto; }
 .pmap-melding { padding: .3rem 0; overflow-wrap: anywhere; }
