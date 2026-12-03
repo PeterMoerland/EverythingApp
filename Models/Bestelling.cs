@@ -2,8 +2,15 @@
 
 /// <summary>Eén bestelling in de lijst links.</summary>
 /// <param name="Bv">Afkorting van de BV die bestelt (Orders.BvID, BestellingBv_MariaDB.sql); leeg = kolom ontbreekt.</param>
+/// <param name="Klant">Klant van het project van de werkorder van de bestelling; leeg = geen werkorder of geen klant.</param>
+/// <param name="Project">Projectnummer en omschrijving van dat project.</param>
 public record BestelRegel(int Id, string Nummer, string Leverancier, string Omschrijving,
-                          int Status, string StatusNaam, DateTime? Aangemaakt, decimal Totaal, string Bv = "", string Besteller = "");
+                          int Status, string StatusNaam, DateTime? Aangemaakt, decimal Totaal, string Bv = "", string Besteller = "",
+                          string Klant = "", string Project = "")
+{
+    /// <summary>"Klant · project" voor de lijst; leeg als geen van beide bekend is.</summary>
+    public string KlantProject => string.Join(" · ", new[] { Klant, Project }.Where(t => !string.IsNullOrWhiteSpace(t)));
+}
 
 /// <summary>Telefoonnummers van een leverancier (Relations) en van zijn contactpersonen (Contacts), voor het blok
 /// Leverancier in het bestelscherm: handig om achter een bestelling aan te bellen.</summary>

@@ -327,6 +327,7 @@ html[data-thema="donker"] .nieuw-fout { background: #3a1f1c; color: #ffb4a8; bor
 .nda-regel { display: flex; flex-direction: column; line-height: 1.25; }
 .nda-naam { font-weight: 500; }
 .nda-onder { font-size: .82em; color: #777; }
+.best-klantproject { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 .wn-naam.actief .nda-onder { color: #e3ecf7; }
 .nda-verlopen { color: var(--rood, #c00); font-weight: 600; margin-left: .3rem; }
 .nda-bijna { color: #b26b00; font-weight: 600; margin-left: .3rem; }

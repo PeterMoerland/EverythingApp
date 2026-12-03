@@ -109,6 +109,10 @@
                     <label class="vink" style="display:flex;width:100%;margin-top:.35rem" title="Bestellingen met status Cancel ook in de lijst">
                         <input type="checkbox" checked="@_metGeannuleerd" @onchange="GeannuleerdGewijzigd" /> Geannuleerde tonen
                     </label>
+                    @* klant en project in de lijst, onthouden per pc (wens Edwin 3-12-2026) *@
+                    <label class="vink" style="display:flex;width:100%" title="In de lijst ook de klant en het project waar de bestelling voor is (van de werkorder van de bestelling)">
+                        <input type="checkbox" checked="@_toonKlantProject" @onchange="KlantProjectGewijzigd" /> Klant en project tonen
+                    </label>
                 </div>
 
                 <NieuweBestellingVenster Open="_nieuwOpen" Leveranciers="_leveranciers" Werkorders="NieuwWerkorders"
@@ -139,6 +143,10 @@
                                             <text> · @Bedrag(b.Totaal)</text>
                                         }
                                     </span>
+                                    @if (_toonKlantProject && b.KlantProject.Length > 0)
+                                    {
+                                        <span class="nda-onder best-klantproject" title="@b.KlantProject">@b.KlantProject</span>
+                                    }
                                 </span>
                             </button>
                         }
@@ -955,6 +963,25 @@
 
     /// <summary>Geannuleerde bestellingen (Cancel) standaard niet in de lijst (wens gebruiker).</summary>
     private bool _metGeannuleerd;
+
+    /// <summary>Klant en project in de lijst (wens Edwin 3-12-2026); onthouden in de browser.</summary>
+    private bool _toonKlantProject;
+
+    private async Task KlantProjectGewijzigd(ChangeEventArgs e)
+    {
+        _toonKlantProject = e.Value is true;
+        try { await JS.InvokeVoidAsync("mdeOpslag.schrijf", "best-klantproject", _toonKlantProject ? "ja" : "nee"); } catch { }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        try
+        {
+            if (await JS.InvokeAsync<string?>("mdeOpslag.lees", "best-klantproject") == "ja") { _toonKlantProject = true; StateHasChanged(); }
+        }
+        catch { }
+    }
 
     private async Task GeannuleerdGewijzigd(ChangeEventArgs e)
     {

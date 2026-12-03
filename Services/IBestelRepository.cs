@@ -367,10 +367,14 @@ public class MySqlBestelRepository : IBestelRepository
             "       COALESCE(o.`Status`, 0), COALESCE(st.`Omschrijving`, ''), o.`Creation date`, " +
             "       COALESCE((SELECT SUM(i.`Totalprice`) FROM `Orderitems` i " +
             "                  WHERE i.`Order-id` = o.`Order-id`), 0), " +
-            (bvKolom ? "COALESCE(NULLIF(TRIM(bv.`Afkorting`), ''), bv.`name`, '') " : "'' ") +
+            (bvKolom ? "COALESCE(NULLIF(TRIM(bv.`Afkorting`), ''), bv.`name`, ''), " : "'', ") +
+            // klant en project van de werkorder van de bestelling, voor het vinkje in de lijst (wens Edwin 3-12-2026)
+            "       COALESCE(kl.`name`, ''), TRIM(CONCAT(COALESCE(p.`Projectnumber`, ''), ' ', COALESCE(p.`Projectdescription`, ''))) " +
             "  FROM `Orders` o " +
             "  LEFT JOIN `Relations` r ON r.`id_supplier` = o.`Supplier` " +
             "  LEFT JOIN `OrderState` st ON st.`Id` = o.`Status` " +
+            ProjectJoin +
+            "  LEFT JOIN `Relations` kl ON kl.`id_supplier` = p.`Customer-id` " +
             (bvKolom ? "  LEFT JOIN `Relations` bv ON bv.`id_supplier` = o.`BvID` " : "") +
             $" {where} " +
             $" ORDER BY o.`Order-id` DESC LIMIT {Math.Clamp(max, 1, 500)}", cn);
@@ -399,7 +403,9 @@ public class MySqlBestelRepository : IBestelRepository
                 rd.IsDBNull(4) ? "" : rd.GetString(4),
                 rd.IsDBNull(5) ? null : Convert.ToDateTime(rd.GetValue(5)),
                 rd.IsDBNull(6) ? 0 : Convert.ToDecimal(rd.GetValue(6)),
-                rd.IsDBNull(7) ? "" : rd.GetValue(7).ToString() ?? ""));
+                rd.IsDBNull(7) ? "" : rd.GetValue(7).ToString() ?? "",
+                Klant: rd.IsDBNull(8) ? "" : rd.GetValue(8).ToString() ?? "",
+                Project: rd.IsDBNull(9) ? "" : rd.GetValue(9).ToString() ?? ""));
         }
         return lijst;
     }
