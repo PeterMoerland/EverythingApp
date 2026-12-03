@@ -550,7 +550,7 @@
                                     <th style="width:4.2rem">Eenh.</th>
                                     <th style="width:10rem">Artikelcode</th>
                                     <th>Omschrijving</th>
-                                    <th style="width:6.6rem">MDE</th>
+                                    <th style="width:8.2rem">MDE</th>
                                     <th style="width:6.6rem">Leverdatum</th>
                                     <th style="width:5.5rem" class="r">Prijs</th>
                                     <th style="width:3.8rem" class="r" title="Korting in procenten">Korting</th>
@@ -591,6 +591,10 @@
                                                        @onchange="e => Zet(regel, v => regel.MdeCode = v, e)" />
                                                 @if (MdeNummer(regel.MdeCode) is int nr)
                                                 {
+                                                    @* miniatuur van het artikel, groot bij aanwijzen (wens Peter 3-12-2026); geen foto = leeg vakje *@
+                                                    <img class="best-mini" src="@($"artikelfoto/{nr}")" alt="" loading="lazy" @key="nr"
+                                                         onerror="this.style.visibility='hidden'"
+                                                         @onmouseenter="e => _fotoGroot = (nr, (int)e.ClientX, (int)e.ClientY)" @onmouseleave="() => _fotoGroot = null" />
                                                     <button class="klein" title="Gegevens van dit artikel"
                                                             @onclick="() => _bekeken = nr">🔍</button>
                                                 }
@@ -638,6 +642,12 @@
                                         OpGekozen="ArtikelGekozen" OpGesloten="() => { _artZoekRegel = null; _artZoekVoorstel = null; }" />
                     <PlakVenster Open="_plakOpen" OrderId="_orderId" LeverancierId="LeverancierVanOrder" Leverdatum="StandaardLeverdatum"
                                  OpToegevoegd="NaPlakken" OpGesloten="() => _plakOpen = false" />
+                    @if (_fotoGroot is { } fg)
+                    {
+                        <div class="opbd-groot" @key="fg.ArtikelId" style="@($"left:clamp(8px, {fg.X - 440}px, calc(100vw - 440px));top:clamp(8px, {fg.Y - 210}px, calc(100vh - 440px))")">
+                            <img src="@($"artikelfoto/{fg.ArtikelId}")" alt="" onerror="this.parentElement.style.display='none'" />
+                        </div>
+                    }
                     <BestelArtikelenVenster Open="_artikelenOpen" Regels="_regels" LeverancierId="LeverancierVanOrder"
                                             LeverancierNaam="@LeverancierNaam()" OpGesloten="ArtikelenGesloten" />
                     <ScreenshotVenster Open="_schermOpen" OrderId="_orderId" LeverancierId="LeverancierVanOrder" Leverdatum="StandaardLeverdatum"
@@ -1905,6 +1915,9 @@
 
     private DateOnly? StandaardLeverdatum
         => _velden.TryGetValue("DefaultLeverDatum", out var d) && d is DateTime dt ? DateOnly.FromDateTime(dt) : null;
+
+    /// <summary>De artikelfoto die groot getoond wordt bij het aanwijzen van een miniatuur in de regels.</summary>
+    private (int ArtikelId, int X, int Y)? _fotoGroot;
 
     /// <summary>Het venster Artikelen aanmaken (BestelArtikelenVenster, wens Peter 3-12-2026).</summary>
     private bool _artikelenOpen;

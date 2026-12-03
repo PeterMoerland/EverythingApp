@@ -2411,6 +2411,7 @@ html[data-thema="donker"] .fusion-fabrikanten .klein.actief:hover { background: 
 .mde-cel { display: flex; align-items: center; gap: .2rem; }
 .mde-cel input { flex: 1 1 auto; min-width: 0; }
 .mde-cel button { flex: 0 0 auto; }
+.best-mini { flex: 0 0 22px; width: 22px; height: 22px; object-fit: contain; background: #fff; border: 1px solid #dde3ea; border-radius: 3px; cursor: zoom-in; }
 
 /* ===== orderbatch ===== */
 .batchtabel { min-width: 74rem; }

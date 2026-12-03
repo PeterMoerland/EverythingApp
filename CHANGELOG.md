@@ -7,6 +7,7 @@ Opbouw van een regel: `- **Onderdeel** — Nieuw/Verbeterd/Opgelost: wat er vera
 
 ## 3-12-2026
 
+- **Bestellingen** — Nieuw: bij een regel met een MDE-nummer staat tussen het nummer en het vergrootglas een **miniatuur** van het artikel; ga je er met de muis op staan, dan zie je de foto groot (verzoek van Peter)
 - **Bestellingen ▸ Artikelen aanmaken** — Verbeterd: als alle artikelen zijn aangemaakt sluit het venster vanzelf; alleen bij een fout of opmerking blijft het staan. En in de groepenkiezer staat de cursor meteen in het naamvak als je met + een nieuwe groep maakt (verzoek van Peter)
 - **Bestellingen** — Nieuw: knop **Artikelen aanmaken…** boven de regels. Er opent een venster met de regels die nog geen MDE-nummer hebben, elk met een vinkje, de artikelcode en omschrijving (aan te passen) en de artikelgroep. Met **↓ alle** zet je de groep van één regel in één keer bij alle regels. Aanmaken maakt de artikelen, zet de leverancier van de bestelling erbij met zijn artikelnummer en de prijs van de regel, en vult het MDE-nummer in op de bestelregel. Bestaat een code al, dan staat dat bij die regel en gaan de andere gewoon door. Nodig: het recht Artikelbeheer (verzoek van Peter)
 - **Bestellingen** — Nieuw: vinkje **Klant en project tonen** onder de filters. Dan staat in de lijst onder elke bestelling de klant en het project waar hij voor besteld is (van de werkorder van de bestelling). De keuze wordt op je pc onthouden (verzoek van Edwin)
