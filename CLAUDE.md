@@ -693,7 +693,7 @@ i.v.m. 1Password".
   stap…" op Producten ▸ type ▸ tab Opbouw (`_delenOpen`). Links de stuklijst van `ProductNaam.ArtikelId`
   (`IOpbouwRepository.GetStuklijstBoomAsync`: ArtikelSamenstelling laag voor laag, alleen lezen; MPR-1 = artikel 52889,
   12 regels waarvan 5 samenstellingen, 74 regels een niveau dieper), rechts de opbouwboom met per stap de regels.
-  Eén tabel **`ProductOpbouwOnderdelen`** (script **`ProductOpbouwOnderdelen_MariaDB.sql`**, zelf draaien):
+  Eén tabel **`ProductOpbouwOnderdelen`** (script **`ProductOpbouwOnderdelen_MariaDB.sql`**, door Peter gedraaid op 2-12-2026):
   ProductNameID, OpbouwStapID (NULL = links: een extra onderdeel dat niet in de stuklijst staat, of gereedschap/
   hulpstuk dat klaarstaat), ArtikelID, Aantal, Soort onderdeel/gereedschap/hulpstuk, Volgorde. **De koppeling is op
   artikel**: `StuklijstVerdeling` (Models/Opbouw.cs, zonder database) haalt wat in de stappen staat van boven naar
@@ -706,11 +706,19 @@ i.v.m. 1Password".
   Bij het exemplaar: `OpbouwLijst.StapDelen` toont ze onder de stap (alleen lezen; de monteur vinkt geen onderdelen
   af). Op een miniatuur staan toont de artikelfoto groot bij de muis (`_groot`, `.opbd-groot`, `artikelfoto/{id}`; niet
   tijdens het slepen). De 24 stappen van de mechanische opbouw van de MPR-1 (Sjoerd, 2-12-2026) staan in
-  **`ProductOpbouw_MPR1_MechanischeOpbouw_MariaDB.sql`** (zelf draaien; drie subfases onder "Mechanisch opbouwen",
-  namen van de subfases zijn een voorstel, voegt alleen toe).
-  **Bekeken lokaal**: de build, de knop en dat het scherm opent (met de melding dat het script nog moet).
-  **Niet getest**: alles met de tabel (slepen, aantallen, volgorde, toevoegen, de weergave bij het exemplaar) en het
-  rekenwerk van `StuklijstVerdeling` op echte gegevens. **Bewust nog niet**: een opmerking per regel (de kolom is er),
+  **`ProductOpbouw_MPR1_MechanischeOpbouw_MariaDB.sql`** (door Peter gedraaid op 2-12-2026; drie subfases onder
+  "Mechanisch opbouwen": Base, Joint 1, Joint 2 en spindel; voegt alleen toe).
+  **Stand 3-12-2026** (met leesvragen nagekeken): de tabel staat er (10 kolommen, FK naar de stap met CASCADE), de
+  subfases hebben 3, 5 en 16 stappen (OpbouwStapID 66-94, alle verplicht, subfases op volgorde), de proefstappen
+  Test1/test10 staan niet meer onder de fase, en er staan al 35 regels in `ProductOpbouwOnderdelen`: Peter gebruikt
+  het scherm ("Super wat er nu staat!").
+  **Bekeken lokaal door mij**: alleen de build, de knop en dat het scherm opent (toen nog zonder tabel).
+  **Niet door mij getest**: slepen, aantallen, volgorde, toevoegen, de greep, de grote plaatjes, de weergave bij het
+  exemplaar en het rekenwerk van `StuklijstVerdeling` op echte gegevens; Firefox.
+  **Geparkeerd (2-12-2026)**: de opbouw koppelen aan het 3D-montagebestand `M-Pede_montage_1_12.html` (23 stappen met
+  sleutels `BASE-010`, `J1-030`, `J2-150`; secties gelijk aan de drie subfases; de eindstop-stap ontbreekt daar).
+  Alleen onderzocht en voorgesteld (sleutel per stap, animatie bij de stap, tekst overnemen, vergelijken bij een
+  nieuwe versie). Open vragen: wie maakt het bestand en waarmee, en wat is leidend, de animatie of de opbouw. **Bewust nog niet**: een opmerking per regel (de kolom is er),
   slepen terug naar links (✕ doet hetzelfde), meer regels tegelijk slepen.
 - **Opbouw: invullen bij een stap en controlepunten** (wens Peter 2-12-2026; stap 1 en 2 van het plan voor de
   werkinstructie, zie hieronder wat nog komt). **Attribuut bij een stap**: `ProductNameAttributes.FaseStapID` mag nu
