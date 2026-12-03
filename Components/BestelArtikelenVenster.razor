@@ -207,6 +207,9 @@
         }
         finally { _bezig = false; }
 
+        // alles gelukt: het venster mag meteen dicht (wens Peter 3-12-2026); bij een fout of opmerking blijft het staan
+        if (goed > 0 && fout == 0 && opmerkingen.Count == 0) { await OpGesloten.InvokeAsync(_gemaakt); return; }
+
         _melding = $"{goed} aangemaakt" + (fout > 0 ? $", {fout} niet (zie de regel)" : "")
                  + (opmerkingen.Count > 0 ? ". Let op: " + string.Join("; ", opmerkingen) : ".");
     }
