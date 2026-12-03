@@ -284,8 +284,8 @@
             <span class="stuk-prijs">@Geld(k.Kostprijs)</span>
             <span class="stuk-totaal">@(k.RegelId != 0 ? Geld(k.Totaal) : "")</span>
             <span class="stuk-weg">
-                @if (k.RegelId != 0 && k.InventorImport) { <span class="stuk-bron" title="Uit Inventor: deze regel verdwijnt alleen met een nieuwe import">INV</span> }
-                else if (k.RegelId != 0 && MagBewerken)
+                @if (k.RegelId != 0 && k.InventorImport) { <span class="stuk-bron" title="Uit Inventor: het aantal volgt uit de import">INV</span> }
+                @if (k.RegelId != 0 && MagBewerken)
                 {
                     <button class="klein rood" title="Uit deze samenstelling halen" @onclick="() => Wis(k)" @onclick:stopPropagation>✕</button>
                 }
@@ -389,7 +389,9 @@
 
     private async Task Wis(SamenstellingKnoop k)
     {
-        if (!await Bevestig($"{k.Code} uit samenstelling #{k.OuderArtikelId} halen?")) return;
+        var vraag = $"{k.Code} uit samenstelling #{k.OuderArtikelId} halen?";
+        if (k.InventorImport) vraag += "\n\nDeze regel komt uit Inventor: een nieuwe import zet hem terug, tenzij het onderdeel in Inventor uit de samenstelling is of genegeerd wordt (dummy).";
+        if (!await Bevestig(vraag)) return;
         if (!await WaarschuwGedeeld(k.OuderArtikelId, "Deze samenstelling wordt ook elders gebruikt; het onderdeel verdwijnt daar ook.")) return;
         try
         {

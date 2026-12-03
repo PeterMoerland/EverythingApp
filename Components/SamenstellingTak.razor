@@ -43,7 +43,13 @@
     </span>
     <span class="stuk-totaal">@Bedrag(Regel.Totaal)</span>
     <span class="stuk-weg">
-        @if (Regel.InventorImport) { <span class="stuk-bron" title="Uit Inventor: deze regel verdwijnt alleen met een nieuwe import">INV</span> }
+        @* een regel uit Inventor mag ook weg (wens Peter 3-12-2026); een tweede klik bevestigt, want een nieuwe import zet hem terug *@
+        @if (Regel.InventorImport)
+        {
+            <span class="stuk-bron" title="Uit Inventor: het aantal volgt uit de import">INV</span>
+            @if (_zeker) { <button class="klein rood" title="Nog een keer klikken haalt de regel weg. Een nieuwe import uit Inventor zet hem terug." @onclick="Weg" @onmouseleave="() => _zeker = false">zeker?</button> }
+            else { <button class="klein rood" title="Onderdeel verwijderen (regel uit Inventor: een nieuwe import zet hem terug)" @onclick="() => _zeker = true">✕</button> }
+        }
         else { <button class="klein rood" title="Onderdeel verwijderen" @onclick="Weg">✕</button> }
     </span>
 </div>
@@ -114,7 +120,10 @@
         await OpSlaan.InvokeAsync((Ouder, Regel));
     }
 
-    private Task Weg() => OpVerwijderen.InvokeAsync(Regel);
+    /// <summary>Tweede klik nodig bij een regel uit Inventor.</summary>
+    private bool _zeker;
+
+    private Task Weg() { _zeker = false; return OpVerwijderen.InvokeAsync(Regel); }
 
     /// <summary>Een onderdeel onder deze tak is weg; die tak opnieuw ophalen.</summary>
     private async Task Verwijderd(Samenstellingregel regel)
