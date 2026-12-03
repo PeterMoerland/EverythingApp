@@ -1083,6 +1083,10 @@
                                 {
                                     <span class="opbd-signaal" title="Alles uit de stuklijst staat in een stap, en er staat niets te veel">✓ klopt met de stuklijst</span>
                                 }
+                                @if (_delenGewijzigd is { Length: > 0 } gewijzigd)
+                                {
+                                    <span class="opbd-signaal let-op" title="De stuklijst van het artikel is veranderd sinds hij voor het laatst is vastgelegd (bijvoorbeeld door een import uit Inventor). Open Onderdelen per stap en kies Verschillen.">🔄 stuklijst gewijzigd: @gewijzigd</span>
+                                }
                             </div>
                             <OpbouwBoomBewerker ProductNameId="@(_naamId ?? 0)" Boom="_typeBoom" BoomAan="_boomAan"
                                                 OpGewijzigd="HerlaadOpbouw" OpFout="@(tekst => Toon(tekst, true))" />
@@ -2616,6 +2620,7 @@
     private OpbouwBoom _typeBoom = new(Array.Empty<OpbouwStap>());
     private bool _delenOpen;                              // het scherm Onderdelen per stap (OpbouwOnderdelenVenster)
     private string? _delenVerschil;                       // null = geen signaal (nog niet begonnen), "" = klopt, anders de verschillen
+    private string? _delenGewijzigd;                      // wat er in de stuklijst veranderd is sinds hij is vastgelegd (leeg = niets)
 
     private async Task DelenDicht() { _delenOpen = false; await LaadDelenVerschil(); }
 
@@ -2625,16 +2630,21 @@
     /// </summary>
     private async Task LaadDelenVerschil()
     {
-        _delenVerschil = null;
+        _delenVerschil = null; _delenGewijzigd = null;
         if (_naam is not { ArtikelId: int artikelId } naam || !Opbouw.Beschikbaar) return;
         try
         {
             if (!await Opbouw.HeeftOnderdelenAsync()) return;
             var delen = await Opbouw.GetOnderdelenAsync(naam.Id);
-            if (!delen.Any(d => d.StapId is not null && d.IsOnderdeel)) return;
-            _delenVerschil = new StuklijstVerdeling(artikelId, await Opbouw.GetStuklijstBoomAsync(artikelId), delen).Samenvatting;
+            var begonnen = delen.Any(d => d.StapId is not null && d.IsOnderdeel);
+            // de stand is er pas als het scherm een keer geopend is; zonder stand en zonder onderdelen in stappen is er niets te melden
+            var stand = await Opbouw.HeeftStuklijstStandAsync() ? await Opbouw.GetStuklijstStandAsync(naam.Id) : null;
+            if (!begonnen && stand is null) return;
+            var rijen = await Opbouw.GetStuklijstBoomAsync(artikelId);
+            if (begonnen) _delenVerschil = new StuklijstVerdeling(artikelId, rijen, delen).Samenvatting;
+            if (stand is not null) _delenGewijzigd = StuklijstVergelijking.Samenvatting(StuklijstVergelijking.Wijzigingen(stand, artikelId, rijen));
         }
-        catch { _delenVerschil = null; }
+        catch { _delenVerschil = null; _delenGewijzigd = null; }
     }
     private bool _boomAan;                        // de kolommen van de boom bestaan (anders alleen losse stappen)
     /// <summary>De hoofdfases van dit type (leeg = type zonder fases); voor de kolom en het filter Fase in de historie.</summary>

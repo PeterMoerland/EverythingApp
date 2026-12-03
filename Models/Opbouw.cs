@@ -491,6 +491,95 @@ public sealed class StuklijstVerdeling
     public IEnumerable<StukKnoop> Alle => Wortels.SelectMany(w => w.MetAllesEronder());
 }
 
+/// <summary>Een regel van de vastgelegde stuklijst: het aantal van een artikel in het hele product.</summary>
+public record StandRegel(int ArtikelId, decimal Aantal, string Code, string Omschrijving);
+
+/// <summary>
+/// De stuklijst van een producttype zoals hij voor het laatst is vastgelegd (ProductOpbouwStuklijstStand_MariaDB.sql):
+/// de tweede vorm van stap 4 (wens Peter 3-12-2026). Daarmee is te zien wat er sindsdien veranderd is.
+/// </summary>
+public sealed class StuklijstStand
+{
+    public DateTime Op { get; init; }
+    public List<StandRegel> Regels { get; init; } = new();
+}
+
+/// <summary>Eén wijziging in de stuklijst sinds de vastgelegde stand, per artikel.</summary>
+public record StuklijstWijziging(string Soort, int ArtikelId, string Code, string Omschrijving, decimal Was, decimal Nu)
+{
+    public const string Nieuw = "nieuw";
+    public const string Vervallen = "vervallen";
+    public const string Aantal = "aantal";
+
+    private static readonly System.Globalization.CultureInfo Nl = System.Globalization.CultureInfo.GetCultureInfo("nl-NL");
+    private static string N(decimal d) => d.ToString("0.###", Nl);
+    public string Nummer => Code.Length > 0 ? Code : ArtikelId.ToString();
+    public string Tekst => Soort switch
+    {
+        Nieuw => $"nieuw · {N(Nu)}×",
+        Vervallen => $"vervallen · was {N(Was)}×",
+        _ => $"aantal {N(Was)} → {N(Nu)}",
+    };
+}
+
+/// <summary>Vergelijkt de stuklijst van nu met de vastgelegde stand (zonder database).</summary>
+public static class StuklijstVergelijking
+{
+    /// <summary>
+    /// Per artikel het aantal in het hele product: het aantal van de regel maal de aantallen van de samenstellingen
+    /// erboven, opgeteld over alle plekken. Samenstellingen tellen zelf ook mee. Een kring in de stuklijst stopt.
+    /// </summary>
+    public static Dictionary<int, decimal> Totalen(int wortelArtikelId, IEnumerable<StuklijstRij> rijen)
+    {
+        var uit = new Dictionary<int, decimal>();
+        var perOuder = rijen.Where(r => r.ArtikelId != 0).GroupBy(r => r.ParentArtikelId).ToDictionary(g => g.Key, g => g.ToList());
+        void Loop(int ouderId, decimal factor, HashSet<int> opWeg)
+        {
+            if (!perOuder.TryGetValue(ouderId, out var regels)) return;
+            foreach (var r in regels)
+            {
+                var aantal = r.Aantal * factor;
+                uit[r.ArtikelId] = uit.GetValueOrDefault(r.ArtikelId) + aantal;
+                if (aantal > 0 && opWeg.Add(r.ArtikelId)) { Loop(r.ArtikelId, aantal, opWeg); opWeg.Remove(r.ArtikelId); }
+            }
+        }
+        if (wortelArtikelId != 0) Loop(wortelArtikelId, 1, new HashSet<int> { wortelArtikelId });
+        // zoals de database ze bewaart (DECIMAL met drie cijfers achter de komma), anders lijkt een afronding een wijziging
+        foreach (var id in uit.Keys.ToList()) uit[id] = Math.Round(uit[id], 3);
+        return uit;
+    }
+
+    /// <summary>Wat er in de stuklijst veranderd is sinds de stand: eerst nieuw, dan aantal gewijzigd, dan vervallen.</summary>
+    public static List<StuklijstWijziging> Wijzigingen(StuklijstStand stand, int wortelArtikelId, IReadOnlyCollection<StuklijstRij> rijen)
+    {
+        var nu = Totalen(wortelArtikelId, rijen);
+        var toen = stand.Regels.Where(r => r.ArtikelId != 0).ToDictionary(r => r.ArtikelId);
+        var naam = rijen.GroupBy(r => r.ArtikelId).ToDictionary(g => g.Key, g => g.First());
+        var uit = new List<StuklijstWijziging>();
+        foreach (var (id, aantal) in nu)
+        {
+            var r = naam[id];
+            if (!toen.TryGetValue(id, out var was)) uit.Add(new StuklijstWijziging(StuklijstWijziging.Nieuw, id, r.Code, r.Omschrijving, 0, aantal));
+            else if (was.Aantal != aantal) uit.Add(new StuklijstWijziging(StuklijstWijziging.Aantal, id, r.Code, r.Omschrijving, was.Aantal, aantal));
+        }
+        foreach (var was in toen.Values.Where(t => !nu.ContainsKey(t.ArtikelId)))
+            uit.Add(new StuklijstWijziging(StuklijstWijziging.Vervallen, was.ArtikelId, was.Code, was.Omschrijving, was.Aantal, 0));
+        string[] volgorde = { StuklijstWijziging.Nieuw, StuklijstWijziging.Aantal, StuklijstWijziging.Vervallen };
+        return uit.OrderBy(w => Array.IndexOf(volgorde, w.Soort)).ThenBy(w => w.Nummer, StringComparer.OrdinalIgnoreCase).ToList();
+    }
+
+    /// <summary>De wijzigingen in één regel ("2 nieuw · 1 vervallen"); leeg als er geen zijn.</summary>
+    public static string Samenvatting(IReadOnlyCollection<StuklijstWijziging> wijzigingen)
+    {
+        var delen = new List<string>();
+        void Tel(string soort, string tekst) { var n = wijzigingen.Count(w => w.Soort == soort); if (n > 0) delen.Add($"{n} {tekst}"); }
+        Tel(StuklijstWijziging.Nieuw, "nieuw");
+        Tel(StuklijstWijziging.Aantal, "aantal gewijzigd");
+        Tel(StuklijstWijziging.Vervallen, "vervallen");
+        return string.Join(" · ", delen);
+    }
+}
+
 public static class OpbouwSoort
 {
     public const string Opbouw = "opbouw";

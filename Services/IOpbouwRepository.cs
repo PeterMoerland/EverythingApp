@@ -68,6 +68,13 @@ public interface IOpbouwRepository
     Task ZetOnderdeelVolgordeAsync(IReadOnlyList<int> onderdeelIdsOpVolgorde);
     /// <summary>De hele stuklijst onder een artikel (ArtikelSamenstelling, alle niveaus), alleen lezen.</summary>
     Task<List<StuklijstRij>> GetStuklijstBoomAsync(int artikelId);
+
+    /// <summary>Is de tabel voor de vastgelegde stuklijst er (ProductOpbouwStuklijstStand_MariaDB.sql)?</summary>
+    Task<bool> HeeftStuklijstStandAsync();
+    /// <summary>De stuklijst zoals hij voor het laatst is vastgelegd bij dit producttype; null = nog nooit.</summary>
+    Task<StuklijstStand?> GetStuklijstStandAsync(int productNameId);
+    /// <summary>De stuklijst van nu vastleggen (per artikel het aantal in het product); vervangt de vorige stand van dit type.</summary>
+    Task BewaarStuklijstStandAsync(int productNameId, IReadOnlyDictionary<int, decimal> aantallen, int? door);
 }
 
 public class NullOpbouwRepository : IOpbouwRepository
@@ -100,6 +107,9 @@ public class NullOpbouwRepository : IOpbouwRepository
     public Task VerwijderOnderdeelAsync(int onderdeelId) => Task.CompletedTask;
     public Task ZetOnderdeelVolgordeAsync(IReadOnlyList<int> onderdeelIdsOpVolgorde) => Task.CompletedTask;
     public Task<List<StuklijstRij>> GetStuklijstBoomAsync(int artikelId) => Task.FromResult(new List<StuklijstRij>());
+    public Task<bool> HeeftStuklijstStandAsync() => Task.FromResult(false);
+    public Task<StuklijstStand?> GetStuklijstStandAsync(int productNameId) => Task.FromResult<StuklijstStand?>(null);
+    public Task BewaarStuklijstStandAsync(int productNameId, IReadOnlyDictionary<int, decimal> aantallen, int? door) => Task.CompletedTask;
 }
 
 public class MySqlOpbouwRepository : IOpbouwRepository
@@ -662,5 +672,66 @@ public class MySqlOpbouwRepository : IOpbouwRepository
             laag = volgende;
         }
         return lijst;
+    }
+
+    // ---- de vastgelegde stuklijst per producttype (ProductOpbouwStuklijstStand_MariaDB.sql); alleen 'ja' onthouden ----
+    private bool _heeftStand;
+    public async Task<bool> HeeftStuklijstStandAsync()
+    {
+        if (_heeftStand) return true;
+        try
+        {
+            await using var cn = await OpenAsync();
+            await using var cmd = new MySqlCommand(
+                "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'ProductOpbouwStuklijstStand'", cn);
+            return _heeftStand = Convert.ToInt32(await cmd.ExecuteScalarAsync()) > 0;
+        }
+        catch { return false; }
+    }
+
+    public async Task<StuklijstStand?> GetStuklijstStandAsync(int productNameId)
+    {
+        if (!await HeeftStuklijstStandAsync()) return null;
+        await using var cn = await OpenAsync();
+        await using var cmd = new MySqlCommand(
+            "SELECT s.`ArtikelID`, s.`Aantal`, s.`VastgelegdOp`, COALESCE(a.`ArtikelCodeMDE`, ''), COALESCE(a.`OmschrijvingNL`, '') " +
+            "  FROM `ProductOpbouwStuklijstStand` s LEFT JOIN `Artikelen` a ON a.`ArtikelID` = s.`ArtikelID` " +
+            " WHERE s.`ProductNameID` = @n", cn);
+        cmd.Parameters.AddWithValue("@n", productNameId);
+        var regels = new List<StandRegel>();
+        DateTime? op = null;
+        await using var r = await cmd.ExecuteReaderAsync();
+        while (await r.ReadAsync())
+        {
+            op ??= r.GetDateTime(2);
+            regels.Add(new StandRegel(Convert.ToInt32(r.GetValue(0)), Convert.ToDecimal(r.GetValue(1)), r.GetString(3).Trim(), r.GetString(4).Trim()));
+        }
+        return op is DateTime d ? new StuklijstStand { Op = d, Regels = regels } : null;
+    }
+
+    public async Task BewaarStuklijstStandAsync(int productNameId, IReadOnlyDictionary<int, decimal> aantallen, int? door)
+    {
+        if (!await HeeftStuklijstStandAsync())
+            throw new InvalidOperationException("De tabel ProductOpbouwStuklijstStand bestaat nog niet (ProductOpbouwStuklijstStand_MariaDB.sql).");
+        await using var cn = await OpenAsync();
+        await using var tx = await cn.BeginTransactionAsync();
+        await using (var weg = new MySqlCommand("DELETE FROM `ProductOpbouwStuklijstStand` WHERE `ProductNameID` = @n", cn, tx))
+        {
+            weg.Parameters.AddWithValue("@n", productNameId);
+            await weg.ExecuteNonQueryAsync();
+        }
+        // de kop (artikel 0) staat er altijd, ook bij een lege stuklijst
+        foreach (var (artikelId, aantal) in aantallen.Where(a => a.Key != 0).Prepend(new KeyValuePair<int, decimal>(0, 0)))
+        {
+            await using var cmd = new MySqlCommand(
+                "INSERT INTO `ProductOpbouwStuklijstStand` (`ProductNameID`, `ArtikelID`, `Aantal`, `VastgelegdOp`, `VastgelegdDoor`) " +
+                "VALUES (@n, @a, @aantal, NOW(), @door)", cn, tx);
+            cmd.Parameters.AddWithValue("@n", productNameId);
+            cmd.Parameters.AddWithValue("@a", artikelId);
+            cmd.Parameters.AddWithValue("@aantal", aantal);
+            cmd.Parameters.AddWithValue("@door", door is int w && w != 0 ? w : DBNull.Value);
+            await cmd.ExecuteNonQueryAsync();
+        }
+        await tx.CommitAsync();
     }
 }

@@ -15,6 +15,9 @@
    Verschillen (stap 4, wens Peter 3-12-2026): de knop "Verschillen" zet links de lijst met wat niet klopt tussen de
    stuklijst en de stappen (bedoeld voor na een nieuwe import uit Inventor): niet in de stuklijst, te veel, te weinig, in
    geen stap. Een klik wijst het artikel rechts aan; wat nog naar een stap moet sleep je vanuit die lijst.
+   Gewijzigd sinds de vorige keer (tweede vorm van stap 4; ProductOpbouwStuklijstStand_MariaDB.sql): de stuklijst wordt
+   de eerste keer dat dit scherm opent vanzelf vastgelegd; daarna staat boven de verschillen wat er sindsdien in de
+   stuklijst nieuw, vervallen of in aantal gewijzigd is, tot je "Gezien, vastleggen" kiest.
    De koppeling is op artikel; het rekenwerk (wat is er nog over, wat staat er te veel) zit in StuklijstVerdeling
    (Models/Opbouw.cs). Alles wordt meteen opgeslagen. Slepen gaat met de sleepgebeurtenissen van de browser, via Blazor. *@
 
@@ -52,10 +55,10 @@
                             <label class="vink" title="Ook de regels tonen die al helemaal over de stappen verdeeld zijn">
                                 <input type="checkbox" checked="@_alles" @onchange="e => _alles = e.Value is true" /> ook wat verdeeld is
                             </label>
-                            <button class="klein opbd-verschilknop @(_verschilWeergave ? "aan" : "") @(_verdeling.Verschillen.Count > 0 ? "let-op" : "")"
+                            <button class="klein opbd-verschilknop @(_verschilWeergave ? "aan" : "") @(_verdeling.Verschillen.Count + _wijzigingen.Count > 0 ? "let-op" : "")"
                                     title="Wat niet klopt tussen de stuklijst en de stappen, bijvoorbeeld na een nieuwe import uit Inventor"
                                     @onclick="() => { _verschilWeergave = !_verschilWeergave; _zeker = null; }">
-                                @(_verschilWeergave ? "← Stuklijst" : _verdeling.Verschillen.Count > 0 ? $"⚠ Verschillen ({_verdeling.Verschillen.Count})" : "✓ Geen verschillen")
+                                @(_verschilWeergave ? "← Stuklijst" : _verdeling.Verschillen.Count > 0 ? $"⚠ Verschillen ({_verdeling.Verschillen.Count})" : "✓ Geen verschillen")@(!_verschilWeergave && _wijzigingen.Count > 0 ? " · stuklijst gewijzigd" : "")
                             </button>
                         </div>
                         <div class="opbd-balk">
@@ -67,6 +70,41 @@
                         <div class="opbd-lijst">
                           @if (_verschilWeergave)
                           {
+                            @* wat er in de stuklijst zelf veranderd is sinds hij is vastgelegd (tweede vorm van stap 4) *@
+                            @if (!_standAan)
+                            {
+                                <div class="opbd-leeg">Om te zien wat er sinds de vorige keer in de stuklijst veranderd is: voer het script <code>ProductOpbouwStuklijstStand_MariaDB.sql</code> uit.</div>
+                            }
+                            else if (_stand is { } stand)
+                            {
+                                <div class="opbd-kopje @(_wijzigingen.Count > 0 ? "opbd-teveel" : "")">
+                                    Gewijzigd in de stuklijst <span class="uitleg">sinds @stand.Op.ToString("d-M-yyyy HH:mm")@(_wijzigingen.Count > 0 ? " · " + StuklijstVergelijking.Samenvatting(_wijzigingen) : "")</span>
+                                </div>
+                                @if (_wijzigingen.Count == 0)
+                                {
+                                    <div class="opbd-leeg">niets: de stuklijst is nog zoals hij toen was</div>
+                                }
+                                @foreach (var w in _wijzigingen)
+                                {
+                                    <div class="opbd-stuk opbd-wijziging @w.Soort @(_wijs == w.ArtikelId ? "wijs" : "")" @key="@("w" + w.ArtikelId)"
+                                         @onclick="() => _wijs = _wijs == w.ArtikelId ? null : w.ArtikelId">
+                                        <span class="opbd-pijl"></span>
+                                        <img class="opbd-mini" src="@($"artikelfoto/{w.ArtikelId}")" alt="" loading="lazy" onerror="this.style.visibility='hidden'"
+                                             @onmouseenter="e => Groot(e, w.ArtikelId)" @onmouseleave="Klein" />
+                                        <span class="opbd-code">@w.Nummer</span>
+                                        <span class="opbd-oms" title="@w.Omschrijving">@w.Omschrijving</span>
+                                        <span class="opb-chip opbd-wchip">@w.Tekst</span>
+                                    </div>
+                                }
+                                @if (_wijzigingen.Count > 0)
+                                {
+                                    <div class="opbd-balk opbd-vastleg">
+                                        <button class="klein" disabled="@_bezig" @onclick="LegVast"
+                                                title="Legt de stuklijst van nu vast als de nieuwe stand: deze wijzigingen staan er daarna niet meer. Wat nog niet klopt met de stappen blijft hieronder staan.">✓ Gezien, vastleggen</button>
+                                        <span class="uitleg">daarna telt de stuklijst van nu als bekend</span>
+                                    </div>
+                                }
+                            }
                             <div class="opbd-kopje">Verschillen met de stuklijst <span class="uitleg">klik op een regel om het artikel rechts aan te wijzen</span></div>
                             @if (_verdeling.Verschillen.Count == 0)
                             {
@@ -85,6 +123,7 @@
                                     <span class="opbd-code">@v.Nummer</span>
                                     <span class="opbd-oms" title="@v.Omschrijving">@v.Omschrijving</span>
                                     <span class="opb-chip">@v.Tekst</span>
+                                    @if (_wijzigingPer.GetValueOrDefault(v.ArtikelId) is { } gew) { <span class="opb-chip opbd-wchip" title="Gewijzigd in de stuklijst sinds hij is vastgelegd">@gew.Tekst</span> }
                                     @if (plekken.Count > 0)
                                     {
                                         <span class="opbd-plekken">
@@ -202,6 +241,10 @@
     private bool _verschilWeergave;                       // links de verschillen met de stuklijst in plaats van de stuklijst
     private int? _wijs;                                   // het artikel dat rechts aangewezen wordt (klik op een verschil)
     private int? _zeker;                                  // "Uit alle stappen halen": eerst nog een keer klikken
+    private bool _standAan;                               // de tabel voor de vastgelegde stuklijst is er
+    private StuklijstStand? _stand;                       // de stuklijst zoals hij voor het laatst is vastgelegd
+    private List<StuklijstWijziging> _wijzigingen = new(); // wat er sindsdien in de stuklijst veranderd is
+    private Dictionary<int, StuklijstWijziging> _wijzigingPer = new();
     private int _voor;
     private string? _fout;
     private string _status = "", _zoek = "";
@@ -237,6 +280,7 @@
             _aan = Opbouw.Beschikbaar && await Opbouw.HeeftOnderdelenAsync();
             _rijen = _aan && Naam.ArtikelId is int a ? await Opbouw.GetStuklijstBoomAsync(a) : new();
             await Herlaad();
+            await LaadStand(eersteKeerVastleggen: true);
         }
         catch (Exception ex) { _fout = "Laden mislukt: " + ex.Message; }
         _geladen = true;
@@ -247,6 +291,42 @@
         _delen = _aan ? await Opbouw.GetOnderdelenAsync(Naam.Id) : new();
         // wat aan een stap hangt die niet meer bestaat kan niet (de database ruimt het mee op), maar een stap van een ander type wel negeren
         _verdeling = new StuklijstVerdeling(Naam.ArtikelId ?? 0, _rijen, _delen);
+    }
+
+    /// <summary>
+    /// De vastgelegde stuklijst ophalen en vergelijken met die van nu. Is er nog geen stand, dan wordt de stuklijst van nu
+    /// het uitgangspunt (alleen bij het openen): vanaf dan is te zien wat een import verandert.
+    /// </summary>
+    private async Task LaadStand(bool eersteKeerVastleggen)
+    {
+        _stand = null; _wijzigingen = new(); _wijzigingPer = new();
+        _standAan = _aan && await Opbouw.HeeftStuklijstStandAsync();
+        if (!_standAan || Naam.ArtikelId is not int artikelId) return;
+        _stand = await Opbouw.GetStuklijstStandAsync(Naam.Id);
+        if (_stand is null && eersteKeerVastleggen)
+        {
+            await Opbouw.BewaarStuklijstStandAsync(Naam.Id, StuklijstVergelijking.Totalen(artikelId, _rijen), Ik.WerknemerId);
+            _stand = await Opbouw.GetStuklijstStandAsync(Naam.Id);
+            _status = "De stuklijst van nu is vastgelegd als uitgangspunt";
+        }
+        if (_stand is null) return;
+        _wijzigingen = StuklijstVergelijking.Wijzigingen(_stand, artikelId, _rijen);
+        _wijzigingPer = _wijzigingen.ToDictionary(w => w.ArtikelId);
+    }
+
+    /// <summary>"Gezien, vastleggen": de stuklijst van nu wordt de nieuwe stand.</summary>
+    private async Task LegVast()
+    {
+        if (_bezig || Naam.ArtikelId is not int artikelId) return;
+        _bezig = true; _fout = null;
+        try
+        {
+            await Opbouw.BewaarStuklijstStandAsync(Naam.Id, StuklijstVergelijking.Totalen(artikelId, _rijen), Ik.WerknemerId);
+            await LaadStand(eersteKeerVastleggen: false);
+            _status = $"Stuklijst vastgelegd · {DateTime.Now:HH:mm:ss}";
+        }
+        catch (Exception ex) { _fout = "Vastleggen mislukt: " + ex.Message; }
+        finally { _bezig = false; }
     }
 
     private Task Sluit() => OpGesloten.InvokeAsync();
