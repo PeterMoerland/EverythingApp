@@ -327,7 +327,7 @@
                                     </div>
                                     <table class="kiezer-tabel pr-open">
                                         <thead>
-                                            <tr><th>PO</th><th>Leverancier</th><th>Werkorder</th><th>Artikel</th><th>Omschrijving</th>
+                                            <tr><th>PO</th><th>Leverancier</th><th>Werkorder</th><th></th><th>Artikel</th><th>Omschrijving</th>
                                                 <th class="num">Besteld</th><th class="num">Geleverd</th><th class="num">Open</th><th>Leverdatum</th></tr>
                                         </thead>
                                         <tbody>
@@ -337,6 +337,15 @@
                                                     <td><a href="@($"bestellingen?order={o.OrderId}")" title="@(o.Besteldatum is DateTime bd ? $"Besteld op {bd:dd-MM-yyyy}" : "Bestelling openen")">PO-@o.OrderId</a></td>
                                                     <td>@o.Leverancier</td>
                                                     <td>@o.Werkorder</td>
+                                                    <td class="pr-open-mini">
+                                                        @* miniatuur van het artikel, groot bij aanwijzen (zoals in Bestellingen); geen foto = leeg *@
+                                                        @if (o.ArtikelId is int nr)
+                                                        {
+                                                            <img class="best-mini" src="@($"artikelfoto/{nr}")" alt="" loading="lazy"
+                                                                 onerror="this.style.visibility='hidden'"
+                                                                 @onmouseenter="e => _fotoGroot = (nr, (int)e.ClientX, (int)e.ClientY)" @onmouseleave="() => _fotoGroot = null" />
+                                                        }
+                                                    </td>
                                                     <td>@o.Partnummer</td>
                                                     <td>@o.Omschrijving</td>
                                                     <td class="num">@o.Besteld.ToString("0.##")</td>
@@ -349,6 +358,12 @@
                                             }
                                         </tbody>
                                     </table>
+                                    @if (_fotoGroot is { } fg)
+                                    {
+                                        <div class="opbd-groot" @key="fg.ArtikelId" style="@($"left:clamp(8px, {fg.X + 30}px, calc(100vw - 440px));top:clamp(8px, {fg.Y - 210}px, calc(100vh - 440px))")">
+                                            <img src="@($"artikelfoto/{fg.ArtikelId}")" alt="" onerror="this.parentElement.style.display='none'" />
+                                        </div>
+                                    }
                                 }
                             }
                             else if (_tabProject == FolderTab && _projectmap is not null)
@@ -896,11 +911,13 @@
     // ---- tab Open bestellingen: wat nog geleverd moet worden (punt van Arie 3-12-2026) ----
     private const string OpenTab = "Open bestellingen";
     private List<ProjectOpenRegel> _openRegels = new();
+    /// <summary>Het artikel waarvan de foto groot getoond wordt (muis op de miniatuur) en waar de muis staat.</summary>
+    private (int ArtikelId, int X, int Y)? _fotoGroot;
     private string? _openFout;
 
     private async Task LaadOpenRegels(int projectId)
     {
-        _openRegels = new(); _openFout = null;
+        _openRegels = new(); _openFout = null; _fotoGroot = null;
         if (!OntvangstRepo.Beschikbaar) return;
         try { _openRegels = await OntvangstRepo.OpenVoorProjectAsync(projectId); }
         catch (Exception ex) { _openFout = "De bestellingen ophalen lukte niet: " + ex.Message; }

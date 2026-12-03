@@ -61,7 +61,8 @@ public interface IOntvangstRepository
 /// Arie 3-12-2026). Werkorder = "226085-01".
 /// </summary>
 public record ProjectOpenRegel(int OrderId, string Leverancier, string Werkorder, string Partnummer, string Omschrijving,
-                               double Besteld, double Geleverd, DateTime? Leverdatum, bool Asap, DateTime? Besteldatum)
+                               double Besteld, double Geleverd, DateTime? Leverdatum, bool Asap, DateTime? Besteldatum,
+                               int? ArtikelId = null)
 {
     public double Open => Math.Max(0, Besteld - Geleverd);
     public bool TeLaat => Leverdatum is DateTime d && d.Date < DateTime.Today;
@@ -115,7 +116,7 @@ public class MySqlOntvangstRepository : IOntvangstRepository
             "       COALESCE(CONCAT(p.`Projectnumber`, '-', RIGHT(CONCAT('00', w.`Werkbonnummer`), 2)), ''), " +
             "       COALESCE(i.`Partnumber`, ''), COALESCE(i.`Description`, ''), COALESCE(i.`Quantity ordered`, 0), " +
             "       COALESCE((SELECT SUM(d.`Quantity delivered`) FROM `OrderItemsDelivered` d WHERE d.`OrderItem-id` = i.`Orderitem-id`), 0) AS geleverd, " +
-            "       i.`Agreed date of delivery`, COALESCE(i.`ASAP`, 0), o.`Ordered date` " +
+            "       i.`Agreed date of delivery`, COALESCE(i.`ASAP`, 0), o.`Ordered date`, i.`MDE_ID` " +
             "  FROM `Orderitems` i " +
             "  JOIN `Orders` o ON o.`Order-id` = i.`Order-id` " +
             "  JOIN `Workorders` w ON w.`Werkbon-id` = COALESCE(NULLIF(i.`Workorder-ID`, 0), o.`Workorder-id`) " +
@@ -132,7 +133,8 @@ public class MySqlOntvangstRepository : IOntvangstRepository
                 Convert.ToDouble(r.GetValue(5)), Convert.ToDouble(r.GetValue(6)),
                 r.IsDBNull(7) ? null : Convert.ToDateTime(r.GetValue(7)),
                 !r.IsDBNull(8) && Convert.ToInt64(r.GetValue(8)) != 0,
-                r.IsDBNull(9) ? null : Convert.ToDateTime(r.GetValue(9))));
+                r.IsDBNull(9) ? null : Convert.ToDateTime(r.GetValue(9)),
+                r.IsDBNull(10) || Convert.ToInt64(r.GetValue(10)) <= 0 ? null : Convert.ToInt32(r.GetValue(10))));
         return lijst;
     }
 

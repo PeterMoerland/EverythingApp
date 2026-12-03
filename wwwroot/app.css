@@ -18,7 +18,8 @@ body {
 
 /* De inhoud vult het venster naast de zijbalk. De bovengrens is er alleen voor
    heel brede schermen; formulierkolommen hebben hun eigen leesbare breedte. */
-.page { max-width: 1900px; margin: 0; padding: 0 1.2rem 2rem; }
+/* geen grens meer aan de breedte: op een breed scherm (of uitgezoomd) gebruikt elk scherm de hele breedte (wens Peter 3-12-2026) */
+.page { max-width: none; margin: 0; padding: 0 1.2rem 2rem; }
 
 .topbar { display: flex; align-items: baseline; gap: 1rem; padding: .8rem 0 .4rem; }
 .topbar h1 { margin: 0; font-size: 1.4rem; color: var(--accent); }
@@ -4682,6 +4683,9 @@ html[data-thema="donker"] .pmap-extra { color: #aab4c0; }
 html[data-thema="donker"] .see-vlak { border-color: #3a4553; }
 html[data-thema="donker"] .see-vlak:hover { background: #232b36; }
 .pr-open { width: 100%; margin-top: .5rem; }
+.pr-open td { vertical-align: middle; }
+.pr-open-mini { width: 26px; padding-right: 0; }
+.pr-open-mini .best-mini { display: block; }
 .pr-open th.num, .pr-open td.num { text-align: right; white-space: nowrap; }
 .pr-knoppen { margin-left: auto; order: 99; display: inline-flex; gap: .25rem; }
 .pr-nieuwmap { display: flex; flex-direction: column; gap: .15rem; min-width: 0; }

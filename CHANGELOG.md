@@ -7,6 +7,8 @@ Opbouw van een regel: `- **Onderdeel** — Nieuw/Verbeterd/Opgelost: wat er vera
 
 ## 3-12-2026
 
+- **Projecten** — Verbeterd: in het tabblad **Open bestellingen** staat bij elke regel met een MDE-artikel een **miniatuur**; houd de muis erop voor een grote foto, zoals in Bestellingen (verzoek van Peter)
+- **Hele app** — Verbeterd: de schermen gebruiken nu altijd de **volledige breedte** van het venster; de grens van 1900 punten is weg, zodat er op een breed scherm (of uitgezoomd) rechts geen lege strook meer is (verzoek van Peter)
 - **Werknemers** — Verbeterd: bij het openen van het scherm staat de cursor meteen in het zoekvak, zodat je direct kunt typen (verzoek van Peter)
 - **Tools ▸ See Electrical** — Nieuw (proef): kies een projectbestand van SEE Electrical (`.sep`) of sleep het op het vlak; je krijgt een overzicht van de **componenten** (naam, locatie, functie, type, kabel, blad; te filteren op letter en te doorzoeken) en de **stuklijst** per type met aantallen. Er wordt niets bewaard en het bestand wordt niet gewijzigd. Op de server is de Access-driver van Microsoft nodig (verzoek van Peter)
 - **Projecten** — Nieuw: tabblad **Open bestellingen** bij een project: alle bestelregels van het project (ook van de werkorders) die nog geheel of deels geleverd moeten worden, met leverancier, besteld, geleverd, nog open en de afgesproken leverdatum (rood als die voorbij is). Het aantal staat op het tabblad; een klik op de PO opent de bestelling (punt van Arie)
