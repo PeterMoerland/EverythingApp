@@ -701,7 +701,8 @@ i.v.m. 1Password".
   een stap is gezet (niet via links) telt ook als "niet in de stuklijst"; en "nog te verdelen" zegt niet of iets nieuw
   is na een import of gewoon nog niet gedaan; daarvoor is de tweede vorm (hieronder).
   **Tweede vorm (3-12-2026): de stuklijst onthouden.** Tabel **`ProductOpbouwStuklijstStand`** (script
-  **`ProductOpbouwStuklijstStand_MariaDB.sql`**, zelf draaien): per producttype en artikel het aantal in het hele
+  **`ProductOpbouwStuklijstStand_MariaDB.sql`**, op 3-12-2026 door Peter gedraaid; de tabel was daarna nog leeg, de
+  eerste stand komt bij het eerste openen van het scherm na het publiceren): per producttype en artikel het aantal in het hele
   product (`StuklijstVergelijking.Totalen`: aantallen van de samenstellingen erboven vermenigvuldigd, samenstellingen
   tellen zelf mee, afgerond op 3 decimalen); de regel met ArtikelID 0 is de kop (er is een stand). Bewust totalen per
   artikel en niet de structuur: een onderdeel dat naar een andere subsamenstelling verhuist is dan geen wijziging.
@@ -712,7 +713,7 @@ i.v.m. 1Password".
   "Gezien, vastleggen" (`LegVast`). In de weergave Verschillen staat het blok "Gewijzigd in de stuklijst sinds ..."
   bovenaan, en een verschilregel krijgt een oranje chip als het artikel gewijzigd is. Het signaal op de tab
   (`_delenGewijzigd`) verschijnt alleen als er een stand is. **Niet getest**: alles met deze tabel (hij bestond bij het
-  bouwen nog niet) en het rekenwerk van `Totalen`/`Wijzigingen` op echte gegevens; alleen de build. **Bekeken lokaal (3-12-2026, echte gegevens MPR-1, alleen kijken)**: het signaal, de lijst (56
+  bouwen nog niet; daarna bewust niet lokaal geopend, want dat schrijft de eerste stand naar productie) en het rekenwerk van `Totalen`/`Wijzigingen` op echte gegevens; alleen de build. **Bekeken lokaal (3-12-2026, echte gegevens MPR-1, alleen kijken)**: het signaal, de lijst (56
   verschillen), het aanwijzen. **Niet getest**: slepen vanuit de lijst, Uit alle stappen halen, een echte nieuwe
   import, donker thema.
 - **Opbouw: onderdelen per stap** (wens Peter 2-12-2026; stap 3 van het plan voor de werkinstructie). Scherm
