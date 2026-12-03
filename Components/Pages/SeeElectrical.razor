@@ -1,0 +1,195 @@
+@page "/tools/see-electrical"
+@inject SeeElectricalLezer Lezer
+@inject ILogger<SeeElectrical> Log
+
+@* Tools ▸ See Electrical (proef, wens Peter 3-12-2026): een projectbestand van SEE Electrical (.sep) kiezen of op het
+   vlak slepen; de server leest het (Services/SeeElectricalLezer) en toont de componenten en de stuklijst. Het bestand
+   gaat naar een tijdelijke map op de server en wordt na het lezen weer weggegooid; er wordt niets bewaard en het
+   bestand zelf wordt niet gewijzigd. Nog geen koppeling met Artikelen. *@
+
+<PageTitle>See Electrical — MDE</PageTitle>
+
+<div class="page see-pagina">
+    <header class="topbar">
+        <h1>⚡ See Electrical</h1>
+        @if (_o is not null) { <span class="weeklabel">@_o.Bestand</span> }
+    </header>
+
+    <p class="uitleg">
+        Kies een projectbestand van SEE Electrical (<code>.sep</code>) of sleep het op het vlak. Je krijgt een overzicht van
+        de componenten en de stuklijst. Er wordt niets bewaard en het bestand wordt niet gewijzigd.
+    </p>
+
+    <label class="see-vlak @(_bezig ? "bezig" : "")">
+        <InputFile @key="_ronde" OnChange="Gekozen" accept=".sep" disabled="@_bezig" />
+        <span class="see-vlak-tekst">
+            @if (_bezig) { <text>@_stand</text> }
+            else { <text>📂 Klik om een .sep-bestand te kiezen, of sleep het hierheen</text> }
+        </span>
+    </label>
+
+    @if (_fout is not null)
+    {
+        <div class="melding fout" style="position:static;max-width:none" @onclick="() => _fout = null">@_fout</div>
+    }
+
+    @if (_o is not null)
+    {
+        <div class="see-kop">
+            <b>@(_o.Projectnaam.Length > 0 ? _o.Projectnaam : _o.Bestand)</b>
+            @if (_o.Klant.Length > 0) { <span>Klant: @_o.Klant</span> }
+            @if (_o.Omschrijving.Length > 0) { <span>@_o.Omschrijving</span> }
+            <span>@_o.Bladen bladen</span>
+            <span>@_o.Componenten.Count componenten</span>
+            <span>@_o.Stuklijst.Count typen (@_o.Stuklijst.Sum(t => t.Aantal) stuks)</span>
+        </div>
+
+        <div class="wn-tabs">
+            <button class="@(_tab == 0 ? "actief" : "")" @onclick="() => _tab = 0">Componenten (@_o.Componenten.Count)</button>
+            <button class="@(_tab == 1 ? "actief" : "")" @onclick="() => _tab = 1">Stuklijst (@_o.Stuklijst.Count)</button>
+            <span class="pr-knoppen">
+                <input class="see-zoek" placeholder="Zoeken…" value="@_zoek" @oninput="e => _zoek = (string?)e.Value ?? string.Empty" />
+            </span>
+        </div>
+
+        @if (_tab == 0)
+        {
+            <div class="see-codes">
+                <button class="@(_code is null ? "klein actief" : "klein")" @onclick="() => _code = null">Alles</button>
+                @foreach (var g in _o.Componenten.GroupBy(c => c.Code).OrderBy(g => g.Key))
+                {
+                    var code = g.Key;
+                    <button class="@(_code == code ? "klein actief" : "klein")" title="@CodeUitleg(code)" @onclick="() => _code = code">@(code.Length > 0 ? code : "—") (@g.Count())</button>
+                }
+            </div>
+            var lijst = Gefilterd().ToList();
+            <div class="uitleg">@lijst.Count van @_o.Componenten.Count componenten@(lijst.Count > MaxRijen ? $"; de eerste {MaxRijen} staan hieronder, zoek of kies een letter om minder te zien" : "").
+                Blad met een K = kastblad. Potentialen en signalen (@_o.Potentialen) staan er niet bij.</div>
+            <table class="kiezer-tabel see-tabel">
+                <thead><tr><th>Naam</th><th>Locatie</th><th>Functie</th><th>Type</th><th>Kabel</th><th>Blad</th></tr></thead>
+                <tbody>
+                    @foreach (var c in lijst.Take(MaxRijen))
+                    {
+                        <tr @key="c.Id">
+                            <td class="see-naam">@c.Naam</td>
+                            <td>@c.Locatie</td>
+                            <td>@c.Functie</td>
+                            <td>@c.TypesTekst</td>
+                            <td>@c.Kabel</td>
+                            <td>@c.Bladen</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+        else
+        {
+            var typen = TypenGefilterd().ToList();
+            <div class="uitleg">@typen.Count van @_o.Stuklijst.Count typen, zoals SEE Electrical ze zelf telt. Achter de locatie staat het aantal daar.</div>
+            <table class="kiezer-tabel see-tabel">
+                <thead><tr><th>Type</th><th class="num">Aantal</th><th>Omschrijving</th><th>Waar</th></tr></thead>
+                <tbody>
+                    @foreach (var t in typen.Take(MaxRijen))
+                    {
+                        <tr @key="t.Type">
+                            <td class="see-naam">@t.Type</td>
+                            <td class="num">@t.Aantal</td>
+                            <td>@t.Omschrijving</td>
+                            <td>@t.Locaties</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+    }
+</div>
+
+@code {
+    private const long MaxBytes = 1024L * 1024 * 1024;      // 1 GB; een project is tientallen MB
+    private const int MaxRijen = 1500;
+
+    private SepOverzicht? _o;
+    private string? _fout;
+    private bool _bezig;
+    private string _stand = "";
+    private int _ronde, _tab;
+    private string _zoek = "";
+    private string? _code;
+
+    private async Task Gekozen(InputFileChangeEventArgs e)
+    {
+        var f = e.File;
+        _fout = null;
+        if (!f.Name.EndsWith(".sep", StringComparison.OrdinalIgnoreCase)) { _fout = "Kies een .sep-bestand van SEE Electrical."; _ronde++; return; }
+        if (f.Size > MaxBytes) { _fout = "Dit bestand is te groot (meer dan 1 GB)."; _ronde++; return; }
+
+        _bezig = true; _o = null;
+        var map = Path.Combine(Path.GetTempPath(), "mde-see-electrical");
+        var pad = Path.Combine(map, Guid.NewGuid().ToString("N") + ".sep");
+        try
+        {
+            Directory.CreateDirectory(map);
+            // het bestand komt in stukken binnen; de teller laat zien dat er iets gebeurt
+            await using (var uit = File.Create(pad))
+            await using (var bron = f.OpenReadStream(MaxBytes))
+            {
+                var buffer = new byte[256 * 1024];
+                long gedaan = 0; var vorige = -1;
+                int n;
+                while ((n = await bron.ReadAsync(buffer)) > 0)
+                {
+                    await uit.WriteAsync(buffer.AsMemory(0, n));
+                    gedaan += n;
+                    var pct = (int)(gedaan * 100 / Math.Max(1, f.Size));
+                    if (pct != vorige) { vorige = pct; _stand = $"Bestand ophalen… {pct}% van {f.Size / (1024.0 * 1024):0} MB"; StateHasChanged(); }
+                }
+            }
+            _stand = "Lezen…"; StateHasChanged();
+            (_o, _fout) = await Lezer.LeesAsync(pad, f.Name);
+            _zoek = ""; _code = null; _tab = 0;
+        }
+        catch (Exception ex)
+        {
+            Log.LogWarning(ex, "SEE Electrical: bestand ophalen mislukt");
+            _fout = "Het bestand ophalen lukte niet: " + ex.Message;
+        }
+        finally
+        {
+            try { if (File.Exists(pad)) File.Delete(pad); } catch { /* tijdelijk bestand; ruimt Windows later op */ }
+            _bezig = false; _ronde++;
+        }
+    }
+
+    private bool Past(params string[] velden)
+    {
+        var woorden = _zoek.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        return woorden.All(w => velden.Any(v => v.Contains(w, StringComparison.OrdinalIgnoreCase)));
+    }
+
+    private IEnumerable<SepComponent> Gefilterd()
+        => _o!.Componenten.Where(c => (_code is null || c.Code == _code) && Past(c.Naam, c.Locatie, c.Functie, c.TypesTekst, c.Kabel));
+
+    private IEnumerable<SepType> TypenGefilterd()
+        => _o!.Stuklijst.Where(t => Past(t.Type, t.Omschrijving, t.Locaties));
+
+    /// <summary>De gebruikelijke betekenis van de letter in een componentnaam (IEC 81346), als hulp in het wolkje.</summary>
+    private static string CodeUitleg(string code) => code switch
+    {
+        "" => "Zonder letter",
+        "B" => "Sensoren en opnemers",
+        "F" => "Beveiligingen (automaten, zekeringen)",
+        "G" => "Voedingen",
+        "K" => "Relais en besturingsmodules",
+        "L" => "Spoelen en filters",
+        "M" => "Motoren",
+        "P" => "Signalering en meters",
+        "Q" => "Schakelaars voor vermogen (contactoren, hoofdschakelaar)",
+        "S" => "Bediening (knoppen, schakelaars)",
+        "U" => "Omvormers, modules en diversen",
+        "V" => "Halfgeleiders",
+        "W" => "Kabels",
+        "X" => "Klemmen en connectoren",
+        "Y" => "Ventielen",
+        _ => code
+    };
+}

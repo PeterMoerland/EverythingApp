@@ -35,6 +35,8 @@ public interface IOntvangstRepository
 {
     bool Beschikbaar { get; }
     Task<List<OntvangstOrder>> TeOntvangenAsync(string? zoek);
+    /// <summary>De bestelregels van een project die nog (deels) geleverd moeten worden (Projecten, tab Open bestellingen).</summary>
+    Task<List<ProjectOpenRegel>> OpenVoorProjectAsync(int projectId);
     Task<List<OntvangstRegel>> RegelsAsync(int orderId);
     Task<List<OntvangstLevering>> LeveringenAsync(int orderId);
     Task<OntvangstUitkomst> AftekenenAsync(int orderId, string pakbon, string opmerking, int door, IReadOnlyList<(int RegelId, double Aantal)> regels);
@@ -54,10 +56,22 @@ public interface IOntvangstRepository
     Task<int> OpruimenAsync(IReadOnlyCollection<int> orderIds, int door);
 }
 
+/// <summary>
+/// Een bestelregel van een project die nog (deels) geleverd moet worden (Projecten ▸ tab Open bestellingen, punt van
+/// Arie 3-12-2026). Werkorder = "226085-01".
+/// </summary>
+public record ProjectOpenRegel(int OrderId, string Leverancier, string Werkorder, string Partnummer, string Omschrijving,
+                               double Besteld, double Geleverd, DateTime? Leverdatum, bool Asap, DateTime? Besteldatum)
+{
+    public double Open => Math.Max(0, Besteld - Geleverd);
+    public bool TeLaat => Leverdatum is DateTime d && d.Date < DateTime.Today;
+}
+
 public class GeenOntvangstRepository : IOntvangstRepository
 {
     public bool Beschikbaar => false;
     public Task<List<OntvangstOrder>> TeOntvangenAsync(string? zoek) => Task.FromResult(new List<OntvangstOrder>());
+    public Task<List<ProjectOpenRegel>> OpenVoorProjectAsync(int projectId) => Task.FromResult(new List<ProjectOpenRegel>());
     public Task<List<OntvangstRegel>> RegelsAsync(int orderId) => Task.FromResult(new List<OntvangstRegel>());
     public Task<List<OntvangstLevering>> LeveringenAsync(int orderId) => Task.FromResult(new List<OntvangstLevering>());
     public Task<OntvangstUitkomst> AftekenenAsync(int orderId, string pakbon, string opmerking, int door, IReadOnlyList<(int RegelId, double Aantal)> regels)
@@ -86,6 +100,41 @@ public class MySqlOntvangstRepository : IOntvangstRepository
     }
 
     private static string S(MySqlDataReader r, int i) => r.IsDBNull(i) ? "" : (r.GetValue(i).ToString() ?? "").Trim();
+
+    /// <summary>
+    /// De bestelregels van dit project waar nog iets van geleverd moet worden: dezelfde regels als Ontvangst (bestelling
+    /// in status 4 of 5, geen toeslag of correctie, besteld meer dan geleverd). Een regel hoort bij het project via zijn
+    /// eigen werkorder, anders via die van de bestelling. Alleen lezen.
+    /// </summary>
+    public async Task<List<ProjectOpenRegel>> OpenVoorProjectAsync(int projectId)
+    {
+        var lijst = new List<ProjectOpenRegel>();
+        await using var cn = await OpenAsync();
+        await using var cmd = new MySqlCommand(
+            "SELECT o.`Order-id`, COALESCE(r.`name`, ''), " +
+            "       COALESCE(CONCAT(p.`Projectnumber`, '-', RIGHT(CONCAT('00', w.`Werkbonnummer`), 2)), ''), " +
+            "       COALESCE(i.`Partnumber`, ''), COALESCE(i.`Description`, ''), COALESCE(i.`Quantity ordered`, 0), " +
+            "       COALESCE((SELECT SUM(d.`Quantity delivered`) FROM `OrderItemsDelivered` d WHERE d.`OrderItem-id` = i.`Orderitem-id`), 0) AS geleverd, " +
+            "       i.`Agreed date of delivery`, COALESCE(i.`ASAP`, 0), o.`Ordered date` " +
+            "  FROM `Orderitems` i " +
+            "  JOIN `Orders` o ON o.`Order-id` = i.`Order-id` " +
+            "  JOIN `Workorders` w ON w.`Werkbon-id` = COALESCE(NULLIF(i.`Workorder-ID`, 0), o.`Workorder-id`) " +
+            "  JOIN `Projects` p ON p.`Project-Id` = w.`Project-id` " +
+            "  LEFT JOIN `Relations` r ON r.`id_supplier` = o.`Supplier` " +
+            " WHERE p.`Project-Id` = @p AND " + OpenStatus + " AND " + TeLeveren +
+            "   AND (i.`ToBeDeleted` = 0 OR i.`ToBeDeleted` IS NULL) " +
+            "   AND COALESCE(i.`Quantity ordered`, 0) > COALESCE((SELECT SUM(d2.`Quantity delivered`) FROM `OrderItemsDelivered` d2 WHERE d2.`OrderItem-id` = i.`Orderitem-id`), 0) " +
+            " ORDER BY (i.`Agreed date of delivery` IS NULL), i.`Agreed date of delivery`, o.`Order-id`, i.`Orderitem-id` LIMIT 2000", cn);
+        cmd.Parameters.AddWithValue("@p", projectId);
+        await using var r = await cmd.ExecuteReaderAsync();
+        while (await r.ReadAsync())
+            lijst.Add(new ProjectOpenRegel(r.GetInt32(0), S(r, 1), S(r, 2), S(r, 3), S(r, 4),
+                Convert.ToDouble(r.GetValue(5)), Convert.ToDouble(r.GetValue(6)),
+                r.IsDBNull(7) ? null : Convert.ToDateTime(r.GetValue(7)),
+                !r.IsDBNull(8) && Convert.ToInt64(r.GetValue(8)) != 0,
+                r.IsDBNull(9) ? null : Convert.ToDateTime(r.GetValue(9))));
+        return lijst;
+    }
 
     public async Task<List<OntvangstOrder>> TeOntvangenAsync(string? zoek)
     {

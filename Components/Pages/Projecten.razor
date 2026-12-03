@@ -14,6 +14,7 @@
 @inject IJSRuntime JS
 @inject NavigationManager Navigatie
 @inject IActivityBoardRepository BoardRepo
+@inject IOntvangstRepository OntvangstRepo
 @implements IAsyncDisposable
 
 <div class="page">
@@ -280,6 +281,12 @@
                         {
                             <button class="@(_tabProject == PlanningTab ? "actief" : "")" @onclick="() => _tabProject = PlanningTab">@PlanningTab</button>
                         }
+                        @* wat er voor dit project besteld is en nog geleverd moet worden (punt van Arie 3-12-2026) *@
+                        @if (OntvangstRepo.Beschikbaar)
+                        {
+                            <button class="@(_tabProject == OpenTab ? "actief" : "")" @onclick="() => _tabProject = OpenTab"
+                                    title="Bestelregels van dit project die nog (deels) geleverd moeten worden">@OpenTab@(_openRegels.Count > 0 ? $" ({_openRegels.Count})" : "")</button>
+                        }
                         @* knoppen rechts van de tabs (wens Peter 3-12-2026): de projectmap en de planning van dit project *@
                         <span class="pr-knoppen">
                             <button class="@(_tabProject == FolderTab ? "klein actief" : "klein")" disabled="@(_projectmap is null)" @onclick="() => _tabProject = FolderTab"
@@ -304,6 +311,45 @@
                             {
                                 <ProjectTeam @key="teamProject" ProjectId="teamProject" Werknemers="Werknemers"
                                              ProjectleiderId="ProjectleiderId()" />
+                            }
+                            else if (_tabProject == OpenTab)
+                            {
+                                @if (_openFout is not null) { <div class="kiezer-info fout-tekst">@_openFout</div> }
+                                else if (_openRegels.Count == 0)
+                                {
+                                    <div class="kiezer-info">Voor dit project staat er niets meer open voor levering.</div>
+                                }
+                                else
+                                {
+                                    <div class="uitleg">
+                                        @_openRegels.Count regel@(_openRegels.Count == 1 ? "" : "s") in @_openRegels.Select(x => x.OrderId).Distinct().Count() bestelling(en) nog te leveren@(_openRegels.Count(x => x.TeLaat) is > 0 and var laat ? $", waarvan {laat} over de afgesproken datum" : "").
+                                        Alleen verstuurde bestellingen (wacht op levering of op de factuur). Klik op een PO om de bestelling te openen.
+                                    </div>
+                                    <table class="kiezer-tabel pr-open">
+                                        <thead>
+                                            <tr><th>PO</th><th>Leverancier</th><th>Werkorder</th><th>Artikel</th><th>Omschrijving</th>
+                                                <th class="num">Besteld</th><th class="num">Geleverd</th><th class="num">Open</th><th>Leverdatum</th></tr>
+                                        </thead>
+                                        <tbody>
+                                            @foreach (var o in _openRegels)
+                                            {
+                                                <tr>
+                                                    <td><a href="@($"bestellingen?order={o.OrderId}")" title="@(o.Besteldatum is DateTime bd ? $"Besteld op {bd:dd-MM-yyyy}" : "Bestelling openen")">PO-@o.OrderId</a></td>
+                                                    <td>@o.Leverancier</td>
+                                                    <td>@o.Werkorder</td>
+                                                    <td>@o.Partnummer</td>
+                                                    <td>@o.Omschrijving</td>
+                                                    <td class="num">@o.Besteld.ToString("0.##")</td>
+                                                    <td class="num">@o.Geleverd.ToString("0.##")</td>
+                                                    <td class="num"><b>@o.Open.ToString("0.##")</b></td>
+                                                    <td class="@(o.TeLaat ? "fout-tekst" : "")" title="@(o.TeLaat ? "De afgesproken datum is voorbij" : "")">
+                                                        @(o.Leverdatum is DateTime ld ? ld.ToString("dd-MM-yyyy") : o.Asap ? "zo snel mogelijk" : "")
+                                                    </td>
+                                                </tr>
+                                            }
+                                        </tbody>
+                                    </table>
+                                }
                             }
                             else if (_tabProject == FolderTab && _projectmap is not null)
                             {
@@ -818,6 +864,7 @@
         if (_planRijen.Count == 0 && _tabProject == PlanningTab) _tabProject = ProjectVelden.ProjectTabs[0].Naam;
         await ZoekProjectmap();
         await ZoekBoard(p.Id);
+        await LaadOpenRegels(p.Id);
     }
 
     private const string PlanningTab = "Planning";
@@ -844,6 +891,19 @@
         }
         catch { /* knop blijft grijs */ }
         finally { if (_projectmap is null && _tabProject == FolderTab) _tabProject = ProjectVelden.ProjectTabs[0].Naam; }
+    }
+
+    // ---- tab Open bestellingen: wat nog geleverd moet worden (punt van Arie 3-12-2026) ----
+    private const string OpenTab = "Open bestellingen";
+    private List<ProjectOpenRegel> _openRegels = new();
+    private string? _openFout;
+
+    private async Task LaadOpenRegels(int projectId)
+    {
+        _openRegels = new(); _openFout = null;
+        if (!OntvangstRepo.Beschikbaar) return;
+        try { _openRegels = await OntvangstRepo.OpenVoorProjectAsync(projectId); }
+        catch (Exception ex) { _openFout = "De bestellingen ophalen lukte niet: " + ex.Message; }
     }
 
     /// <summary>Het Activity board dat aan dit project hangt (één per project); null = geen.</summary>

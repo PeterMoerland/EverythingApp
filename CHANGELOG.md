@@ -7,6 +7,8 @@ Opbouw van een regel: `- **Onderdeel** — Nieuw/Verbeterd/Opgelost: wat er vera
 
 ## 3-12-2026
 
+- **Tools ▸ See Electrical** — Nieuw (proef): kies een projectbestand van SEE Electrical (`.sep`) of sleep het op het vlak; je krijgt een overzicht van de **componenten** (naam, locatie, functie, type, kabel, blad; te filteren op letter en te doorzoeken) en de **stuklijst** per type met aantallen. Er wordt niets bewaard en het bestand wordt niet gewijzigd. Op de server is de Access-driver van Microsoft nodig (verzoek van Peter)
+- **Projecten** — Nieuw: tabblad **Open bestellingen** bij een project: alle bestelregels van het project (ook van de werkorders) die nog geheel of deels geleverd moeten worden, met leverancier, besteld, geleverd, nog open en de afgesproken leverdatum (rood als die voorbij is). Het aantal staat op het tabblad; een klik op de PO opent de bestelling (punt van Arie)
 - **Projecten** — Nieuw: ook bij een **werkorder** staan de knoppen **📅 Planning** en **🗂 Activity board**; ze openen de planning en het board die aan die werkorder gekoppeld zijn, en zijn grijs als er niets gekoppeld is (verzoek van Peter)
 - **Projecten** — Nieuw: naast Folder en Planning de knop **🗂 Activity board**: opent het board dat aan het project gekoppeld is, met het aantal open kaartjes op de knop. Zonder board is de knop grijs (verzoek van Peter)
 - **Projecten** — Verbeterd: het zoekvak **Klant** onthoudt wat je de vorige keer invulde; open je Projecten opnieuw, dan staat dezelfde klant er weer. Met ✕ wis je het (verzoek van Peter)

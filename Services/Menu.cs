@@ -185,9 +185,11 @@ public static class Menu
                         new MenuItem("MDE Agent installeren", "/tools/mde-agent", Icoon: "download")))
                 { Url = "/tools/mde-agent" },
 
+                // een .sep-bestand openen en de componenten en de stuklijst bekijken (proef, wens Peter 3-12-2026)
                 new MenuModule("see-electrical", "See Electrical", "zap",
-                    new MenuGroep("Onderhoud",
-                        new MenuItem("Nog in te vullen", Icoon: "circle-help"))),
+                    new MenuGroep("Project",
+                        new MenuItem("Project bekijken (.sep)", "/tools/see-electrical", Icoon: "zap")))
+                { Url = "/tools/see-electrical" },
 
                 // kabels op maat samenstellen voor de kabelleverancier LDZY (wens gebruiker 13-11-2026).
                 // Met een eigen adres, anders verbergt het menu hem (een onderdeel zonder werkend scherm is onzichtbaar).

@@ -4666,6 +4666,23 @@ html[data-thema="donker"] .kiezer-tabel.regels input:focus, html[data-thema="don
 .pmap-naam { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .pmap-extra { color: #778; font-size: .85rem; white-space: nowrap; }
 html[data-thema="donker"] .pmap-extra { color: #aab4c0; }
+/* Tools > See Electrical (Components/Pages/SeeElectrical.razor) */
+.see-vlak { display: block; position: relative; border: 2px dashed #b8c2cc; border-radius: 8px; padding: 1.4rem 1rem; text-align: center; cursor: pointer; margin: .6rem 0; }
+.see-vlak:hover { border-color: var(--accent); background: #f5f8fb; }
+.see-vlak.bezig { cursor: progress; border-style: solid; }
+.see-vlak input[type=file] { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.see-kop { display: flex; flex-wrap: wrap; gap: .3rem 1.2rem; align-items: baseline; margin: .8rem 0 .6rem; }
+.see-codes { display: flex; flex-wrap: wrap; gap: .25rem; margin-bottom: .5rem; }
+.see-codes button.actief { background: var(--accent); border-color: var(--accent); color: #fff; }
+.see-zoek { min-width: 14rem; }
+.see-tabel { width: 100%; margin-top: .4rem; }
+.see-tabel th.num, .see-tabel td.num { text-align: right; white-space: nowrap; }
+.see-tabel td { vertical-align: top; overflow-wrap: anywhere; }
+.see-naam { white-space: nowrap; font-weight: 600; }
+html[data-thema="donker"] .see-vlak { border-color: #3a4553; }
+html[data-thema="donker"] .see-vlak:hover { background: #232b36; }
+.pr-open { width: 100%; margin-top: .5rem; }
+.pr-open th.num, .pr-open td.num { text-align: right; white-space: nowrap; }
 .pr-knoppen { margin-left: auto; order: 99; display: inline-flex; gap: .25rem; }
 .pr-nieuwmap { display: flex; flex-direction: column; gap: .15rem; min-width: 0; }
 .pr-nieuwmap .uitleg { overflow-wrap: anywhere; }

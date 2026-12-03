@@ -50,6 +50,8 @@
     <PackageReference Include="PdfPig" Version="0.1.*" />
     <!-- FTP-client (duurtestlog van de testrig-PLC ophalen). Zuiver .NET, geen externe programma's. -->
     <PackageReference Include="FluentFTP" Version="52.*" />
+    <!-- Tools > See Electrical: een .sep-bestand (Access-database) lezen met de Access-driver van Windows -->
+    <PackageReference Include="System.Data.OleDb" Version="8.*" />
   </ItemGroup>
 
   <ItemGroup>
