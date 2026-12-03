@@ -1,0 +1,220 @@
+@inject IArtikelRepository Artikelen
+@inject IBestelRepository Bestel
+@inject HuidigeGebruiker Ik
+
+@* ============================================================================
+   Artikelen aanmaken van de bestelregels zonder MDE-nummer (Bestellingen ▸ Regels ▸ Artikelen aanmaken…,
+   wens Peter 3-12-2026). Een regel per bestelregel met een artikelcode en zonder MDE-nummer: een vinkje, de
+   artikelcode MDE en de omschrijving (aan te passen), de prijs van de regel en de artikelgroep. "↓ alle" zet de
+   groep van die regel bij alle regels (de groep kiezen is het tijdrovende deel). Aanmaken maakt per aangevinkte
+   regel het artikel (IArtikelRepository.NieuwArtikelAsync), zet de leverancier van de bestelling erbij met zijn
+   artikelnummer en de prijs van de regel, en vult het MDE-nummer in op de bestelregel. Elke regel staat op zichzelf:
+   een fout (bv. de code bestaat al) staat bij die regel en houdt de andere niet tegen.
+   ============================================================================ *@
+
+@if (Open)
+{
+    @* buiten het venster klikken sluit het niet; sluiten met ✕, Sluiten of Esc *@
+    <div class="cmdk-overlay midden">
+        <div class="kiezer bav-venster" @onkeydown="Toets" role="dialog" aria-modal="true" aria-label="Artikelen aanmaken">
+            <div class="kiezer-kop">
+                <b>Artikelen aanmaken</b>
+                <span class="brz-uitleg">bestelregels zonder MDE-nummer · leverancier: @(string.IsNullOrWhiteSpace(LeverancierNaam) ? "— geen —" : LeverancierNaam)</span>
+                <button class="klein" title="Sluiten (Esc)" @onclick="Sluit">✕</button>
+            </div>
+
+            <div class="bav-lijst">
+                @if (_rijen.Count == 0)
+                {
+                    <div class="kiezer-info">Alle regels met een artikelcode hebben al een MDE-nummer.</div>
+                }
+                else
+                {
+                    <div class="bav-regel kop">
+                        <span><input type="checkbox" title="Alles aan of uit" checked="@(_rijen.Where(r => r.ArtikelId is null).All(r => r.Aan))"
+                                     disabled="@_bezig" @onchange="AllesAan" /></span>
+                        <span>Artikelcode MDE</span>
+                        <span>Omschrijving</span>
+                        <span class="r">Prijs</span>
+                        <span>Groep</span>
+                        <span></span>
+                    </div>
+                    @foreach (var rij in _rijen)
+                    {
+                        var r = rij;
+                        var klaar = r.ArtikelId is not null;
+                        <div class="bav-regel @(klaar ? "klaar" : "") @(r.Fout is not null ? "fout" : "")" @key="r.Regel.Id">
+                            <span><input type="checkbox" checked="@(r.Aan && !klaar)" disabled="@(klaar || _bezig)" @onchange="e => r.Aan = e.Value is true" /></span>
+                            <span><input value="@r.Code" maxlength="100" disabled="@(klaar || _bezig)" @onchange="e => { r.Code = (string?)e.Value ?? string.Empty; r.Fout = null; }" /></span>
+                            <span><input value="@r.Omschrijving" disabled="@(klaar || _bezig)" @onchange="e => r.Omschrijving = (string?)e.Value ?? string.Empty" /></span>
+                            <span class="r">@(r.Regel.Prijs is decimal p && p != 0 ? "€ " + p.ToString("#,##0.00##", Nl) : "")</span>
+                            <span class="bav-groep">
+                                <button class="klein" disabled="@(klaar || _bezig)" title="Artikelgroep kiezen" @onclick="() => KiesGroep(r)">Kies…</button>
+                                <span class="bav-groepnaam @(r.GroepId is null ? "leeg" : "")" title="@r.GroepPad">@(r.GroepId is null ? "geen groep" : r.GroepPad.Length > 0 ? r.GroepPad : r.GroepNaam)</span>
+                                @if (r.GroepId is not null && !klaar)
+                                {
+                                    <button class="klein" disabled="@_bezig" title="Deze groep bij alle regels zetten" @onclick="() => NaarAlle(r)">↓ alle</button>
+                                    <button class="klein" disabled="@_bezig" title="Groep weghalen" @onclick="() => { r.GroepId = null; r.GroepNaam = string.Empty; r.GroepPad = string.Empty; }">✕</button>
+                                }
+                            </span>
+                            <span class="bav-stand">
+                                @if (klaar) { <span class="bav-ok">✓ #@r.ArtikelId</span> }
+                                else if (r.Fout is not null) { <span class="bav-fout" title="@r.Fout">@r.Fout</span> }
+                            </span>
+                        </div>
+                    }
+                }
+            </div>
+
+            <div class="kiezer-voet">
+                <span class="bav-uitleg">
+                    @if (!MagAanmaken) { <text>Je hebt het recht Artikelbeheer nodig om artikelen aan te maken.</text> }
+                    else if (_melding is not null) { <text>@_melding</text> }
+                    else
+                    {
+                        <text>@Aangevinkt.Count van @_rijen.Count(r => r.ArtikelId is null) aangevinkt@(ZonderGroep > 0 ? $" · {ZonderGroep} zonder groep" : "")
+                              @(LeverancierId is null ? " · zonder leverancier: alleen het artikel, geen prijs" : "")</text>
+                    }
+                </span>
+                <button class="klein" style="margin-left:auto" @onclick="Sluit">Sluiten</button>
+                <button class="klein primair" disabled="@(!MagAanmaken || _bezig || Aangevinkt.Count == 0)" @onclick="Aanmaken">
+                    @(_bezig ? "Bezig…" : $"Aanmaken ({Aangevinkt.Count})")</button>
+            </div>
+        </div>
+    </div>
+
+    <GroepenKiezer Open="@(_groepVoor is not null)" Titel="@GroepTitel" Gekozen="@_groepVoor?.GroepPad"
+                   OpKeuze="GroepGekozen" OpSluiten="() => _groepVoor = null" />
+}
+
+@code {
+    [Parameter] public bool Open { get; set; }
+
+    /// <summary>De regels van de bestelling; het venster kiest zelf welke zonder MDE-nummer zijn.</summary>
+    [Parameter] public List<Orderregel> Regels { get; set; } = new();
+
+    [Parameter] public int? LeverancierId { get; set; }
+    [Parameter] public string? LeverancierNaam { get; set; }
+
+    /// <summary>Na het sluiten; het getal is het aantal artikelen dat is aangemaakt (de regels zijn dan gewijzigd).</summary>
+    [Parameter] public EventCallback<int> OpGesloten { get; set; }
+
+    private static readonly System.Globalization.CultureInfo Nl = new("nl-NL");
+
+    /// <summary>Een bestelregel in het venster.</summary>
+    private sealed class Rij
+    {
+        public Orderregel Regel = default!;
+        public bool Aan = true;
+        public string Code = "", Omschrijving = "";
+        public int? GroepId;
+        public string GroepNaam = "", GroepPad = "";
+        public int? ArtikelId;      // gevuld = aangemaakt
+        public string? Fout;
+    }
+
+    private List<Rij> _rijen = new();
+    private Rij? _groepVoor;
+    private bool _bezig, _wasOpen;
+    private int _gemaakt;
+    private string? _melding;
+
+    private bool MagAanmaken => Ik.Mag("Artikelbeheer") || Ik.Mag("Directie");
+    private List<Rij> Aangevinkt => _rijen.Where(r => r.Aan && r.ArtikelId is null).ToList();
+    private int ZonderGroep => Aangevinkt.Count(r => r.GroepId is null);
+    private string GroepTitel => _groepVoor is null ? "" : "Groep voor " + _groepVoor.Code;
+
+    protected override void OnParametersSet()
+    {
+        if (Open && !_wasOpen)
+        {
+            // regels met een artikelcode en zonder (geldig) MDE-nummer; de lege regel onderaan doet niet mee
+            _rijen = Regels
+                .Where(r => r.Id != 0 && !string.IsNullOrWhiteSpace(r.Artikelcode)
+                            && !(int.TryParse(r.MdeCode, out var nr) && nr > 0))
+                .Select(r => new Rij { Regel = r, Code = r.Artikelcode.Trim(), Omschrijving = (r.Omschrijving ?? "").Trim() })
+                .ToList();
+            _gemaakt = 0; _melding = null; _groepVoor = null; _bezig = false;
+        }
+        _wasOpen = Open;
+    }
+
+    private void AllesAan(ChangeEventArgs e)
+    {
+        var aan = e.Value is true;
+        foreach (var r in _rijen) r.Aan = aan;
+    }
+
+    private void KiesGroep(Rij r) => _groepVoor = r;
+
+    private void GroepGekozen(Groepknoop? g)
+    {
+        var r = _groepVoor;
+        _groepVoor = null;
+        if (r is null || g is null) return;
+        r.GroepId = g.Id; r.GroepNaam = g.Naam; r.GroepPad = g.Pad;
+    }
+
+    /// <summary>De groep van deze regel bij alle regels die nog niet zijn aangemaakt (copy to all).</summary>
+    private void NaarAlle(Rij bron)
+    {
+        foreach (var r in _rijen.Where(r => r.ArtikelId is null))
+        { r.GroepId = bron.GroepId; r.GroepNaam = bron.GroepNaam; r.GroepPad = bron.GroepPad; }
+    }
+
+    private async Task Aanmaken()
+    {
+        if (!MagAanmaken || _bezig) return;
+        _bezig = true; _melding = null;
+        int goed = 0, fout = 0;
+        var opmerkingen = new List<string>();
+        try
+        {
+            foreach (var r in Aangevinkt)
+            {
+                r.Fout = null;
+                var code = r.Code.Trim();
+                if (code.Length == 0) { r.Fout = "Artikelcode ontbreekt."; fout++; continue; }
+
+                int id;
+                try { id = await Artikelen.NieuwArtikelAsync(code, r.Omschrijving.Trim(), null, null, r.GroepId, Ik.WerknemerId); }
+                catch (Exception ex) { r.Fout = ex.GetBaseException().Message; fout++; StateHasChanged(); continue; }
+
+                // het artikel bestaat nu: wat hierna misgaat is een opmerking, de regel telt als aangemaakt
+                r.ArtikelId = id; goed++; _gemaakt++;
+                try
+                {
+                    if (LeverancierId is int lev)
+                    {
+                        // zoals het tabblad Leveranciers: stuks (VE 2), 1 per verpakking, de eerste leverancier is de voorkeur
+                        await Artikelen.BewaarLeverancierAsync(new ArtikelLeverancier
+                        {
+                            ArtikelId = id, LeverancierId = lev, Leverancier = LeverancierNaam ?? "",
+                            Artikelnummer = r.Regel.Artikelcode.Trim(), VeId = 2, StuksPerVe = 1,
+                            PrijsPerVe = r.Regel.Prijs ?? 0, Korting = r.Regel.Korting ?? 0, Voorkeur = true,
+                        });
+                    }
+                }
+                catch (Exception ex) { opmerkingen.Add($"#{id}: leverancier en prijs niet bewaard ({ex.GetBaseException().Message})"); }
+                try
+                {
+                    r.Regel.MdeCode = id.ToString();
+                    await Bestel.BewaarRegelAsync(r.Regel);
+                }
+                catch (Exception ex) { opmerkingen.Add($"#{id}: MDE-nummer niet op de bestelregel gezet ({ex.GetBaseException().Message})"); }
+                StateHasChanged();
+            }
+        }
+        finally { _bezig = false; }
+
+        _melding = $"{goed} aangemaakt" + (fout > 0 ? $", {fout} niet (zie de regel)" : "")
+                 + (opmerkingen.Count > 0 ? ". Let op: " + string.Join("; ", opmerkingen) : ".");
+    }
+
+    private Task Sluit() => _bezig ? Task.CompletedTask : OpGesloten.InvokeAsync(_gemaakt);
+
+    private async Task Toets(KeyboardEventArgs e)
+    {
+        if (e.Key == "Escape" && _groepVoor is null) await Sluit();
+    }
+}

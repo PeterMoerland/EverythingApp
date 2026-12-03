@@ -4636,6 +4636,27 @@ html[data-thema="donker"] .kiezer-tabel.regels input:focus, html[data-thema="don
 /* ---- Bestellingen ▸ zoeken in bestelregels (Components/BestelZoekVenster.razor) ---- */
 .brz-venster { width: min(110rem, 97vw); height: 88vh; max-height: 88vh; }
 .brz-uitleg { font-size: .8rem; color: #667; flex: 1; }
+/* Bestellingen: artikelen aanmaken van regels zonder MDE-nummer (BestelArtikelenVenster) */
+.bav-venster { width: min(100rem, 97vw); max-height: 88vh; }
+.bav-lijst { overflow: auto; flex: 1; min-height: 8rem; }
+.bav-regel { display: grid; align-items: center; gap: .5rem; padding: .25rem .9rem; border-bottom: 1px solid #f2f5f8;
+             grid-template-columns: 1.6rem 15rem minmax(12rem, 1fr) 6rem minmax(20rem, 1.2fr) minmax(8rem, 14rem); }
+.bav-regel.kop { background: #eef2f7; font-weight: 600; font-size: .88em; color: #55606d; position: sticky; top: 0; z-index: 1; }
+.bav-regel input:not([type=checkbox]) { width: 100%; padding: .12rem .3rem; }
+.bav-regel .r { text-align: right; }
+.bav-regel.klaar { opacity: .65; }
+.bav-regel.fout { background: #fdecec; }
+.bav-groep { display: flex; align-items: center; gap: .35rem; min-width: 0; }
+.bav-groepnaam { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bav-groepnaam.leeg { color: #9aa5b1; font-style: italic; }
+.bav-stand { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: .88em; }
+.bav-ok { color: #1a8f3c; font-weight: 600; }
+.bav-fout { color: #b3261e; }
+.bav-uitleg { font-size: .88rem; color: #556; }
+html[data-thema="donker"] .bav-regel { border-bottom-color: var(--dlijn, #2c3440); }
+html[data-thema="donker"] .bav-regel.kop { background: #232b36; color: #aab4c0; }
+html[data-thema="donker"] .bav-regel.fout { background: #4a2020; }
+html[data-thema="donker"] .bav-uitleg { color: #aab4c0; }
 .brz-zoekregel { display: flex; align-items: center; gap: .5rem; padding: .6rem .9rem; border-bottom: 1px solid #e2e6ea; }
 .brz-zoek { flex: 1; font-size: 1.05rem; padding: .5rem .7rem; }
 .brz-stand { font-size: .85rem; color: #667; white-space: nowrap; }

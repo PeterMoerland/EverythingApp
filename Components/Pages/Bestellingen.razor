@@ -512,6 +512,10 @@
                         <h3 class="wn-kop">Regels</h3>
                         <div class="btngroup">
                             <button class="klein" @onclick="NieuweRegel" title="Naar de lege regel onderaan">+ Regel</button>
+                            @* artikelen maken van de regels zonder MDE-nummer (wens Peter 3-12-2026) *@
+                            <button class="klein" disabled="@(ZonderMdeNummer == 0)" @onclick="() => _artikelenOpen = true"
+                                    title="@(ZonderMdeNummer > 0 ? "Van de regels zonder MDE-nummer artikelen aanmaken, met de artikelgroep erbij" : "Alle regels met een artikelcode hebben al een MDE-nummer")">
+                                ➕ Artikelen aanmaken…@(ZonderMdeNummer > 0 ? $" ({ZonderMdeNummer})" : "")</button>
                             <button class="klein" disabled="@(_pakbonBezig || _regels.Count == 0)" @onclick="PakbonMaken"
                                     title="Een pakbon voor deze leverancier met de regels van deze bestelling, om mee te geven (bv. delen die naar de anodiseerder gaan)">
                                 @(_pakbonBezig ? "Bezig…" : "📦 Pakbon")</button>
@@ -634,6 +638,8 @@
                                         OpGekozen="ArtikelGekozen" OpGesloten="() => { _artZoekRegel = null; _artZoekVoorstel = null; }" />
                     <PlakVenster Open="_plakOpen" OrderId="_orderId" LeverancierId="LeverancierVanOrder" Leverdatum="StandaardLeverdatum"
                                  OpToegevoegd="NaPlakken" OpGesloten="() => _plakOpen = false" />
+                    <BestelArtikelenVenster Open="_artikelenOpen" Regels="_regels" LeverancierId="LeverancierVanOrder"
+                                            LeverancierNaam="@LeverancierNaam()" OpGesloten="ArtikelenGesloten" />
                     <ScreenshotVenster Open="_schermOpen" OrderId="_orderId" LeverancierId="LeverancierVanOrder" Leverdatum="StandaardLeverdatum"
                                        OpToegevoegd="NaPlakken" OpGesloten="() => _schermOpen = false" />
                     <FactuurPrijzenVenster Open="_prijzenOpen" OrderId="_orderId" Facturen="_facturen" Regels="_regels"
@@ -1899,6 +1905,23 @@
 
     private DateOnly? StandaardLeverdatum
         => _velden.TryGetValue("DefaultLeverDatum", out var d) && d is DateTime dt ? DateOnly.FromDateTime(dt) : null;
+
+    /// <summary>Het venster Artikelen aanmaken (BestelArtikelenVenster, wens Peter 3-12-2026).</summary>
+    private bool _artikelenOpen;
+
+    /// <summary>Regels met een artikelcode en zonder MDE-nummer: daar kan een artikel van gemaakt worden.</summary>
+    private int ZonderMdeNummer
+        => _regels.Count(r => r.Id != 0 && !string.IsNullOrWhiteSpace(r.Artikelcode) && MdeNummer(r.MdeCode) is null);
+
+    private async Task ArtikelenGesloten(int gemaakt)
+    {
+        _artikelenOpen = false;
+        if (gemaakt > 0)
+        {
+            await LaadRegels();
+            Toon($"{gemaakt} artikel{(gemaakt == 1 ? "" : "en")} aangemaakt; het MDE-nummer staat op de regel.", false);
+        }
+    }
 
     private async Task NaPlakken()
     {
