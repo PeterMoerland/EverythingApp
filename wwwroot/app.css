@@ -1127,7 +1127,7 @@ html.kerst button.km-man:hover, html.kerst button.km-man:focus-visible { opacity
 .km-stand td:first-child { text-align: left; padding-left: 0; }
 .km-knoppen { margin-top: 16px; display: flex; justify-content: flex-end; }
 @media print { .km-man { display: none !important; } }
-@media (prefers-reduced-motion: reduce) { html.kerst .shell-top::before, html.kerst .shell-top::after { animation: none; opacity: .9; } }
+/* de instelling "animaties uit" van Windows wordt voor de kerstversiering bewust genegeerd (besluit Peter 3-12-2026) */
 @media print { .kerst-sneeuw, html.kerst .shell-top::before, html.kerst .shell-top::after, html.kerst .sidebar .logo::after { display: none !important; } }
 
 /* ===== inkomende facturen ===== */

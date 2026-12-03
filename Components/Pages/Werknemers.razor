@@ -66,7 +66,7 @@
                     Alleen personen
                 </label>
                 <div class="zoekregel">
-                    <input data-zoeklijst placeholder="Zoek op naam…" value="@_zoek" @onchange="ZoekGewijzigd" />
+                    <input @ref="_zoekVak" data-zoeklijst placeholder="Zoek op naam…" value="@_zoek" @onchange="ZoekGewijzigd" />
                     <button class="klein" title="Zoekveld wissen" disabled="@(_zoek.Length == 0)"
                             @onclick="WisZoek">✕</button>
                 </div>
@@ -595,6 +595,18 @@
 </div>
 
 @code {
+    /// <summary>Het zoekvak; krijgt de cursor zodra het scherm er staat (wens Peter 3-12-2026).</summary>
+    private ElementReference _zoekVak;
+    private bool _zoekFocusGedaan;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        // het vak staat er pas als de pagina geladen is, dus niet alleen bij de eerste render proberen
+        if (_zoekFocusGedaan || _zoekVak.Context is null) return;
+        _zoekFocusGedaan = true;
+        try { await _zoekVak.FocusAsync(); } catch { }
+    }
+
     private List<Werknemer> _lijst = new();
     private int? _gekozenId;
     private string _tab = "Basisgegevens";
