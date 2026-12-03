@@ -4649,6 +4649,15 @@ html[data-thema="donker"] .kiezer-tabel.regels input:focus, html[data-thema="don
 .mapk-map:hover { background: #eef2f7; }
 .mapk-map.omhoog { color: #667; }
 .mapk-gekozen { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: .85rem; color: #556; direction: rtl; text-align: left; }
+.pmap-pad { padding-left: 0; padding-right: 0; }
+.pmap-kopie { margin-left: auto; }
+.pmap-melding { padding: .3rem 0; overflow-wrap: anywhere; }
+.pmap-lijst .mapk-map { padding-left: .3rem; padding-right: .3rem; }
+.pmap-bestand { display: flex; gap: .8rem; align-items: baseline; color: inherit; text-decoration: none; }
+.pmap-naam { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.pmap-extra { color: #778; font-size: .85rem; white-space: nowrap; }
+html[data-thema="donker"] .pmap-extra { color: #aab4c0; }
+.pr-knoppen { margin-left: auto; order: 99; display: inline-flex; gap: .25rem; }
 .pr-nieuwmap { display: flex; flex-direction: column; gap: .15rem; min-width: 0; }
 .pr-nieuwmap .uitleg { overflow-wrap: anywhere; }
 .mapk-veld { display: flex; align-items: center; gap: .3rem; min-width: 0; }

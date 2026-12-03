@@ -1,0 +1,119 @@
+@inject Mappenlezer Mappen
+@inject IJSRuntime JS
+
+@* ============================================================================
+   De inhoud van de projectmap (Projecten ▸ knop Folder, wens Peter 3-12-2026): mappen en bestanden op de
+   projectenschijf, gelezen door de server (Services/Mappenlezer). Bladeren kan alleen binnen de map van het project.
+   Klik op een map = erin; klik op een bestand = openen (pdf, plaatje, tekst in de browser; de rest als download, via
+   /projectmap/bestand in Program.cs). Alleen lezen: er wordt niets gewijzigd.
+   ============================================================================ *@
+
+<div class="pmap">
+    <div class="mapk-pad pmap-pad">
+        @foreach (var (naam, pad) in Kruimels())
+        {
+            <button class="mapk-kruimel" title="@pad" disabled="@_bezig" @onclick="() => Ga(pad)">@naam</button>
+            <span class="mapk-sep">▸</span>
+        }
+        <button class="klein pmap-kopie" title="Het pad van deze map kopiëren (plakken in de Verkenner)" @onclick="Kopieer">📋 Pad</button>
+    </div>
+    @if (_melding is not null) { <div class="uitleg pmap-melding">@_melding</div> }
+
+    <div class="pmap-lijst">
+        @if (_bezig) { <div class="kiezer-info">Bezig…</div> }
+        else
+        {
+            @if (!Bovenaan)
+            {
+                <button class="mapk-map omhoog" @onclick="() => Ga(Omhoog())">↑ een map omhoog</button>
+            }
+            @if (_fout is not null) { <div class="kiezer-info fout-tekst">@_fout</div> }
+            else if (_inhoud.Mappen.Count == 0 && _inhoud.Bestanden.Count == 0) { <div class="kiezer-info">Deze map is leeg.</div> }
+            @foreach (var m in _inhoud.Mappen)
+            {
+                <button class="mapk-map" @key="m" @onclick="() => Ga(Onder(m))">📁 @m</button>
+            }
+            @foreach (var b in _inhoud.Bestanden)
+            {
+                <a class="mapk-map pmap-bestand" @key="b.Naam" target="_blank" rel="noopener"
+                   href="@($"projectmap/bestand?pad={Uri.EscapeDataString(Onder(b.Naam))}")" title="Openen of downloaden">
+                    <span class="pmap-naam">📄 @b.Naam</span>
+                    <span class="pmap-extra">@Grootte(b.Bytes)</span>
+                    <span class="pmap-extra">@b.Gewijzigd.ToString("dd-MM-yyyy HH:mm")</span>
+                </a>
+            }
+        }
+    </div>
+</div>
+
+@code {
+    /// <summary>De map van het project; hierboven wordt niet gebladerd.</summary>
+    [Parameter, EditorRequired] public string Wortel { get; set; } = "";
+
+    private string _pad = "";
+    private Mappenlezer.MapInhoud _inhoud = Mappenlezer.MapInhoud.Leeg;
+    private string? _fout, _melding;
+    private bool _bezig;
+    private string _wortelGeladen = "";
+
+    private bool Bovenaan => _pad.Equals(Mappenlezer.Schoon(Wortel), StringComparison.OrdinalIgnoreCase);
+
+    protected override async Task OnParametersSetAsync()
+    {
+        var wortel = Mappenlezer.Schoon(Wortel);
+        if (wortel == _wortelGeladen) return;
+        _wortelGeladen = wortel;
+        await Ga(wortel);
+    }
+
+    private async Task Ga(string pad)
+    {
+        // nooit boven de map van het project uit
+        var wortel = Mappenlezer.Schoon(Wortel);
+        if (!pad.Equals(wortel, StringComparison.OrdinalIgnoreCase)
+            && !pad.StartsWith(wortel.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase)) pad = wortel;
+        _pad = pad; _fout = null; _melding = null; _inhoud = Mappenlezer.MapInhoud.Leeg;
+        _bezig = true;
+        StateHasChanged();
+        try { (_inhoud, _fout) = await Mappen.InhoudAsync(pad); }
+        finally { _bezig = false; }
+    }
+
+    private string Onder(string naam) => _pad.TrimEnd('\\') + "\\" + naam;
+
+    private string Omhoog()
+    {
+        var i = _pad.LastIndexOf('\\');
+        return i > 0 ? _pad[..i] : Mappenlezer.Schoon(Wortel);
+    }
+
+    /// <summary>De projectmap en elke map daaronder tot waar je staat.</summary>
+    private List<(string Naam, string Pad)> Kruimels()
+    {
+        var wortel = Mappenlezer.Schoon(Wortel);
+        var uit = new List<(string, string)> { (Path.GetFileName(wortel) is { Length: > 0 } n ? n : wortel, wortel) };
+        var rest = _pad.Length > wortel.Length ? _pad[wortel.Length..].Trim('\\') : "";
+        var pad = wortel.TrimEnd('\\');
+        foreach (var deel in rest.Split('\\', StringSplitOptions.RemoveEmptyEntries))
+        {
+            pad += "\\" + deel;
+            uit.Add((deel, pad));
+        }
+        return uit;
+    }
+
+    private async Task Kopieer()
+    {
+        try { _melding = await JS.InvokeAsync<bool>("mdeKopieer", _pad) ? "Pad gekopieerd: " + _pad : "Kopiëren lukte niet."; }
+        catch { _melding = "Kopiëren lukte niet."; }
+    }
+
+    private static string Grootte(long bytes)
+    {
+        const double kb = 1024.0;
+        if (bytes >= kb * kb * kb) return $"{bytes / (kb * kb * kb):0.00} GB";
+        if (bytes >= kb * kb) return $"{bytes / (kb * kb):0.0} MB";
+        if (bytes >= kb) return $"{bytes / kb:0} kB";
+        return $"{bytes} B";
+    }
+}

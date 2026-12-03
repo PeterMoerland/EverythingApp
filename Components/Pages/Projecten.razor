@@ -12,6 +12,7 @@
 @inject FilestoreService Filestore
 @inject HuidigeGebruiker Ik
 @inject IJSRuntime JS
+@inject NavigationManager Navigatie
 @implements IAsyncDisposable
 
 <div class="page">
@@ -278,6 +279,13 @@
                         {
                             <button class="@(_tabProject == PlanningTab ? "actief" : "")" @onclick="() => _tabProject = PlanningTab">@PlanningTab</button>
                         }
+                        @* knoppen rechts van de tabs (wens Peter 3-12-2026): de projectmap en de planning van dit project *@
+                        <span class="pr-knoppen">
+                            <button class="@(_tabProject == FolderTab ? "klein actief" : "klein")" disabled="@(_projectmap is null)" @onclick="() => _tabProject = FolderTab"
+                                    title="@(_projectmap is null ? _projectmapUitleg : "De inhoud van de projectmap tonen: " + _projectmap)">📁 Folder</button>
+                            <button class="klein" disabled="@(_planRijen.Count == 0)" @onclick="OpenPlanning"
+                                    title="@(_planRijen.Count == 0 ? "Er is geen planning aan dit project gekoppeld" : "De planning van dit project openen")">📅 Planning</button>
+                        </span>
                         @if (MagBudget)
                         {
                             @foreach (var tab in BudgetTabs)
@@ -293,6 +301,11 @@
                             {
                                 <ProjectTeam @key="teamProject" ProjectId="teamProject" Werknemers="Werknemers"
                                              ProjectleiderId="ProjectleiderId()" />
+                            }
+                            else if (_tabProject == FolderTab && _projectmap is not null)
+                            {
+                                @* de mappen en bestanden van dit project op de projectenschijf *@
+                                <ProjectMap @key="_projectmap" Wortel="@_projectmap" />
                             }
                             else if (_tabProject == DocumentTab && _projectId is int documentProject)
                             {
@@ -765,9 +778,39 @@
         await TelDocumenten(p.Id);
         try { _planRijen = await Planning.VoorProjectAsync(p.Id); } catch { _planRijen = new(); }
         if (_planRijen.Count == 0 && _tabProject == PlanningTab) _tabProject = ProjectVelden.ProjectTabs[0].Naam;
+        await ZoekProjectmap();
     }
 
     private const string PlanningTab = "Planning";
+
+    // ---- knoppen Folder en Planning naast de tabs (wens Peter 3-12-2026) ----
+    private const string FolderTab = "Folder";
+    private string? _projectmap;
+    private string _projectmapUitleg = "";
+
+    /// <summary>De map van dit project zoeken onder de map van de klant (Relations.Projectmap).</summary>
+    private async Task ZoekProjectmap()
+    {
+        _projectmap = null; _projectmapUitleg = "Geen projectmap gevonden";
+        try
+        {
+            if (_projectNummer is not int nummer) return;
+            if (Mappen.Hoofdmappen.Count == 0) { _projectmapUitleg = "Projectmappen staan uit (instelling Projectmappen:Hoofdmap)"; return; }
+            if (KlantId() is not int klant) { _projectmapUitleg = "Dit project heeft geen klant"; return; }
+            var velden = await RelRepo.GetVeldenAsync(klant);
+            var klantmap = velden.TryGetValue("Projectmap", out var v) ? (v?.ToString() ?? "").Trim() : "";
+            if (klantmap.Length == 0) { _projectmapUitleg = "Bij de klant is nog geen projectmap gekozen (Relaties ▸ Opties ▸ Projectmap)"; return; }
+            _projectmap = await Mappen.ZoekProjectmapAsync(klantmap, nummer);
+            if (_projectmap is null) _projectmapUitleg = $"Geen map gevonden die met {nummer} begint in {klantmap}";
+        }
+        catch { /* knop blijft grijs */ }
+        finally { if (_projectmap is null && _tabProject == FolderTab) _tabProject = ProjectVelden.ProjectTabs[0].Naam; }
+    }
+
+    private void OpenPlanning()
+    {
+        if (_planRijen.Count > 0) Navigatie.NavigateTo($"planning?rij={_planRijen[0].Item1}");
+    }
 
     /// <summary>De rijen in het menu Planning die bij het gekozen project horen (zijblok Planning, 25-11-2026).</summary>
     private List<(int Id, string Naam)> _planRijen = new();

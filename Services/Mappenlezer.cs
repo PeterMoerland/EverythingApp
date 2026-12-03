@@ -111,6 +111,63 @@ public class Mappenlezer(IConfiguration config)
         catch (Exception ex) { return (false, doel, ex.Message); }
     });
 
+    /// <summary>
+    /// De map van een project onder de map van de klant: de map waarvan de naam met het projectnummer begint
+    /// (het teken erna is geen cijfer, zodat 22302 niet 223026 vindt). Niets gevonden of niet te lezen: null.
+    /// </summary>
+    public Task<string?> ZoekProjectmapAsync(string? klantmap, int nummer) => Task.Run(() =>
+    {
+        var klant = Schoon(klantmap);
+        if (klant.Length == 0 || !Binnen(klant)) return (string?)null;
+        try
+        {
+            var nr = nummer.ToString();
+            return new DirectoryInfo(klant).EnumerateDirectories(nr + "*")
+                .Where(d => d.Name.Length == nr.Length || !char.IsDigit(d.Name[nr.Length]))
+                .OrderBy(d => d.Name, StringComparer.OrdinalIgnoreCase)
+                .Select(d => d.FullName).FirstOrDefault();
+        }
+        catch { return null; }
+    });
+
+    /// <summary>Een bestand in een map (Projecten ▸ Folder).</summary>
+    public record MapBestand(string Naam, long Bytes, DateTime Gewijzigd);
+
+    /// <summary>Wat er direct in een map staat: de mappen en de bestanden, op naam.</summary>
+    public record MapInhoud(List<string> Mappen, List<MapBestand> Bestanden)
+    {
+        public static readonly MapInhoud Leeg = new(new(), new());
+    }
+
+    /// <summary>De mappen en bestanden direct onder het pad (zonder verborgen en systeembestanden). Alleen lezen.</summary>
+    public Task<(MapInhoud Inhoud, string? Fout)> InhoudAsync(string pad) => Task.Run(() =>
+    {
+        var p = Schoon(pad);
+        if (!Binnen(p)) return (MapInhoud.Leeg, (string?)"Deze map ligt buiten de ingestelde hoofdmap.");
+        try
+        {
+            const FileAttributes weg = FileAttributes.Hidden | FileAttributes.System;
+            var map = new DirectoryInfo(p);
+            var mappen = map.EnumerateDirectories().Where(d => (d.Attributes & weg) == 0)
+                .Select(d => d.Name).OrderBy(n => n, StringComparer.OrdinalIgnoreCase).ToList();
+            var bestanden = map.EnumerateFiles()
+                .Where(f => (f.Attributes & weg) == 0 && !f.Name.Equals("Thumbs.db", StringComparison.OrdinalIgnoreCase) && !f.Name.StartsWith("~$"))
+                .OrderBy(f => f.Name, StringComparer.OrdinalIgnoreCase)
+                .Select(f => new MapBestand(f.Name, f.Length, f.LastWriteTime)).ToList();
+            return (new MapInhoud(mappen, bestanden), (string?)null);
+        }
+        catch (DirectoryNotFoundException) { return (MapInhoud.Leeg, "De map bestaat niet (meer)."); }
+        catch (UnauthorizedAccessException) { return (MapInhoud.Leeg, "De app heeft geen rechten op deze map."); }
+        catch (Exception ex) { return (MapInhoud.Leeg, ex.Message); }
+    });
+
+    /// <summary>Het pad van een bestaand bestand onder een hoofdmap, of null (voor /projectmap/bestand).</summary>
+    public string? Bestand(string? pad)
+    {
+        var p = Schoon(pad);
+        try { return Binnen(p) && File.Exists(p) ? p : null; } catch { return null; }
+    }
+
     /// <summary>De mappen direct onder het pad, op naam. Buiten de hoofdmappen of niet te lezen: een lege lijst met de reden.</summary>
     public Task<(List<string> Mappen, string? Fout)> SubmappenAsync(string pad) => Task.Run(() =>
     {

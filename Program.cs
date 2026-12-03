@@ -861,6 +861,19 @@ var projectFotoKlein = app.MapGet("/projectfoto/{id:int}/klein", async (int id, 
 });
 if (loginAan) projectFotoKlein.RequireAuthorization();
 
+// --- een bestand uit de projectmap (Projecten ▸ Folder, wens Peter 3-12-2026): alleen onder de hoofdmap van
+// Mappenlezer (Projectmappen:Hoofdmap). Pdf, plaatjes en tekst opent de browser; de rest komt als download. ---
+var projectmapBestand = app.MapGet("/projectmap/bestand", (string? pad, Mappenlezer mappen) =>
+{
+    var bestand = mappen.Bestand(pad);
+    if (bestand is null) return Results.NotFound("Bestand niet gevonden.");
+    var naam = Path.GetFileName(bestand);
+    var mime = FilestoreService.MimeVoor(naam);
+    var inBrowser = mime == "application/pdf" || mime.StartsWith("image/") || mime.StartsWith("text/plain");
+    return inBrowser ? Results.File(bestand, mime, enableRangeProcessing: true) : Results.File(bestand, mime, naam, enableRangeProcessing: true);
+});
+if (loginAan) projectmapBestand.RequireAuthorization();
+
 // --- installer van de MDE Werkplek-agent: de nieuwste van de share (AgentUitgave), voor de knop in de melding
 // "nieuwere agent" (Components/AgentVersieMelding.razor). Een link naar een netwerkmap blokkeert de browser. ---
 var agentInstaller = app.MapGet("/agent/installer", (AgentUitgave uitgave) =>
