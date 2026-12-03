@@ -7,6 +7,7 @@ Opbouw van een regel: `- **Onderdeel** — Nieuw/Verbeterd/Opgelost: wat er vera
 
 ## 3-12-2026
 
+- **Projecten** — Nieuw: ook bij een **werkorder** staan de knoppen **📅 Planning** en **🗂 Activity board**; ze openen de planning en het board die aan die werkorder gekoppeld zijn, en zijn grijs als er niets gekoppeld is (verzoek van Peter)
 - **Projecten** — Nieuw: naast Folder en Planning de knop **🗂 Activity board**: opent het board dat aan het project gekoppeld is, met het aantal open kaartjes op de knop. Zonder board is de knop grijs (verzoek van Peter)
 - **Projecten** — Verbeterd: het zoekvak **Klant** onthoudt wat je de vorige keer invulde; open je Projecten opnieuw, dan staat dezelfde klant er weer. Met ✕ wis je het (verzoek van Peter)
 - **Projecten** — Nieuw: rechts van de tabs twee knoppen. **📁 Folder** toont de inhoud van de projectmap (de map onder de map van de klant die met het projectnummer begint): je bladert door de mappen, een klik op een bestand opent of downloadt het, en 📋 Pad kopieert het pad om in de Verkenner te plakken; **📅 Planning** opent de planning die aan het project gekoppeld is. Is er geen map of geen planning, dan is de knop grijs en zegt het wolkje waarom (verzoek van Peter)

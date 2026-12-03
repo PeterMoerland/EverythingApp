@@ -442,6 +442,13 @@
                             <button class="@(tab.Naam == _tabWerkorder ? "actief" : "")"
                                     @onclick="() => _tabWerkorder = tab.Naam">@tab.Naam</button>
                         }
+                        @* dezelfde knoppen als bij het project, voor wat aan deze werkorder hangt (wens Peter 3-12-2026) *@
+                        <span class="pr-knoppen">
+                            <button class="klein" disabled="@(_planRijenWo.Count == 0)" @onclick="OpenPlanningWo"
+                                    title="@(_planRijenWo.Count == 0 ? "Er is geen planning aan deze werkorder gekoppeld" : "De planning van deze werkorder openen")">📅 Planning</button>
+                            <button class="klein" disabled="@(_boardWo is null)" @onclick="OpenBoardWo"
+                                    title="@(_boardWo is null ? "Er is geen Activity board aan deze werkorder gekoppeld" : $"Het Activity board van deze werkorder openen ({_boardWo.Open} open, {_boardWo.Klaar} klaar)")">🗂 Activity board@(_boardWo is { Open: > 0 } ? $" ({_boardWo.Open})" : "")</button>
+                        </span>
                     </div>
 
                     <DetailMetZij>
@@ -1270,6 +1277,22 @@
         try { _afspraak = await Repo.GetKlantAfspraakAsync(_projectId ?? 0); }
         catch { _afspraak = new(null, null, null); }
         try { _planRijenWo = await Planning.VoorWerkorderAsync(w.Id); } catch { _planRijenWo = new(); }
+        _boardWo = null;
+        try { if (BoardRepo.Beschikbaar) _boardWo = (await BoardRepo.GetBoardsAsync()).FirstOrDefault(b => b.WerkorderId == w.Id); }
+        catch { /* zonder de tabellen: knop blijft grijs */ }
+    }
+
+    /// <summary>Het Activity board dat aan de gekozen werkorder hangt (één per werkorder); null = geen.</summary>
+    private ActBoardRegel? _boardWo;
+
+    private void OpenPlanningWo()
+    {
+        if (_planRijenWo.Count > 0) Navigatie.NavigateTo($"planning?rij={_planRijenWo[0].Item1}");
+    }
+
+    private void OpenBoardWo()
+    {
+        if (_boardWo is not null) Navigatie.NavigateTo($"activityboard/{_boardWo.BoardId}");
     }
 
     /// <summary>De rijen in het menu Planning die aan de gekozen werkorder gekoppeld zijn.</summary>
