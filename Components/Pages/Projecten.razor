@@ -13,6 +13,7 @@
 @inject HuidigeGebruiker Ik
 @inject IJSRuntime JS
 @inject NavigationManager Navigatie
+@inject IActivityBoardRepository BoardRepo
 @implements IAsyncDisposable
 
 <div class="page">
@@ -285,6 +286,8 @@
                                     title="@(_projectmap is null ? _projectmapUitleg : "De inhoud van de projectmap tonen: " + _projectmap)">📁 Folder</button>
                             <button class="klein" disabled="@(_planRijen.Count == 0)" @onclick="OpenPlanning"
                                     title="@(_planRijen.Count == 0 ? "Er is geen planning aan dit project gekoppeld" : "De planning van dit project openen")">📅 Planning</button>
+                            <button class="klein" disabled="@(_board is null)" @onclick="OpenBoard"
+                                    title="@(_board is null ? "Er is geen Activity board aan dit project gekoppeld" : $"Het Activity board van dit project openen ({_board.Open} open, {_board.Klaar} klaar)")">🗂 Activity board@(_board is { Open: > 0 } ? $" ({_board.Open})" : "")</button>
                         </span>
                         @if (MagBudget)
                         {
@@ -621,6 +624,30 @@
         if (!eerste || !Repo.Beschikbaar) return;
         _zelf = DotNetObjectReference.Create(this);
         try { await JS.InvokeVoidAsync("mdeBoom.koppel", _zelf); } catch { }
+
+        // het klantfilter van de vorige keer (wens Peter 3-12-2026); de browser onthoudt het
+        try { _klantOnthouden = await JS.InvokeAsync<string?>("mdeOpslag.lees", KlantSleutel) ?? ""; } catch { _klantOnthouden = ""; }
+        if (_initKlaar) await ZetOnthoudenKlant();
+    }
+
+    // ---- het klantfilter onthouden (mdeOpslag, per browser) ----
+    private const string KlantSleutel = "proj-klant";
+    private string? _klantOnthouden;        // null = nog niet gelezen
+    private bool _initKlaar;
+
+    /// <summary>Het onthouden filter toepassen zodra zowel de lijsten als de opslag gelezen zijn; niet bij een link naar één project.</summary>
+    private async Task ZetOnthoudenKlant()
+    {
+        if (string.IsNullOrWhiteSpace(_klantOnthouden) || ProjectQuery is not null || _klant.Length > 0 || _project.Length > 0) return;
+        _klant = _klantOnthouden;
+        _klantOnthouden = "";
+        await Laad();
+        StateHasChanged();
+    }
+
+    private async Task BewaarKlantfilter()
+    {
+        try { await JS.InvokeVoidAsync("mdeOpslag.schrijf", KlantSleutel, _klant); } catch { }
     }
 
     public async ValueTask DisposeAsync()
@@ -654,6 +681,8 @@
 
             await Laad();
             await OpenUitUrl();
+            _initKlaar = true;
+            if (_klantOnthouden is not null) await ZetOnthoudenKlant();
         }
         catch (Exception ex) { Toon("Ophalen mislukt: " + ex.Message, true); }
     }
@@ -727,6 +756,7 @@
     private async Task KlantGewijzigd(ChangeEventArgs e)
     {
         _klant = (string?)e.Value ?? "";
+        await BewaarKlantfilter();
         await Laad(kiesBijEenResultaat: true);
     }
 
@@ -753,6 +783,7 @@
         _klant = "";
         _project = "";
         _bvFilter = null;
+        await BewaarKlantfilter();
         Leegmaken();
         await Laad();
     }
@@ -779,6 +810,7 @@
         try { _planRijen = await Planning.VoorProjectAsync(p.Id); } catch { _planRijen = new(); }
         if (_planRijen.Count == 0 && _tabProject == PlanningTab) _tabProject = ProjectVelden.ProjectTabs[0].Naam;
         await ZoekProjectmap();
+        await ZoekBoard(p.Id);
     }
 
     private const string PlanningTab = "Planning";
@@ -805,6 +837,25 @@
         }
         catch { /* knop blijft grijs */ }
         finally { if (_projectmap is null && _tabProject == FolderTab) _tabProject = ProjectVelden.ProjectTabs[0].Naam; }
+    }
+
+    /// <summary>Het Activity board dat aan dit project hangt (één per project); null = geen.</summary>
+    private ActBoardRegel? _board;
+
+    private async Task ZoekBoard(int projectId)
+    {
+        _board = null;
+        try
+        {
+            if (!BoardRepo.Beschikbaar) return;
+            _board = (await BoardRepo.GetBoardsAsync()).FirstOrDefault(b => b.ProjectId == projectId);
+        }
+        catch { /* zonder de tabellen: knop blijft grijs */ }
+    }
+
+    private void OpenBoard()
+    {
+        if (_board is not null) Navigatie.NavigateTo($"activityboard/{_board.BoardId}");
     }
 
     private void OpenPlanning()

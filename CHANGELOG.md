@@ -7,6 +7,8 @@ Opbouw van een regel: `- **Onderdeel** — Nieuw/Verbeterd/Opgelost: wat er vera
 
 ## 3-12-2026
 
+- **Projecten** — Nieuw: naast Folder en Planning de knop **🗂 Activity board**: opent het board dat aan het project gekoppeld is, met het aantal open kaartjes op de knop. Zonder board is de knop grijs (verzoek van Peter)
+- **Projecten** — Verbeterd: het zoekvak **Klant** onthoudt wat je de vorige keer invulde; open je Projecten opnieuw, dan staat dezelfde klant er weer. Met ✕ wis je het (verzoek van Peter)
 - **Projecten** — Nieuw: rechts van de tabs twee knoppen. **📁 Folder** toont de inhoud van de projectmap (de map onder de map van de klant die met het projectnummer begint): je bladert door de mappen, een klik op een bestand opent of downloadt het, en 📋 Pad kopieert het pad om in de Verkenner te plakken; **📅 Planning** opent de planning die aan het project gekoppeld is. Is er geen map of geen planning, dan is de knop grijs en zegt het wolkje waarom (verzoek van Peter)
 - **Relaties** — Verbeterd: bij het openen van het scherm staat de cursor meteen in het zoekvak, zodat je direct kunt typen (verzoek van Peter)
 - **Projecten** — Nieuw: bij **Nieuw project** maakt de app de **projectmap met de standaard mapstructuur** aan, onder de map van de klant: een map "projectnummer omschrijving" met alle vaste mappen en het lege projectdocument (een kopie van `@New project`). Heeft de klant nog geen map, dan vraagt de app erom en bewaart hij hem bij de klant. Met het vinkje bij Projectmap zet je het voor één project uit. Bestaat de map al, dan gebeurt er niets; er wordt nooit iets overschreven (verzoek van Peter)
