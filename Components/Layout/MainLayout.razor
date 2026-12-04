@@ -10,9 +10,7 @@
 
 <div class="shell @(_kiosk ? "kiosk" : "")">
     <aside class="sidebar">
-        @* data-nj-proef: dubbelklik op het logo toont het nieuwjaarsvuurwerk (wwwroot/nieuwjaar.js) om het te proberen;
-           tijdelijk en alleen voor Directie (wens Peter 3-12-2026) *@
-        <a href="" class="logo" title="MDE Automation" data-nj-proef="@(Ik.Mag("Directie") ? "1" : null)">MDE Automation</a>
+        <a href="" class="logo" title="MDE Automation">MDE Automation</a>
         <button id="cmdk-open" class="zoekknop zoekknop-zij" @onclick="Open" title="Zoeken in MDE (Ctrl+K)">
             <span>🔍 Zoeken…</span><kbd>Ctrl+K</kbd>
         </button>

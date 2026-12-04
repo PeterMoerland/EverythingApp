@@ -4663,8 +4663,8 @@ Commit `9fc03f1`. `Components/Pages/SeeElectrical.razor` (`/tools/see-electrical
 `wwwroot/nieuwjaar.js` (commits `ccc3f2d`, `9c18b5b`, bewust met een neutraal bericht en **niet in CHANGELOG.md**:
 het is een verrassing). Van 1 t/m 14 januari bij het openen van de app één keer per jaar per browser
 (`localStorage` `nieuwjaar-gezien` = jaar) vuurwerk met de wens; klik of Esc sluit. De Windows-instelling
-"animaties uit" wordt bewust genegeerd (besluit Peter). Proberen: dubbelklik op het logo, alleen met
-`data-nj-proef` (MainLayout zet dat voor Directie; tijdelijk). Door Peter bekeken: werkt.
+"animaties uit" wordt bewust genegeerd (besluit Peter). De proefknop (dubbelklik op het logo) is op
+3-12-2026 weer weggehaald; proberen kan met `mdeNieuwjaar.start()` in de console. Door Peter bekeken: werkt.
 
 ## Projecten: tabblad Documenten, zoals in Access (12-11-2026)
 

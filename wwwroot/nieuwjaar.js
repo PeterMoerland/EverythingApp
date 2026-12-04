@@ -1,8 +1,7 @@
 // Nieuwjaar (wens Peter, 3-12-2026): vuurwerk over het scherm met "Gelukkig nieuwjaar". Vanzelf, één keer per jaar per
 // browser (localStorage "nieuwjaar-gezien" = het jaar), in de eerste twee weken van januari, bij het openen van de app.
 // Een klik of Esc sluit het; anders stopt het na ongeveer een kwart minuut. Het is een verrassing: niet in Nieuw.
-// Proberen buiten januari: dubbelklik op het MDE-logo, alleen als het logo het kenmerk data-nj-proef heeft
-// (MainLayout.razor zet dat alleen voor Directie); dat telt niet als "gezien".
+// Proberen buiten januari: in de console van de browser mdeNieuwjaar.start(); dat telt niet als "gezien".
 window.mdeNieuwjaar = (function () {
     var DUUR = 16000;                       // ms vuurwerk; daarna dooft het uit
     var laag = null, doek = null, lus = 0, stopTimer = 0;
@@ -134,14 +133,6 @@ window.mdeNieuwjaar = (function () {
         setTimeout(start, 1500);
     }
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', vanzelf); else vanzelf();
-
-    // proberen: dubbelklik op het logo (alleen met data-nj-proef)
-    document.addEventListener('dblclick', function (e) {
-        var logo = e.target && e.target.closest ? e.target.closest('a.logo[data-nj-proef]') : null;
-        if (!logo) return;
-        e.preventDefault();
-        start();
-    });
 
     return { start: start, stop: stop };
 })();
