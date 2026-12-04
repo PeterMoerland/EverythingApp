@@ -1044,6 +1044,56 @@ html[data-thema="donker"] .gh-venster { background: #1b2a3f; border: 1px solid #
 /* aangekondigd scherm (MenuItem.Volgt): de tegel staat er, maar is grijs en niet aan te klikken */
 .tegel.volgt { opacity: .55; cursor: not-allowed; border-style: dashed; }
 .tegel-volgt { display: block; font-size: .8em; color: #667; }
+
+/* Tools > Configurator > Omron Servo Configurator: links de vragen per as, rechts (blijft in beeld) de typenummers */
+.srv { display: grid; grid-template-columns: minmax(0, 1fr) minmax(19rem, 26rem); gap: 1rem; align-items: start; max-width: 78rem; }
+@media (max-width: 900px) { .srv { grid-template-columns: 1fr; } }
+.srv-vragen { display: grid; gap: .7rem; }
+.srv-blok, .srv-uit { background: #fff; border: 1px solid #d5dae0; border-radius: 8px; padding: .8rem 1rem; }
+.srv-blok h2 { margin: 0 0 .2rem; font-size: 1.05rem; }
+.srv-blok h2 span { color: var(--accent); font-family: Consolas, monospace; font-size: .9em; margin-right: .4rem; }
+.srv-blok .uitleg { margin: 0 0 .6rem; }
+.srv-blok .srv-na { margin: .6rem 0 0; }
+.srv-keuzes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .4rem; }
+.srv-keuzes.drie { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.srv-keuzes.vier { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+@media (max-width: 640px) { .srv-keuzes.vier, .srv-keuzes.drie { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.srv-lengtes, .srv-voorstel { display: flex; flex-wrap: wrap; gap: .4rem; }
+.srv-voorstel { margin-top: .4rem; }
+button.srv-keuze { display: flex; flex-direction: column; align-items: flex-start; gap: .1rem; text-align: left; padding: .45rem .7rem;
+                   min-height: 2.6rem; justify-content: center; }
+button.srv-keuze small { font-size: .82em; opacity: .75; }
+button.srv-keuze:hover:not(:disabled):not(.actief) { border-color: var(--accent); }
+button.srv-keuze.actief { background: var(--accent); border-color: var(--accent); color: #fff; }
+button.srv-keuze:disabled { opacity: .45; cursor: not-allowed; }
+.srv-lengtes button.srv-keuze { min-width: 3.6rem; align-items: center; }
+.srv-koppel { margin-top: .6rem; padding: .6rem .7rem; border: 1px solid #d5dae0; border-radius: 6px; }
+.srv-koppel .uitleg { margin: .5rem 0 0; }
+.srv-let { margin: .6rem 0 0; padding-left: .6rem; border-left: 3px solid #e0a43a; }
+.srv-aantal { width: 5rem; }
+.srv-uit { position: sticky; top: .5rem; display: flex; flex-direction: column; gap: .5rem; }
+.srv-type { margin: .3rem 0 0; font-family: Consolas, monospace; font-size: 1.2rem; font-weight: 700; word-break: break-all; }
+.srv-stand { margin: 0; opacity: .75; }
+.srv-blokkade { padding: .5rem .7rem; border: 1px solid var(--rood); border-radius: 6px; background: #fdecea; color: #8b1a16; }
+.srv-blokkade p { margin: .2rem 0 0; }
+.srv-regels { list-style: none; margin: 0; padding: 0; }
+.srv-regels li { display: flex; align-items: flex-start; justify-content: space-between; gap: .5rem; padding: .5rem 0; border-top: 1px solid #e3e7ec; }
+.srv-regels li > div { display: flex; flex-direction: column; gap: .1rem; min-width: 0; }
+.srv-regels small { opacity: .75; }
+.srv-regels code { font-size: 1rem; font-weight: 700; word-break: break-all; background: none; padding: 0; }
+.srv-assen code { font-size: .9rem; font-weight: 400; }
+.srv-assen b span { font-weight: 400; opacity: .75; }
+.srv-opmerkingen { margin: 0; padding: 0 0 0 .7rem; list-style: none; border-left: 3px solid #e0a43a; display: grid; gap: .35rem; font-size: .92em; }
+.srv-breed { width: 100%; }
+.srv-uitleg { font-size: .92em; }
+.srv-uitleg summary { cursor: pointer; }
+.srv-uitleg ul { margin: .3rem 0 0; padding-left: 1.1rem; }
+.srv-lijstkop { margin: .6rem 0 0; padding-top: .6rem; border-top: 1px solid #d5dae0; font-size: 1rem; }
+.srv-bron { margin: .4rem 0 0; font-size: .8em; opacity: .7; line-height: 1.4; }
+html[data-thema="donker"] .srv-blok, html[data-thema="donker"] .srv-uit { background: var(--d1); border-color: var(--d3); }
+html[data-thema="donker"] .srv-koppel, html[data-thema="donker"] .srv-lijstkop { border-color: var(--d3); }
+html[data-thema="donker"] .srv-regels li { border-top-color: var(--d3); }
+html[data-thema="donker"] .srv-blokkade { background: #3a1f1c; color: #ffb4a8; border-color: #6b2f28; }
 html[data-thema="donker"] .tegel-volgt { color: #9aa8bb; }
 .tegel.klaar:hover { background: var(--selected); border-color: var(--accent); }
 .tegel.nog-niet { background: #f7f8fa; border-style: dashed; cursor: default; }

@@ -5,7 +5,7 @@ using System.Xml.Linq;
 namespace EverythingApp.Services;
 
 /// <summary>
-/// Maakt een labelbestand (.lblx) voor NiceLabel, het pakket bij de Altec-labelprinter (Tools ▸ Label, wens Peter
+/// Maakt een labelbestand (.lblx) voor NiceLabel, het pakket bij de Altec-labelprinter (Tools ▸ Labels, wens Peter
 /// 4-12-2026). Een .lblx is een zip met het ontwerp als XML (Formats/&lt;naam&gt;) en een omslagbestandje (.slnx).
 /// Er wordt niets zelf opgebouwd: het voorbeeld van MDE (Templates/Labels/pcb-15x8-3-op-rij.lblx, labels van 15 × 8 mm,
 /// drie op een rij, printer Altec TTP-343 Plus) is het sjabloon. Daarin staat per label een eigen ontwerp

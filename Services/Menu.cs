@@ -199,17 +199,17 @@ public static class Menu
 
                 // Label (wens Peter 4-12-2026, voorlopig hier): labelbestanden (.lblx) maken voor NiceLabel, het
                 // pakket bij de Altec-labelprinter. Nu alleen de serienummers voor printplaten.
-                new MenuModule("label", "Label", "tags",
+                new MenuModule("label", "Labels", "tags",
                     new MenuGroep("Labels",
                         new MenuItem("PCB-serienummers", "/tools/label/pcb", Icoon: "tag"))),
 
                 // Configurator (wens Peter 4-12-2026): een eigen scherm met tegels voor de configuratoren. Nu de
-                // kabelconfigurator (kabels op maat voor de kabelleverancier LDZY, 13-11-2026) en, aangekondigd en nog
-                // niet aan te klikken, de Omron Servo Configurator. Zonder eigen adres: de landingspagina met tegels.
+                // kabelconfigurator (kabels op maat voor de kabelleverancier LDZY, 13-11-2026) en de Omron Servo
+                // Configurator (1S-servoselector, 4-12-2026). Zonder eigen adres: de landingspagina met tegels.
                 new MenuModule("configurator", "Configurator", "sliders-horizontal",
                     new MenuGroep("Configuratoren",
                         new MenuItem("Kabelconfigurator", "/tools/kabelconfigurator", Icoon: "cable"),
-                        new MenuItem("Omron Servo Configurator", Icoon: "rotate-cw") { Volgt = true }),
+                        new MenuItem("Omron Servo Configurator", "/tools/servoconfigurator", Icoon: "rotate-cw")),
                     new MenuGroep("Beheer",
                         // de eigen lijst van connectortypes (algemene beheertabel); ook te openen vanuit de configurator
                         new MenuItem("Connectortypes (kabels)", "/beheer/tabel/kabel-connectoren", Icoon: "plug-zap"))),

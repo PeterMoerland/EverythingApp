@@ -1,0 +1,383 @@
+@page "/tools/servoconfigurator"
+@using System.Globalization
+@using System.Text.Json
+@inject IJSRuntime JS
+
+@* Tools ▸ Configurator ▸ Omron Servo Configurator (wens Peter 4-12-2026): de 1S-servoselector. Beantwoord de vragen per
+   as (voeding, toerental, vermogen, rem, as, oliedichting, veiligheid, netfilter, kabels); rechts staan de typenummers
+   van motor, drive, filter en kabels. Een as gaat op de stuklijst; de stuklijst blijft in de browser bewaard
+   (mdeOpslag, per pc). Regels en tabellen: Services/OmronServo. Er wordt niets in de database gelezen of geschreven. *@
+
+<PageTitle>Omron Servo Configurator — MDE</PageTitle>
+
+<div class="page">
+    <header class="topbar">
+        <h1>⚙ Omron Servo Configurator</h1>
+        <span class="weeklabel">1S-serie: R88M-1 en R88D-1SN. Beantwoord de vragen per as, de typenummers staan rechts.</span>
+    </header>
+
+    <div class="srv">
+        <div class="srv-vragen">
+            <section class="srv-blok">
+                <h2><span>01</span> Voeding</h2>
+                <p class="uitleg">1-fase of 3-fase, en welke spanning er op de drive staat. Dat kiest zowel de motoraansluiting als de drive.</p>
+                <div class="srv-keuzes">
+                    @foreach (var v in OmronServo.Voedingen)
+                    {
+                        <button type="button" class="srv-keuze @(_voeding == v.Id ? "actief" : "")" @onclick="() => KiesVoeding(v.Id)"><b>@v.Titel</b><small>@v.Detail</small></button>
+                    }
+                </div>
+                @if (Voeding is not null) { <p class="uitleg srv-na">@Voeding.Hint</p> }
+            </section>
+
+            <section class="srv-blok">
+                <h2><span>02</span> Nominaal toerental</h2>
+                <p class="uitleg">Het nominale toerental van de motor, niet per se je werktoerental. Lager nominaal toerental geeft meer koppel bij hetzelfde vermogen.</p>
+                <div class="srv-keuzes vier">
+                    @foreach (var n in OmronServo.Toerentallen)
+                    {
+                        var lijst = Voeding is null ? new List<OmronServo.Motor>() : OmronServo.MotorenVoor(Voeding.Spanning, n);
+                        var detail = Voeding is null ? "eerst voeding" : lijst.Count == 0 ? "niet leverbaar"
+                            : lijst.Count == 1 ? OmronServo.Vermogen(lijst[0].VermogenW) : $"{OmronServo.Vermogen(lijst[0].VermogenW)} – {OmronServo.Vermogen(lijst[^1].VermogenW)}";
+                        <button type="button" class="srv-keuze @(_toerental == n ? "actief" : "")" disabled="@(lijst.Count == 0)" @onclick="() => { _toerental = n; _vermogen = null; }"><b>@OmronServo.Toeren(n)</b><small>@detail</small></button>
+                    }
+                </div>
+            </section>
+
+            <section class="srv-blok">
+                <h2><span>03</span> Vermogen</h2>
+                <p class="uitleg">Kies het catalogusvermogen, of reken vanuit het koppel dat de as moet leveren.</p>
+                <div class="srv-keuzes">
+                    <button type="button" class="srv-keuze @(!_vanuitKoppel ? "actief" : "")" @onclick="() => _vanuitKoppel = false"><b>Catalogusvermogen</b><small>kW uit de reeks</small></button>
+                    <button type="button" class="srv-keuze @(_vanuitKoppel ? "actief" : "")" @onclick="() => _vanuitKoppel = true"><b>Vanuit koppel</b><small>Nm naar de kleinste motor</small></button>
+                </div>
+                @if (_vanuitKoppel)
+                {
+                    var koppel = Getal(_koppelTekst);
+                    var werk = Getal(_werkTekst);
+                    <div class="srv-koppel">
+                        <div class="bankfilters">
+                            <label class="bankveld"><span>Benodigd koppel (Nm)</span><input class="lbl-kort" inputmode="decimal" placeholder="4,5" value="@_koppelTekst" @oninput="e => _koppelTekst = (string?)e.Value ?? string.Empty" data-geen-focus /></label>
+                            <label class="bankveld"><span>Werktoerental (r/min, mag leeg)</span><input class="lbl-kort" inputmode="decimal" placeholder="@(_toerental?.ToString() ?? "r/min")" value="@_werkTekst" @oninput="e => _werkTekst = (string?)e.Value ?? string.Empty" data-geen-focus /></label>
+                        </div>
+                        @if (koppel is double k && _toerental is int t && Voeding is not null)
+                        {
+                            var (passend, andereFase) = OmronServo.VanuitKoppel(Voeding.Id, t, k, _olie, werk);
+                            <p class="uitleg">@OmronServo.Koppel(k) bij @OmronServo.Toeren((int)(werk ?? t)) is ongeveer @OmronServo.KwBij(k, werk ?? t).ToString("0.##", Nl) kW mechanisch@(_olie ? ", gerekend met oliedichting" : "").</p>
+                            @if (passend.Count > 0)
+                            {
+                                <div class="srv-voorstel">
+                                    @foreach (var (m, i) in passend.Take(4).Select((m, i) => (m, i)))
+                                    {
+                                        <button type="button" class="srv-keuze @(_vermogen == m.VermogenW ? "actief" : "")" @onclick="() => _vermogen = m.VermogenW">
+                                            <b>@(i == 0 ? "Kleinste die past: " : "")@OmronServo.Vermogen(m.VermogenW)</b>
+                                            <small>@OmronServo.Koppel(_olie && m.OlieKoppelNm is double o ? o : m.KoppelNm) · @m.Basis</small>
+                                        </button>
+                                    }
+                                </div>
+                            }
+                            else
+                            {
+                                <p class="srv-let">Geen motor in dit toerental levert dat koppel op deze voeding. @(andereFase ? "Er is wel een motor, maar de drive is alleen 3-fasig." : "Kijk bij een lager nominaal toerental: daar zit meer koppel.")</p>
+                            }
+                        }
+                        else { <p class="uitleg">Vul het koppel in Nm in. Het werktoerental is optioneel.</p> }
+                    </div>
+                }
+                @if (Voeding is null || _toerental is null) { <p class="uitleg srv-na">Eerst voeding en toerental.</p> }
+                else
+                {
+                    <div class="srv-keuzes drie srv-na">
+                        @foreach (var m in Reeks)
+                        {
+                            var past = OmronServo.FasePast(m.DriveFasen, Voeding.Fase);
+                            <button type="button" class="srv-keuze @(_vermogen == m.VermogenW ? "actief" : "")" disabled="@(!past)" @onclick="() => _vermogen = m.VermogenW">
+                                <b>@OmronServo.Vermogen(m.VermogenW)</b><small>@(past ? $"{OmronServo.Koppel(m.KoppelNm)} · {(m.Traagheid == "L" ? "laag" : "midden")}" : "alleen 3-fase")</small>
+                            </button>
+                        }
+                    </div>
+                }
+                @if (Motor is not null)
+                {
+                    <p class="uitleg srv-na">@Motor.Basis · @OmronServo.TraagheidTekst(Motor.Traagheid) · continu @OmronServo.Koppel(Motor.KoppelNm) · max @OmronServo.Toeren(Motor.MaxToerental)@(Motor.DriveW == Motor.VermogenW ? "" : $" · drive is {OmronServo.Vermogen(Motor.DriveW)}")</p>
+                }
+            </section>
+
+            <section class="srv-blok">
+                <h2><span>04</span> Rem, as en oliedichting</h2>
+                <p class="uitleg">Dit zijn de tekens achter het motornummer.</p>
+                <div class="srv-keuzes">
+                    <button type="button" class="srv-keuze @(_rem == false ? "actief" : "")" @onclick="() => _rem = false"><b>Zonder rem</b><small>geen B</small></button>
+                    <button type="button" class="srv-keuze @(_rem == true ? "actief" : "")" @onclick="() => _rem = true"><b>Met rem</b><small>24 VDC · B</small></button>
+                    <button type="button" class="srv-keuze @(_spie == false ? "actief" : "")" @onclick="() => _spie = false"><b>Rechte as</b><small>geen suffix</small></button>
+                    <button type="button" class="srv-keuze @(_spie == true ? "actief" : "")" @onclick="() => _spie = true"><b>Spie en tapgat</b><small>S2</small></button>
+                    <button type="button" class="srv-keuze @(!_olie ? "actief" : "")" @onclick="() => _olie = false"><b>Zonder oliedichting</b><small>droge as</small></button>
+                    <button type="button" class="srv-keuze @(_olie ? "actief" : "")" @onclick="() => _olie = true"><b>Met oliedichting</b><small>reductor of vocht · O</small></button>
+                </div>
+                @if (_olie && Motor?.OlieVermogenW is int ow && Motor.OlieKoppelNm is double on)
+                {
+                    <p class="srv-let">Op dit kleine frame zakt het continuvermogen met oliedichting naar @OmronServo.Vermogen(ow) / @OmronServo.Koppel(on).</p>
+                }
+            </section>
+
+            <section class="srv-blok">
+                <h2><span>05</span> Veiligheid op de drive</h2>
+                <p class="uitleg">Elke 1S heeft STO. SS1 en SLS zijn dezelfde drive met een ander typenummer. De safety-motoren R88M-1A en drives R88D-1SAN zitten hier niet in.</p>
+                <div class="srv-keuzes">
+                    <button type="button" class="srv-keuze @(!_ss1 ? "actief" : "")" @onclick="() => _ss1 = false"><b>STO</b><small>R88D-1SN…-ECT</small></button>
+                    <button type="button" class="srv-keuze @(_ss1 ? "actief" : "")" @onclick="() => _ss1 = true"><b>STO + SS1 + SLS</b><small>eindigt op -51</small></button>
+                </div>
+            </section>
+
+            <section class="srv-blok">
+                <h2><span>06</span> Netfilter</h2>
+                <p class="uitleg">Op de voeding van de drive, vóór de klemmen. Een footprint-filter hoort onder die drive. Eén filter per drive, tenzij de stroom van een gemeenschappelijk filter het toelaat.</p>
+                <div class="srv-keuzes">
+                    <button type="button" class="srv-keuze @(!_filter ? "actief" : "")" @onclick="() => _filter = false"><b>Geen</b><small>kastfilter zit er al</small></button>
+                    <button type="button" class="srv-keuze @(_filter ? "actief" : "")" @onclick="() => _filter = true"><b>Ja</b><small>typenummer uit de 1S-manual</small></button>
+                </div>
+                @if (_filter && Motor is not null && Voeding is not null)
+                {
+                    var f = OmronServo.FilterVoor(Motor.Drive, Voeding.Fase);
+                    <p class="uitleg srv-na">@if (f.Model is not null) { <code>@f.Model</code> } else { <span>Geen typenummer</span> } · @f.Detail</p>
+                    @if (f.Waarschuwing is not null) { <p class="srv-let">@f.Waarschuwing</p> }
+                }
+                else if (_filter) { <p class="uitleg srv-na">Het typenummer volgt zodra de drive vaststaat. 1-fase en 3-fase zijn verschillende filters.</p> }
+            </section>
+
+            <section class="srv-blok">
+                <h2><span>07</span> Kabels</h2>
+                <p class="uitleg">Zelfde lengte voor voeding, rem en encoder. Vast is de standaardkabel, flexibel is de kabelrupsversie (F achter het nummer).</p>
+                <div class="srv-keuzes">
+                    <button type="button" class="srv-keuze @(!_flex ? "actief" : "")" @onclick="() => _flex = false"><b>Vaste kabel</b><small>standaard</small></button>
+                    <button type="button" class="srv-keuze @(_flex ? "actief" : "")" @onclick="() => _flex = true"><b>Flexibel</b><small>kabelrups · …F</small></button>
+                </div>
+                @if (Motor is null) { <p class="uitleg srv-na">Lengtes hangen van het motorframe af. Kies eerst een motor.</p> }
+                else
+                {
+                    var lengtes = OmronServo.Kabellengtes(Motor);
+                    <div class="srv-lengtes srv-na">
+                        @foreach (var l in lengtes)
+                        {
+                            <button type="button" class="srv-keuze @(_kabel == l ? "actief" : "")" @onclick="() => _kabel = l"><b>@l m</b></button>
+                        }
+                    </div>
+                    @if (lengtes.Length <= 5) { <p class="uitleg srv-na">Dit frame stopt bij 20 m. Langere maten zitten niet in de reeks.</p> }
+                }
+            </section>
+
+            <section class="srv-blok">
+                <h2><span>08</span> As op de stuklijst</h2>
+                <p class="uitleg">Voeding, veiligheid, netfilter en kabelsoort blijven staan voor de volgende as.</p>
+                <div class="bankfilters">
+                    <label class="bankveld groei"><span>Asnaam</span><input value="@_asNaam" placeholder="bv. opvoerband" maxlength="60" @oninput="e => _asNaam = (string?)e.Value ?? string.Empty" data-geen-focus /></label>
+                    <label class="bankveld"><span>Aantal</span><input class="srv-aantal" type="number" min="1" max="99" value="@_aantal" @onchange="e => _aantal = Math.Clamp(int.TryParse(e.Value?.ToString(), out var n) ? n : 1, 1, 99)" /></label>
+                    <button type="button" @onclick="WisKeuzes">↺ Wis keuzes</button>
+                </div>
+            </section>
+        </div>
+
+        <aside class="srv-uit">
+            <label class="bankveld"><span>Machine</span><input value="@_machine" placeholder="bv. flowpack 3" maxlength="80" @onchange="MachineGewijzigd" data-geen-focus /></label>
+
+            <p class="srv-type">@(Uit?.MotorModel ?? Motor?.Basis ?? "Nog geen typenummer")</p>
+            <p class="srv-stand">@(Ontbreekt.Count > 0 ? "Nog invullen: " + string.Join(", ", Ontbreekt) : _netGezet ? "As staat op de lijst." : "Klaar om te bestellen")</p>
+
+            @if (Motor is not null && Voeding is not null && !OmronServo.FasePast(Motor.DriveFasen, Voeding.Fase))
+            {
+                <div class="srv-blokkade">
+                    <b>Niet bestelbaar op deze voeding</b>
+                    <p>@Motor.Drive hoort niet bij @Voeding.Titel. Kies een ander vermogen of schakel naar 3-fase.</p>
+                </div>
+            }
+
+            <ul class="srv-regels">
+                @foreach (var r in Regels)
+                {
+                    <li>
+                        <div>
+                            <small>@r.Label</small>
+                            <code>@(r.Model ?? "—")</code>
+                            <small>@r.Detail</small>
+                        </div>
+                        @if (r.Model is not null) { <button type="button" class="klein" title="Kopieer het typenummer" @onclick="() => Kopieer(r.Model, r.Sleutel)">@(_gekopieerd == r.Sleutel ? "✓" : "⧉")</button> }
+                    </li>
+                }
+            </ul>
+
+            @if (Uit is not null && Uit.Opmerkingen.Count > 0)
+            {
+                <ul class="srv-opmerkingen">
+                    @foreach (var o in Uit.Opmerkingen) { <li>@o</li> }
+                </ul>
+            }
+
+            <button type="button" class="primair srv-breed" disabled="@(!KanOpLijst)" @onclick="ZetOpLijst">Zet op de stuklijst</button>
+            @if (Uit is not null)
+            {
+                <button type="button" class="srv-breed" @onclick="@(() => Kopieer(OmronServo.AsTekst(AsNaam, _aantal, Uit.Regels, Uit.Opmerkingen), "as"))">@(_gekopieerd == "as" ? "✓ Gekopieerd" : "⧉ Kopieer deze as")</button>
+                <details class="srv-uitleg">
+                    <summary>Wat de code betekent</summary>
+                    <ul>
+                        @foreach (var u in Uit.UitlegMotor.Concat(Uit.UitlegDrive)) { <li>@u</li> }
+                    </ul>
+                </details>
+            }
+
+            <h2 class="srv-lijstkop">Stuklijst · @_assen.Count</h2>
+            @if (_assen.Count == 0) { <p class="uitleg">Nog geen assen. Een machine is meestal meer dan één as.</p> }
+            else
+            {
+                <ul class="srv-regels srv-assen">
+                    @foreach (var (a, i) in _assen.Select((a, i) => (a, i)))
+                    {
+                        <li>
+                            <div>
+                                <b>@(i + 1). @a.Naam <span>· @a.Aantal×</span></b>
+                                @foreach (var r in a.Regels.Where(r => r.Model is not null)) { <code title="@r.Label">@r.Model</code> }
+                            </div>
+                            <button type="button" class="klein" title="Haal deze as van de lijst" @onclick="() => Verwijder(a)">✕</button>
+                        </li>
+                    }
+                </ul>
+                <button type="button" class="primair srv-breed" @onclick="@(() => Kopieer(LijstTekst(), "lijst"))">@(_gekopieerd == "lijst" ? "✓ Gekopieerd" : "⧉ Kopieer alle typenummers")</button>
+                @if (_leegVraag) { <button type="button" class="srv-breed gevaar" @onclick="MaakLeeg">Ja, lijst leegmaken</button> }
+                else { <button type="button" class="srv-breed" @onclick="() => _leegVraag = true">Lijst leegmaken</button> }
+            }
+
+            <p class="srv-bron">Typenummers volgens de Omron 1S-lineup (R88M-1 / R88D-1SN-ECT, catalogus I821). Geen officieel Omron-programma. Netfilters volgen de EMC-voorbeelden in de 1S-manual: footprint R88A-FI1S, grote frames Soshin. Bij 5,5 en 7,5 kW 400 V noemt de manual het filter op spanning (40 A), niet per drivecode. Tandwielkasten R88G en remweerstanden hangen van de belasting af en zitten hier niet in. Controleer de lijst tegen de actuele catalogus voor je bestelt.</p>
+        </aside>
+    </div>
+</div>
+
+@code {
+    private const string Sleutel = "omron-1s-stuklijst";
+    private static readonly CultureInfo Nl = CultureInfo.GetCultureInfo("nl-NL");
+
+    /// <summary>Een as op de stuklijst, zoals hij in de browser bewaard wordt.</summary>
+    public record As(string Naam, int Aantal, List<OmronServo.Regel> Regels, List<string> Opmerkingen);
+    private record Bewaard(string Machine, List<As> Assen);
+
+    private string? _voeding;
+    private int? _toerental, _vermogen, _kabel;
+    private bool? _rem, _spie;
+    private bool _olie, _ss1, _flex, _filter, _vanuitKoppel, _leegVraag, _netGezet;
+    private string _koppelTekst = "", _werkTekst = "", _asNaam = "", _machine = "";
+    private int _aantal = 1;
+    private string? _gekopieerd;
+    private List<As> _assen = new();
+
+    private OmronServo.Voeding? Voeding => _voeding is null ? null : OmronServo.VoedingVan(_voeding);
+    private List<OmronServo.Motor> Reeks => Voeding is null || _toerental is null ? new() : OmronServo.MotorenVoor(Voeding.Spanning, _toerental.Value);
+    private OmronServo.Motor? Motor => _vermogen is null ? null : Reeks.FirstOrDefault(m => m.VermogenW == _vermogen);
+    private string AsNaam => _asNaam.Trim().Length > 0 ? _asNaam.Trim() : $"As {_assen.Count + 1}";
+
+    /// <summary>De uitkomst zodra motor, rem en as gekozen zijn.</summary>
+    private OmronServo.Uitkomst? Uit => Motor is null || _voeding is null || _rem is null || _spie is null ? null
+        : OmronServo.Bepaal(new OmronServo.Keuze(_voeding, Motor, _rem.Value, _spie.Value, _olie, _ss1, KabelGeldig, _flex, _filter));
+
+    private int? KabelGeldig => Motor is not null && _kabel is int k && OmronServo.Kabellengtes(Motor).Contains(k) ? k : null;
+    private bool KanOpLijst => Uit is { KabelKlaar: true, Geblokkeerd: false };
+
+    private List<string> Ontbreekt
+    {
+        get
+        {
+            var l = new List<string>();
+            if (Voeding is null) l.Add("voeding");
+            if (_toerental is null) l.Add("toerental");
+            if (Motor is null) l.Add("vermogen");
+            if (_rem is null) l.Add("rem");
+            if (_spie is null) l.Add("as");
+            if (KabelGeldig is null) l.Add("kabellengte");
+            return l;
+        }
+    }
+
+    /// <summary>De regels rechts: de echte uitkomst, of zolang die er niet is wat er al vaststaat.</summary>
+    private List<OmronServo.Regel> Regels
+    {
+        get
+        {
+            if (Uit is not null) return Uit.Regels;
+            var past = Motor is not null && Voeding is not null && OmronServo.FasePast(Motor.DriveFasen, Voeding.Fase);
+            var drive = past ? (_ss1 ? Motor!.Drive + "-51" : Motor!.Drive) : null;
+            var l = new List<OmronServo.Regel>
+            {
+                new("motor", "Servomotor", null, Motor is not null ? $"{Motor.Basis} · kies nog rem en as" : "Nog geen motor"),
+                new("drive", "Servodrive", drive, Motor is not null && !past ? "Geen geldige drive op deze voeding" : drive is not null ? "EtherCAT" : "Volgt uit de motor"),
+            };
+            if (_filter && Motor is not null && Voeding is not null)
+            {
+                var f = OmronServo.FilterVoor(Motor.Drive, Voeding.Fase);
+                l.Add(new("filter", "Netfilter", past ? f.Model : null, f.Detail));
+            }
+            l.Add(new("power", "Motorvoedingskabel", null, "Volgt uit motor, rem en lengte"));
+            l.Add(new("encoder", "Encoderkabel", null, "Zelfde lengte als de voedingskabel"));
+            return l;
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        try
+        {
+            var tekst = await JS.InvokeAsync<string?>("mdeOpslag.lees", Sleutel);
+            if (string.IsNullOrWhiteSpace(tekst)) return;
+            var b = JsonSerializer.Deserialize<Bewaard>(tekst);
+            if (b is null) return;
+            _machine = b.Machine ?? "";
+            _assen = b.Assen ?? new();
+            StateHasChanged();
+        }
+        catch { /* een onleesbare bewaarde lijst: gewoon leeg beginnen */ }
+    }
+
+    private async Task Bewaar()
+    {
+        try { await JS.InvokeVoidAsync("mdeOpslag.schrijf", Sleutel, JsonSerializer.Serialize(new Bewaard(_machine, _assen))); } catch { }
+    }
+
+    private static double? Getal(string tekst) =>
+        double.TryParse(tekst.Trim().Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out var g) && g > 0 ? g : null;
+
+    private void KiesVoeding(string id) { _voeding = id; _toerental = null; _vermogen = null; _netGezet = false; }
+
+    private async Task MachineGewijzigd(ChangeEventArgs e) { _machine = (e.Value?.ToString() ?? "").Trim(); await Bewaar(); }
+
+    private async Task Kopieer(string tekst, string wat)
+    {
+        bool gelukt;
+        try { gelukt = await JS.InvokeAsync<bool>("mdeKabel.kopieer", tekst); } catch { gelukt = false; }
+        _gekopieerd = gelukt ? wat : null;
+        if (!gelukt) return;
+        StateHasChanged();
+        await Task.Delay(1600);
+        if (_gekopieerd == wat) _gekopieerd = null;
+    }
+
+    private async Task ZetOpLijst()
+    {
+        if (Uit is null || !KanOpLijst) return;
+        _assen.Add(new As(AsNaam, _aantal, Uit.Regels, Uit.Opmerkingen));
+        // voeding, veiligheid, netfilter en kabelsoort blijven staan voor de volgende as
+        _toerental = null; _vermogen = null; _rem = null; _spie = null; _olie = false; _kabel = null;
+        _asNaam = ""; _aantal = 1; _koppelTekst = ""; _werkTekst = ""; _netGezet = true; _leegVraag = false;
+        await Bewaar();
+    }
+
+    private void WisKeuzes()
+    {
+        _voeding = null; _toerental = null; _vermogen = null; _rem = null; _spie = null; _olie = false; _ss1 = false; _flex = false;
+        _filter = false; _kabel = null; _asNaam = ""; _aantal = 1; _vanuitKoppel = false; _koppelTekst = ""; _werkTekst = ""; _netGezet = false;
+    }
+
+    private async Task Verwijder(As a) { _assen.Remove(a); await Bewaar(); }
+
+    private async Task MaakLeeg() { _assen.Clear(); _leegVraag = false; await Bewaar(); }
+
+    private string LijstTekst() =>
+        "OMRON 1S — STUKLIJST\n" + (_machine.Length > 0 ? _machine : "Zonder machinenaam") + "\n\n"
+        + string.Join("\n\n", _assen.Select((a, i) => $"{i + 1}. {OmronServo.AsTekst(a.Naam, a.Aantal, a.Regels, a.Opmerkingen)}"));
+}
