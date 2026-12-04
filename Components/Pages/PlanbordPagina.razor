@@ -84,8 +84,9 @@
                 @* de knop "Namen koppelen…" (BeginNamen, het venster _namenVenster) is op verzoek van de gebruiker weg
                    (25-11-2026); het venster en KoppelNamenAsync staan er nog, NIET IN GEBRUIK *@
             }
-            @* overzetten uit Tom's Planner: alleen nog zolang de planning leeg is (knop weg op verzoek, 25-11-2026) *@
-            @if (MagImporteren && _rijen.Count == 0)
+            @* overzetten uit Tom's Planner: alleen de Directie. De knop was weg zodra de planning gevuld was (25-11-2026)
+               en is terug voor een nieuwe export (wens Peter 4-12-2026); kleur, koppeling en werknemers blijven dan staan. *@
+            @if (MagImporteren)
             {
                 <button type="button" class="klein" @onclick="() => { _importOpen = !_importOpen; _import = null; }">Tom's Planner overzetten…</button>
             }
@@ -96,7 +97,7 @@
             <section class="plb-import">
                 <b>De planning uit Tom's Planner overzetten</b>
                 <p class="uitleg">Kies het exportbestand (CSV) uit Tom's Planner. Je ziet eerst wat erin staat; pas na "Overzetten" komt het in de app.
-                    @(_rijen.Count > 0 ? "Let op: dit vervangt de hele planning die er nu staat." : "")</p>
+                    @(_rijen.Count > 0 ? "Let op: dit vervangt de hele planning die er nu staat; wat in de app zelf is toegevoegd of verschoven (rijen, balken, afhankelijkheden) is dan weg. Kleuren, koppelingen en werknemers blijven waar de rij in het bestand terugkomt." : "")</p>
                 <label class="klein fotovak-knop">Exportbestand kiezen…
                     <InputFile @key="_invoer" OnChange="LeesBestand" accept=".csv" class="bon-verborgen" /></label>
                 @if (_import is { } im)
@@ -105,6 +106,7 @@
                         <div><b>@im.Groepen</b> groepen · <b>@im.Rijen.Count</b> rijen · <b>@im.Balken</b> balken · <b>@im.Symbolen</b> symbolen
                             @if (im.Van is DateTime v && im.Tot is DateTime t) { <span> · van @v.ToString("d-M-yyyy") tot @t.ToString("d-M-yyyy")</span> }</div>
                         @foreach (var o in im.Opmerkingen) { <div class="plb-letop">@o</div> }
+                        @if (_rijen.Count > 0) { <div>@(im.Behouden.Length > 0 ? "Blijft behouden: " + im.Behouden + "." : "Er wordt niets overgenomen uit de planning die er nu staat.")</div> }
                         @if (im.Rijen.Count > 0)
                         {
                             <div class="uitleg">Eerste groepen: @string.Join(" · ", im.Rijen.Where(r => r.OuderId is null).Take(8).Select(r => r.Naam))…</div>
@@ -1108,6 +1110,8 @@
             using var m = new MemoryStream();
             await using (var s = e.File.OpenReadStream(20_000_000)) await s.CopyToAsync(m);
             _import = Planbord.LeesExport(System.Text.Encoding.UTF8.GetString(m.ToArray()));
+            // kleur, koppeling en werknemers van de planning die er staat overnemen in de nieuwe rijen
+            if (_rijen.Count > 0 && _import.Rijen.Count > 0) Planbord.NeemOver(_rijen, _import);
             _melding = null;
         }
         catch (Exception ex) { Meld("Het bestand lezen is niet gelukt: " + ex.GetBaseException().Message, true); }

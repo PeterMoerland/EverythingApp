@@ -68,6 +68,8 @@ public class PlanImport
     public int Symbolen => Items.Count(i => i.Symbool);
     public DateTime? Van => Items.Count == 0 ? null : Items.Min(i => i.Start);
     public DateTime? Tot => Items.Count == 0 ? null : Items.Max(i => i.Einde ?? i.Start);
+    /// <summary>Wat er uit de planning die er al stond is overgenomen (<see cref="Planbord.NeemOver"/>); leeg = niets.</summary>
+    public string Behouden { get; set; } = "";
 }
 
 /// <summary>
@@ -294,40 +296,128 @@ public class Planbord
     }
 
     /// <summary>
-    /// De gelezen export in de planning zetten. <b>Vervangt alles wat er stond</b>: het is bedoeld als eenmalige overzet
-    /// (besluit gebruiker 25-11-2026), en zolang er in de app nog niet bewerkt wordt kan het ook nog een keer.
+    /// Een nieuwe export over een planning heen zetten zonder te verliezen wat er in de app bij gezet is (wens Peter
+    /// 4-12-2026, tweede export uit Tom's Planner). Een rij uit het bestand hoort bij de rij die er al stond met
+    /// hetzelfde rijnummer en dezelfde naam (alleen letters en cijfers tellen, zodat "MPR-1" en "MPR1" gelijk zijn; een
+    /// groep bovenaan ook op naam alleen, als die naam maar één keer voorkomt). Van die rij komen mee:
+    /// de <b>kleur</b>, de <b>koppeling</b> (project, werkorder of klant) en de <b>werknemers</b>. Werknemers: zijn er
+    /// precies zoveel namen uit de tekst verdwenen als er werknemers gekoppeld waren, dan blijft de rij zoals hij was
+    /// (werknemers en resttekst). Uit die rijen wordt ook geleerd welke naam welke werknemer is (meeste stemmen), en
+    /// dat wordt toegepast op de rijen die nieuw zijn of waar de namen veranderd zijn. Wat in de app zelf is toegevoegd
+    /// of verschoven (rijen, balken, afhankelijkheden) komt niet terug: de export vervangt de planning.
+    /// Zonder database; geeft een regel tekst voor de voorvertoning.
+    /// </summary>
+    public static string NeemOver(IReadOnlyList<PlanRij> oud, PlanImport import)
+    {
+        if (oud.Count == 0) { import.Behouden = ""; return ""; }
+        static string Kaal(string naam) => new string(naam.Where(char.IsLetterOrDigit).ToArray()).ToLowerInvariant();
+        static string Sleutel(PlanRij r) => r.Nummer.Trim() + "|" + Kaal(r.Naam);
+        var opSleutel = oud.Where(r => r.Nummer.Trim().Length > 0).GroupBy(Sleutel).Where(g => g.Count() == 1).ToDictionary(g => g.Key, g => g.First());
+        var opNaam = oud.Where(r => r.OuderId is null).GroupBy(r => Kaal(r.Naam)).Where(g => g.Count() == 1).ToDictionary(g => g.Key, g => g.First());
+        var nieuwTop = import.Rijen.Where(r => r.OuderId is null).GroupBy(r => Kaal(r.Naam)).Where(g => g.Count() == 1).Select(g => g.Key).ToHashSet();
+
+        int kleuren = 0, koppelingen = 0;
+        var klaar = new HashSet<PlanRij>();                                     // rijen die hun werknemers al van de oude rij hebben
+        var paren = new List<(List<string> Namen, List<int> Wie)>();            // om van te leren
+        foreach (var n in import.Rijen)
+        {
+            if (!opSleutel.TryGetValue(Sleutel(n), out var o)
+                && !(n.OuderId is null && nieuwTop.Contains(Kaal(n.Naam)) && opNaam.TryGetValue(Kaal(n.Naam), out o))) continue;
+            if (o.Kleur.Length > 0) { n.Kleur = o.Kleur; kleuren++; }
+            if (o.Gekoppeld) { n.RelatieId = o.RelatieId; n.ProjectId = o.ProjectId; n.WerkorderId = o.WerkorderId; koppelingen++; }
+            if (o.Werknemers.Count == 0) continue;
+            var over = Namen(o.Resource).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var weg = Namen(n.Resource).Where(x => !over.Contains(x)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            if (weg.Count != o.Werknemers.Count) continue;                     // de namen op deze rij zijn veranderd
+            n.Werknemers = o.Werknemers.ToList();
+            n.Resource = string.Join(", ", Namen(n.Resource).Where(over.Contains));
+            klaar.Add(n);
+            paren.Add((weg, o.Werknemers.ToList()));
+        }
+
+        // leren welke naam welke werknemer is: eerst de rijen met één naam, dan wat overblijft als de bekende eraf zijn
+        var wie = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        for (var ronde = 0; ronde < 5; ronde++)
+        {
+            var stemmen = new Dictionary<string, Dictionary<int, int>>(StringComparer.OrdinalIgnoreCase);
+            foreach (var (namen, ids) in paren)
+            {
+                var n1 = namen.Where(x => !wie.ContainsKey(x)).ToList();
+                var i1 = ids.Where(x => !namen.Any(y => wie.TryGetValue(y, out var w) && w == x)).ToList();
+                if (n1.Count != 1 || i1.Count != 1) continue;
+                if (!stemmen.TryGetValue(n1[0], out var st)) stemmen[n1[0]] = st = new Dictionary<int, int>();
+                st[i1[0]] = st.GetValueOrDefault(i1[0]) + 1;
+            }
+            if (stemmen.Count == 0) break;
+            foreach (var st in stemmen) wie[st.Key] = st.Value.OrderByDescending(x => x.Value).First().Key;
+        }
+
+        foreach (var n in import.Rijen.Where(r => !klaar.Contains(r)))
+        {
+            var namen = Namen(n.Resource);
+            var erbij = namen.Where(wie.ContainsKey).Select(x => wie[x]).Distinct().ToList();
+            if (erbij.Count == 0) continue;
+            n.Werknemers = erbij;
+            n.Resource = string.Join(", ", namen.Where(x => !wie.ContainsKey(x)));
+        }
+        var metWie = import.Rijen.Count(r => r.Werknemers.Count > 0);
+        var delen = new List<string>();
+        if (kleuren > 0) delen.Add($"{kleuren} {(kleuren == 1 ? "kleur" : "kleuren")}");
+        if (koppelingen > 0) delen.Add($"{koppelingen} {(koppelingen == 1 ? "koppeling" : "koppelingen")} met project, werkorder of klant");
+        if (metWie > 0) delen.Add($"werknemers op {metWie} rijen ({klaar.Count} zoals ze waren, {metWie - klaar.Count} op naam)");
+        return import.Behouden = string.Join(", ", delen);
+    }
+
+    /// <summary>
+    /// De gelezen export in de planning zetten. <b>Vervangt alles wat er stond</b>: rijen, balken, symbolen en
+    /// afhankelijkheden. Kleur, koppeling en werknemers gaan mee zoals ze in de rijen van de import staan (zie
+    /// <see cref="NeemOver"/>, dat het scherm vooraf aanroept).
     /// </summary>
     public async Task ZetOverAsync(PlanImport import)
     {
         if (import.Rijen.Count == 0) throw new InvalidOperationException("Er is niets om over te zetten.");
         if (_geheugen) { lock (_slot) { _rijen = import.Rijen.ToList(); _items = import.Items.ToList(); } Seintje(); return; }
         if (!await AanwezigAsync()) throw new InvalidOperationException("Planbord_MariaDB.sql is nog niet uitgevoerd.");
+        var metKleur = await KleurAanwezigAsync();
+        var metWie = await WieAanwezigAsync();
         await using var cn = new MySqlConnection(_cs);
         await cn.OpenAsync();
         await using var tx = await cn.BeginTransactionAsync();
+        // de afhankelijkheden verdwijnen met hun balken (ON DELETE CASCADE)
         var tabellen = new List<string> { "PlanbordItems", "PlanbordRijen" };
-        if (await WieAanwezigAsync()) tabellen.Add("PlanbordRijWerknemers");
+        if (metWie) tabellen.Add("PlanbordRijWerknemers");
         foreach (var tabel in tabellen)
             await using (var weg = new MySqlCommand($"DELETE FROM `{tabel}`", cn, tx)) await weg.ExecuteNonQueryAsync();
 
         // in blokken, met de nummers uit de import (1, 2, 3 …): de ouder van een rij verwijst daarnaar
         foreach (var blok in import.Rijen.Chunk(200))
         {
-            var sql = new StringBuilder("INSERT INTO `PlanbordRijen` (`RijID`, `OuderID`, `Volgorde`, `Naam`, `Resource`, `Nummer`) VALUES ");
+            var sql = new StringBuilder("INSERT INTO `PlanbordRijen` (`RijID`, `OuderID`, `Volgorde`, `Naam`, `Resource`, `Nummer`, `RelatieID`, `ProjectID`, `WerkorderID`" + (metKleur ? ", `Kleur`" : "") + ") VALUES ");
             await using var cmd = new MySqlCommand { Connection = cn, Transaction = tx };
             for (var i = 0; i < blok.Length; i++)
             {
-                sql.Append(i == 0 ? "" : ", ").Append($"(@i{i}, @o{i}, @v{i}, @n{i}, @r{i}, @m{i})");
+                sql.Append(i == 0 ? "" : ", ").Append($"(@i{i}, @o{i}, @v{i}, @n{i}, @r{i}, @m{i}, @kr{i}, @kp{i}, @kw{i}" + (metKleur ? $", @k{i}" : "") + ")");
                 cmd.Parameters.AddWithValue($"@i{i}", blok[i].Id);
                 cmd.Parameters.AddWithValue($"@o{i}", (object?)blok[i].OuderId ?? DBNull.Value);
                 cmd.Parameters.AddWithValue($"@v{i}", blok[i].Volgorde);
                 cmd.Parameters.AddWithValue($"@n{i}", blok[i].Naam);
                 cmd.Parameters.AddWithValue($"@r{i}", blok[i].Resource);
                 cmd.Parameters.AddWithValue($"@m{i}", blok[i].Nummer);
+                cmd.Parameters.AddWithValue($"@kr{i}", (object?)blok[i].RelatieId ?? DBNull.Value);
+                cmd.Parameters.AddWithValue($"@kp{i}", (object?)blok[i].ProjectId ?? DBNull.Value);
+                cmd.Parameters.AddWithValue($"@kw{i}", (object?)blok[i].WerkorderId ?? DBNull.Value);
+                if (metKleur) cmd.Parameters.AddWithValue($"@k{i}", blok[i].Kleur.Length > 0 ? blok[i].Kleur : DBNull.Value);
             }
             cmd.CommandText = sql.ToString();
             await cmd.ExecuteNonQueryAsync();
         }
+        if (metWie)
+            foreach (var blok in import.Rijen.SelectMany(r => r.Werknemers.Distinct().Select(w => (r.Id, Wie: w))).Chunk(300))
+            {
+                // alleen getallen: het rijnummer uit de import en een WerknemerID dat al in de database stond
+                await using var wie = new MySqlCommand("INSERT IGNORE INTO `PlanbordRijWerknemers` (`RijID`, `WerknemerID`) VALUES " + string.Join(",", blok.Select(b => $"({b.Id},{b.Wie})")), cn, tx);
+                await wie.ExecuteNonQueryAsync();
+            }
         foreach (var blok in import.Items.Chunk(200))
         {
             var sql = new StringBuilder("INSERT INTO `PlanbordItems` (`RijID`, `Symbool`, `Start`, `Einde`, `Legenda`, `Kleur`, `Label`, `Opmerking`) VALUES ");
