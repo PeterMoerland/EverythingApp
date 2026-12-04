@@ -4622,6 +4622,57 @@ alleen het kopiëren van de sjabloonmap is in een proefmap getoetst (13 controle
   `ZetOnthoudenKlant` wacht tot zowel `OnInitializedAsync` klaar is (`_initKlaar`) als de opslag gelezen is; niet bij
   `?project=`. Relaties zet bij het openen de cursor in het zoekvak (`_zoekVak`).
 
+## Cursor meteen in het invoerveld, op elk scherm (4-12-2026, wens Peter)
+
+Commit `80181e0`. `wwwroot/focus.js`, één script voor de hele app, geen code per pagina. Na het wisselen van scherm
+(`history.pushState`/`replaceState` zijn omwikkeld, plus `popstate` en het laden) zoekt het tot 3,5 s elke 150 ms in
+`main.inhoud` een zichtbaar tekstveld (`type` text of search, niet uitgeschakeld, binnen beeld) en zet de cursor erin
+(`preventScroll`). Volgorde: een veld met `data-focus`, dan het zoekveld ("zoek"/"search" in type, klasse of
+voorbeeldtekst), dan het eerste tekstveld. `data-geen-focus` sluit een veld uit.
+- Het doet niets als de cursor al in een veld staat (een scherm met eigen `FocusAsync` gaat voor), na een klik of toets
+  van de gebruiker, op een aanraakscherm (`pointer: coarse`, anders springt het schermtoetsenbord open), en als alleen
+  de query verandert (zelfde `pathname`, bv. `?project=`).
+- Valt de cursor op een scherm verkeerd: geef het goede veld `data-focus` of het verkeerde `data-geen-focus`.
+- Lokaal nagemeten (script, geen echt toetsenbord) op Broodjes, Bestellingen, Artikelen, Wiki, Service, Planning,
+  Offertes (komt in het filter Klant, het eerste veld) en Ureningave (omschrijving van de lege regel). Niet elk scherm
+  is langsgelopen.
+
+## Verlof: meer maanden, bladeren met het wiel, aanvraag verslepen (4-12-2026)
+
+Commit `80181e0`. `Components/Pages/VerlofPagina.razor`, `Services/Verlof.cs`, `wwwroot/verlof.js`, `wwwroot/wiel.js`.
+- **Zoom** (punt van Freek): `_aantal` maanden naast elkaar (`Zooms` 1, 2, 3, 6, 12; onthouden met `mdeOpslag`
+  `verlof-maanden`, teruggezet in `OnAfterRenderAsync`). De kalender is één grid met alle dagen van `_maand` tot
+  `_maand.AddMonths(_aantal)`; bij meer maanden een regel `.vl-maanden` met de maandnamen. Klassen op `.vl-kalender`:
+  `vl-meer` (2+), `vl-smal` (meer dan 3: alleen de datum van de maandag), `vl-jaar` (meer dan 6: geen dagtekst). Bij 12
+  maanden is een dag ca. 4 punten breed op 1900.
+- **Bladeren**: de pijlen gaan altijd één maand (besluit Peter, ook bij meer maanden). Muiswiel op de balk
+  (`.vl-maandkop`) of op de dagenregel = een maand per tik; in de kalender zelf alleen met Shift (`Wiel(e, altijd)`,
+  180 ms rust tussen twee stappen).
+  **Valkuil:** `@onwheel:preventDefault` werkt niet, want Blazor luistert op het document en de browser behandelt een
+  wiel-luisteraar daar als passief. Daarom `wiel.js`: een niet-passieve luisteraar die het wiel tegenhoudt op alles met
+  `data-wiel-vast`. Dat kenmerk is ook elders te gebruiken.
+- **Verslepen** (wens Peter): een aanvraag met status Aangevraagd, door de aanvrager zelf of wie mag goedkeuren
+  (`MagSlepen`). De blokjes krijgen dan `data-vl-id`, `data-vl-d` (dag in beeld), `data-vl-v` en `data-vl-t` (eerste en
+  laatste dag van de aanvraag, geteld vanaf de eerste dag in beeld). `verlof.js`: linkerrand van de eerste dag = begin,
+  rechterrand van de laatste dag = eind, de rest = geheel; een kader `.vl-sleepkader` toont de nieuwe plek; Esc breekt
+  af; niet bewogen = een gewone klik (het venster). Loslaten roept `[JSInvokable] VerlofVersleept(id, dagenVan,
+  dagenTot)` aan -> `Verlof.VerschuifAsync(id, van, tot)`: alleen als hij nog openstaat, zelfde controles als aanvragen
+  (minstens een werkdag, geen overlap met eigen ander verlof via `ControleerOverlapAsync`, dat de aanvraag zelf
+  overslaat); de halve dagen blijven zoals ze waren. Melding in de bel: verschuift de aanvrager, dan naar de
+  beoordelaars; verschuift een ander, dan naar de aanvrager.
+- Lokaal testen zonder de database: `Verlof__Geheugen=true` (proefregels, geen meldingen). Zo getest: zoom, wiel en
+  alle drie de sleepvormen, nagespeeld met scripts. **Niet getest:** met een echte muis, tegen de echte database, de
+  melding in de bel, en een geweigerde verschuiving bij overlap.
+
+## Verbeterverzoeken: status geparkeerd en aantallen per status (4-12-2026, wens Peter)
+
+Commit `80181e0`. `VerzoekStatus.Geparkeerd` ("geparkeerd", past in VARCHAR(12), geen script): tussen bezig en gedaan in
+`Alle`, chipje `s-paars` (nieuw in app.css), telt niet als open (`IsOpen` ongewijzigd), eigen filter, en de indiener
+krijgt een bericht in de bel (`BerichtAanIndiener`: nu bij gedaan, afgewezen en geparkeerd). Een geparkeerd verzoek kan
+de indiener niet zelf intrekken (dat kan alleen bij open). Achter het zoekvak (`.verbeter-zoek`, 13rem) staan de
+aantallen per status (`.verbeter-tellers`, over alle verzoeken, los van filter en zoektekst); een klik zet Tonen op die
+status, nog een klik terug naar Open. De tellers zijn lokaal bekeken; de status zelf is niet op een verzoek gezet.
+
 ## Projecten: tabblad Open bestellingen (3-12-2026, punt van Arie)
 
 Commit `9fc03f1`. Tab `OpenTab` in `Projecten.razor` (alleen op projectniveau, met het aantal regels op de tab):
@@ -4632,6 +4683,11 @@ via die van de bestelling. Gesorteerd op de afgesproken leverdatum; rood als die
 `bestellingen?order=`. Concepten en bestellingen die op goedkeuring wachten staan er niet bij.
 **Let op de gegevens:** bij oudere projecten staat veel open dat nooit is afgeboekt (3-12-2026: project 21760 230
 regels, 223159 176). De query is tegen de database gedraaid; de tab is niet in de browser bekeken.
+**Miniaturen** (commit `b940f8e`): `ProjectOpenRegel.ArtikelId` (`Orderitems.MDE_ID`), per regel `img.best-mini`
+(`artikelfoto/{nr}`) en bij aanwijzen de grote foto `.opbd-groot`, zoals in Bestellingen (`_fotoGroot`). Lokaal bekeken.
+
+**Volledige breedte** (zelfde commit, wens Peter): `.page` heeft geen `max-width` meer (was 1900px), voor de hele app.
+Andere schermen zijn niet op een extra breed venster bekeken.
 
 ## Tools ▸ See Electrical: een .sep-project bekijken (3-12-2026, proef, verzoek Peter)
 
