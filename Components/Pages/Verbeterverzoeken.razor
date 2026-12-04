@@ -78,6 +78,7 @@
                     <option value="nieuw">Nieuw</option>
                     <option value="gepland">Gepland</option>
                     <option value="bezig">Bezig</option>
+                    <option value="geparkeerd">Geparkeerd</option>
                     <option value="gedaan">Gedaan</option>
                     <option value="afgewezen">Afgewezen</option>
                     <option value="ingetrokken">Ingetrokken</option>
@@ -94,8 +95,20 @@
                         <option value="geen">Geen prioriteit</option>
                     </select></label>
             }
-            <label class="bankveld prod-keuze"><span>Zoeken</span>
+            <label class="bankveld verbeter-zoek"><span>Zoeken</span>
                 <input value="@_zoek" placeholder="tekst, naam of pagina" @oninput="e => _zoek = (string?)e.Value ?? string.Empty" /></label>
+            @* aantallen per status (wens Peter, 4-12-2026): over alle verzoeken, los van het filter; een klik zet Tonen op
+               die status, nog een klik gaat terug naar Open *@
+            <span class="verbeter-tellers">
+                @foreach (var s in VerzoekStatus.Alle)
+                {
+                    var status = s;
+                    var aantal = _lijst.Count(v => v.Status == status);
+                    <button type="button" class="stand-chip @VerzoekStatus.Kleur(status) @(_filter == status ? "actief" : "") @(aantal == 0 ? "leeg" : "")"
+                            title="@($"{aantal} {status}: klik om alleen deze te tonen")"
+                            @onclick='() => _filter = _filter == status ? "open" : status'>@status <b>@aantal</b></button>
+                }
+            </span>
         </div>
 
         <table class="kiezer-tabel verbeter-tabel">
@@ -407,7 +420,7 @@
             var id = await Repo.IndienenAsync(tekst, "", Ik.WerknemerId, Ik.Werkplek?.Naam ?? "", _nieuwePrio);
             _lijst = await Repo.LijstAsync();
             _nieuwOpen = false; _nieuweTekst = ""; _nieuwePrio = null;
-            if (_filter is "gepland" or "bezig" or "gedaan" or "afgewezen" or "ingetrokken") _filter = "open";      // anders zie je het nieuwe verzoek niet
+            if (_filter is "gepland" or "bezig" or "geparkeerd" or "gedaan" or "afgewezen" or "ingetrokken") _filter = "open";      // anders zie je het nieuwe verzoek niet
             Toon($"Verzoek {id} toegevoegd.", false);
         }
         catch (Exception ex) { Toon("Toevoegen mislukt: " + ex.Message, true); }
@@ -421,6 +434,7 @@
             "nieuw" => v.Status == VerzoekStatus.Nieuw,
             "gepland" => v.Status == VerzoekStatus.Gepland,
             "bezig" => v.Status == VerzoekStatus.Bezig,
+            "geparkeerd" => v.Status == VerzoekStatus.Geparkeerd,
             "gedaan" => v.Status == VerzoekStatus.Gedaan,
             "afgewezen" => v.Status == VerzoekStatus.Afgewezen,
             "ingetrokken" => v.Status == VerzoekStatus.Ingetrokken,
@@ -583,7 +597,7 @@
     }
 
     /// <summary>
-    /// Het verzoek is afgehandeld (status wordt gedaan of afgewezen): de indiener krijgt een bericht in de bel (Meldingen,
+    /// Het verzoek is afgehandeld of geparkeerd (status wordt gedaan, afgewezen of geparkeerd): de indiener krijgt een bericht in de bel (Meldingen,
     /// soort 'verbeter', OrderID = het verzoek), met de reactie erbij. Niet bij een tussenstand, een losse reactie of een
     /// tekstcorrectie, niet aan jezelf, niet als de indiener onbekend is.
     /// </summary>
@@ -592,7 +606,7 @@
         if (v.IngediendDoorId is not int wie || wie == Ik.WerknemerId || !Meldingen.Beschikbaar) return false;
         // Alleen als het verzoek is afgehandeld (wens gebruiker 19-11-2026): de status wordt gedaan of afgewezen. De
         // tussenstanden (gepland, bezig) en een losse reactie geven geen bericht meer; de reactie gaat mee bij het afhandelen.
-        if (v.Status == oudeStatus || v.Status is not (VerzoekStatus.Gedaan or VerzoekStatus.Afgewezen)) return false;
+        if (v.Status == oudeStatus || v.Status is not (VerzoekStatus.Gedaan or VerzoekStatus.Afgewezen or VerzoekStatus.Geparkeerd)) return false;
         var onderwerp = v.Tekst.Trim().ReplaceLineEndings(" ");
         if (onderwerp.Length > 60) onderwerp = onderwerp[..57] + "…";
         var tekst = $"Je verbeterverzoek ‘{onderwerp}’ staat nu op {v.Status}.";

@@ -54,11 +54,16 @@ public static class VerzoekStatus
     public const string Nieuw = "nieuw", Gepland = "gepland", Bezig = "bezig", Gedaan = "gedaan", Afgewezen = "afgewezen";
     /// <summary>Door de indiener zelf teruggenomen (punt van Gerard, 19-11-2026). Past in Status VARCHAR(12), geen script nodig.</summary>
     public const string Ingetrokken = "ingetrokken";
-    public static readonly string[] Alle = { Nieuw, Gepland, Bezig, Gedaan, Afgewezen, Ingetrokken };
+    /// <summary>
+    /// Voorlopig opzij gezet: niet afgewezen, maar er wordt nu niet aan gewerkt (wens Peter, 4-12-2026). Telt niet als
+    /// open. Past in Status VARCHAR(12), geen script nodig.
+    /// </summary>
+    public const string Geparkeerd = "geparkeerd";
+    public static readonly string[] Alle = { Nieuw, Gepland, Bezig, Geparkeerd, Gedaan, Afgewezen, Ingetrokken };
     public static bool IsOpen(string status) => status is Nieuw or Gepland or Bezig;
     public static string Kleur(string status) => status switch
     {
-        Nieuw => "s-geel", Gepland => "s-blauw", Bezig => "s-oranje", Gedaan => "s-groen", _ => "s-grijs",
+        Nieuw => "s-geel", Gepland => "s-blauw", Bezig => "s-oranje", Gedaan => "s-groen", Geparkeerd => "s-paars", _ => "s-grijs",
     };
 
     /// <summary>De prioriteiten van een verzoek: waarde, naam en de kleur van het chipje.</summary>

@@ -204,13 +204,7 @@ public class Verlof
         if ((tot - van).Days > 366) throw new InvalidOperationException("Een aanvraag kan hooguit een jaar lang zijn.");
         var nieuw = new VerlofAanvraag(0, werknemerId, soort, van, vanMiddag, tot, totOchtend, toelichting, Aangevraagd, DateTime.Now) { IngevoerdDoor = ingevoerdDoor };
         if (nieuw.Dagen <= 0) throw new InvalidOperationException("In deze periode valt geen enkele werkdag (weekend, feestdag, of ochtend en middag sluiten elkaar uit).");
-        foreach (var a in (await VanWerknemerAsync(werknemerId)).Where(a => a.Telt && a.Overlapt(van, tot)))
-            for (var d = van; d <= tot; d = d.AddDays(1))
-            {
-                int een = a.Deel(d), twee = nieuw.Deel(d);
-                if (een != 0 && twee != 0 && (een == 1 || twee == 1 || een == twee))
-                    throw new InvalidOperationException($"Er staat al verlof op {d:d-M-yyyy} ({a.Status.ToLowerInvariant()}).");
-            }
+        await ControleerOverlapAsync(nieuw);
         int id;
         if (_geheugen)
             lock (_slot) { id = (_lijst.Count == 0 ? 0 : _lijst.Max(a => a.Id)) + 1; _lijst.Add(nieuw with { Id = id }); }
@@ -222,6 +216,49 @@ public class Verlof
                 ("@tx", toelichting), ("@st", Aangevraagd), ("@door", ingevoerdDoor));
         Seintje();
         return id;
+    }
+
+    /// <summary>Gooit als de aanvraag een dag(deel) raakt van ander verlof van dezelfde werknemer dat loopt of is goedgekeurd.</summary>
+    private async Task ControleerOverlapAsync(VerlofAanvraag nieuw)
+    {
+        foreach (var a in (await VanWerknemerAsync(nieuw.WerknemerId)).Where(a => a.Id != nieuw.Id && a.Telt && a.Overlapt(nieuw.Van, nieuw.Tot)))
+            for (var d = nieuw.Van; d <= nieuw.Tot; d = d.AddDays(1))
+            {
+                int een = a.Deel(d), twee = nieuw.Deel(d);
+                if (een != 0 && twee != 0 && (een == 1 || twee == 1 || een == twee))
+                    throw new InvalidOperationException($"Er staat al verlof op {d:d-M-yyyy} ({a.Status.ToLowerInvariant()}).");
+            }
+    }
+
+    /// <summary>
+    /// De periode van een aanvraag wijzigen (slepen in de kalender, 4-12-2026); alleen zolang hij nog openstaat. De
+    /// halve dagen (vanaf de middag, tot de middag) blijven zoals ze waren. Zelfde controles als bij aanvragen: gooit een
+    /// <see cref="InvalidOperationException"/> met een leesbare tekst. False = hij stond niet meer open.
+    /// </summary>
+    public async Task<bool> VerschuifAsync(int id, DateTime van, DateTime tot)
+    {
+        van = van.Date; tot = tot.Date;
+        var oud = await GetAsync(id);
+        if (oud is null || oud.Status != Aangevraagd) return false;
+        if (tot < van) throw new InvalidOperationException("De laatste dag ligt voor de eerste dag.");
+        if ((tot - van).Days > 366) throw new InvalidOperationException("Een aanvraag kan hooguit een jaar lang zijn.");
+        var nieuw = oud with { Van = van, Tot = tot };
+        if (nieuw.Dagen <= 0) throw new InvalidOperationException("In deze periode valt geen enkele werkdag (weekend, feestdag, of ochtend en middag sluiten elkaar uit).");
+        await ControleerOverlapAsync(nieuw);
+        bool gelukt;
+        if (_geheugen)
+            lock (_slot)
+            {
+                var i = _lijst.FindIndex(a => a.Id == id && a.Status == Aangevraagd);
+                gelukt = i >= 0;
+                if (gelukt) _lijst[i] = _lijst[i] with { Van = van, Tot = tot };
+            }
+        else
+            gelukt = await RijenAsync(
+                "UPDATE `Verlofaanvragen` SET `Van` = @v, `Tot` = @t WHERE `VerlofID` = @id AND `Status` = @open",
+                ("@v", van), ("@t", tot), ("@id", id), ("@open", Aangevraagd)) > 0;
+        if (gelukt) Seintje();
+        return gelukt;
     }
 
     /// <summary>Goedkeuren of afwijzen; alleen een aanvraag die nog openstaat. False = hij stond niet meer open.</summary>

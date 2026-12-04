@@ -2330,6 +2330,16 @@ html[data-thema="donker"] .fusion-fabrikanten .klein.actief:hover { background: 
 .stand-chip.s-groen  { background: #e7f3e7; border-color: #9c9;        color: #1e5c1e; }
 .stand-chip.s-oranje { background: #fff3d6; border-color: #e6a817;     color: #7a4f00; }
 .stand-chip.s-blauw  { background: #e4edf9; border-color: #9db8dc;     color: #274e7d; }
+/* Verbeterverzoeken: smal zoekvak met daarachter de aantallen per status (klikbaar) */
+.verbeter-zoek { flex: 0 0 13rem; }
+.verbeter-zoek input { width: 100%; }
+.verbeter-tellers { display: inline-flex; flex-wrap: wrap; gap: .3rem; align-items: center; align-self: flex-end; margin-left: .4rem; padding-bottom: .15rem; }
+.verbeter-tellers .stand-chip { cursor: pointer; font: inherit; font-size: 12.5px; line-height: 1.5; }
+.verbeter-tellers .stand-chip b { margin-left: .25rem; }
+.verbeter-tellers .stand-chip.leeg { opacity: .5; }
+.verbeter-tellers .stand-chip.actief { outline: 2px solid var(--accent, #2b6cb0); outline-offset: 1px; }
+.stand-chip.s-paars  { background: #efe6f7; border-color: #c3a6dc;     color: #5a2d82; }
+html[data-thema="donker"] .stand-chip.s-paars { background: #2c1f3d; border-color: #5b3f80; color: #d3b8f0; }
 .stand-chip.s-rood   { background: #fdecea; border-color: var(--rood); color: #8b1a16; }
 .stand-chip.s-geel   { background: #fff4d6; border-color: #e0b04a;     color: #6b4b00; }
 
@@ -6226,6 +6236,26 @@ a.cs-knoplink { text-decoration: none; display: inline-block; border: 1px solid 
 .vl-kop { font-weight: 600; }
 .vl-kop .vl-dag { text-align: center; font-size: 11.5px; line-height: 1.15; padding: 2px 0; overflow: hidden; }
 .vl-kop .vl-dag small { display: block; font-size: 9.5px; font-weight: 400; opacity: .7; }
+/* meer maanden naast elkaar (punt van Freek, 4-12-2026): vl-meer = 2 of meer, vl-smal = meer dan 3, vl-jaar = meer dan 6 */
+.vl-zoom { display: inline-flex; align-items: center; gap: .2rem; margin-left: 1rem; font-size: 12.5px; }
+.vl-zoom span { opacity: .8; margin-right: .2rem; }
+.vl-zoom button.actief { background: var(--accent, #2b6cb0); border-color: var(--accent, #2b6cb0); color: #fff; }
+.vl-maandnaam { text-align: center; font-size: 12px; padding: 2px 0; text-transform: capitalize; white-space: nowrap; overflow: hidden;
+    border-left: 2px solid color-mix(in srgb, currentColor 45%, transparent); }
+.vl-meer .vl-dag.vl-eerste { border-left: 2px solid color-mix(in srgb, currentColor 45%, transparent); }
+.vl-smal .vl-dag { border-left-color: transparent; }
+.vl-smal .vl-dag.vl-ma { border-left-color: color-mix(in srgb, currentColor 22%, transparent); }
+.vl-smal .vl-kop .vl-dag { overflow: visible; min-height: 15px; }
+.vl-week { position: absolute; left: 2px; top: 1px; font-size: 9.5px; font-weight: 400; opacity: .75; }
+.vl-jaar .vl-dag.vl-ma { border-left-color: color-mix(in srgb, currentColor 10%, transparent); }
+.vl-jaar .vl-blok { top: 2px; bottom: 2px; }
+/* een open aanvraag verslepen (wwwroot/verlof.js): het kader laat zien waar hij komt */
+.vl-rij { position: relative; }
+.vl-blok[data-vl-id] { touch-action: none; }
+.vl-sleepkader { position: absolute; top: 1px; bottom: 1px; border: 2px solid #e8900c; background: rgba(232, 144, 12, .28); border-radius: 3px; pointer-events: none; z-index: 2; }
+body.vl-sleept { user-select: none; }
+body.vl-sleept-g, body.vl-sleept-g * { cursor: grabbing !important; }
+body.vl-sleept-r, body.vl-sleept-r * { cursor: ew-resize !important; }
 .vl-klik { cursor: pointer; }
 .vl-dag.vl-klik:hover { background: color-mix(in srgb, var(--accent, #2b6cb0) 22%, transparent); }
 .vl-blok { position: absolute; top: 3px; bottom: 3px; left: 0; right: 0; }

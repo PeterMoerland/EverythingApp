@@ -5,6 +5,14 @@ app staat hij meestal dezelfde of de volgende werkdag. Ideeën of fouten? Gebrui
 
 Opbouw van een regel: `- **Onderdeel** — Nieuw/Verbeterd/Opgelost: wat er veranderd is (verzoek van …)`.
 
+## 4-12-2026
+
+- **Verbeterverzoeken** — Nieuw: de status **geparkeerd** voor een verzoek dat niet is afgewezen maar waar nu niet aan gewerkt wordt. Het staat niet meer bij Open, heeft een eigen filter, en de indiener krijgt een bericht in de bel (verzoek van Peter)
+- **Verbeterverzoeken** — Verbeterd: achter het zoekvak (dat smaller is geworden) staan de **aantallen per status**; klik op een status om alleen die verzoeken te zien (verzoek van Peter)
+- **Verlof** — Nieuw: een aanvraag die nog **niet beoordeeld** is kun je in de kalender met de muis **verschuiven**: pak de linkerrand voor het begin, de rechterrand voor het eind, of het midden voor de hele periode. Een kader laat zien waar hij komt; Esc breekt af. Wie beoordeelt krijgt een melding van de wijziging. Goedgekeurd verlof schuift niet (verzoek van Peter)
+- **Verlof** — Verbeterd: in de kalender kun je **meer maanden naast elkaar** zetten (1, 2, 3, 6 of 12; je keuze blijft onthouden) en met het **muiswiel bladeren**: draai op de balk met de maand of op de regel met de dagen, of houd Shift ingedrukt in de kalender zelf. De pijlen gaan steeds één maand verder of terug (punt van Freek)
+- **Hele app** — Verbeterd: bij het openen van een scherm staat de cursor meteen in het **zoekveld** (of anders het eerste invoerveld), zodat je direct kunt typen; bijvoorbeeld bij Broodjes. Niet op een aanraakscherm, daar zou het schermtoetsenbord openspringen (verzoek van Peter)
+
 ## 3-12-2026
 
 - **Projecten** — Verbeterd: in het tabblad **Open bestellingen** staat bij elke regel met een MDE-artikel een **miniatuur**; houd de muis erop voor een grote foto, zoals in Bestellingen (verzoek van Peter)

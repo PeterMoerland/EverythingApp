@@ -4,6 +4,7 @@
 @inject Planbord Bord
 @inject HuidigeGebruiker Ik
 @inject IMeldingRepository Meldingen
+@inject IJSRuntime JS
 @implements IDisposable
 
 @* Verlof (Werknemers ▸ Verlof; wens gebruiker 28-11-2026): vrije dagen aanvragen, beoordelen (recht MagVerlofGoedkeuren of Directie) en
@@ -74,11 +75,23 @@
 
         @* ----- de kalender: een rij per werknemer, een kolom per dag ----- *@
         <section class="vl-vak">
-            <div class="vl-maandkop">
-                <button type="button" class="klein" title="Vorige maand" @onclick="() => Maand(-1)">‹</button>
+            @* bladeren (punt van Freek, 4-12-2026): de pijlen gaan een maand verder of terug, ook als er meer maanden in beeld
+               staan (wens Peter); het muiswiel op deze balk of op de dagenregel gaat een maand per tik, net als Shift + wiel in de kalender zelf.
+               Maanden: hoeveel maanden er naast elkaar staan (uitzoomen), onthouden per browser. *@
+            <div class="vl-maandkop" title="Muiswiel hier: een maand verder of terug"
+                 @onwheel="e => Wiel(e, true)" data-wiel-vast @onwheel:preventDefault="true">
+                <button type="button" class="klein" title="Een maand terug" @onclick="() => Maand(-1)">‹</button>
                 <button type="button" class="klein" @onclick="NaarVandaag">Vandaag</button>
-                <button type="button" class="klein" title="Volgende maand" @onclick="() => Maand(1)">›</button>
-                <h2>@_maand.ToString("MMMM yyyy", Nl)</h2>
+                <button type="button" class="klein" title="Een maand verder" @onclick="() => Maand(1)">›</button>
+                <h2>@Bereik</h2>
+                <span class="vl-zoom" title="Hoeveel maanden naast elkaar">
+                    <span>Maanden:</span>
+                    @foreach (var n in Zooms)
+                    {
+                        var aantal = n;
+                        <button type="button" class="klein @(_aantal == aantal ? "actief" : "")" @onclick="() => ZetAantal(aantal)">@aantal</button>
+                    }
+                </span>
                 <span class="groei"></span>
                 <span class="vl-legenda">
                     <span><i class="vl-blok goed"></i>goedgekeurd</span>
@@ -87,17 +100,32 @@
                 </span>
             </div>
             @{
-                var dagen = DateTime.DaysInMonth(_maand.Year, _maand.Month);
+                var dagen = (int)(_maand.AddMonths(_aantal) - _maand).TotalDays;
                 var kolommen = $"grid-template-columns: minmax(120px, 190px) repeat({dagen}, minmax(0, 1fr))";
             }
-            <div class="vl-kalender">
-                <div class="vl-rij vl-kop" style="@kolommen">
+            <div class="vl-kalender @(_aantal > 1 ? "vl-meer" : "") @(_aantal > 3 ? "vl-smal" : "") @(_aantal > 6 ? "vl-jaar" : "")"
+                 @onwheel="e => Wiel(e, false)">
+                @if (_aantal > 1)
+                {
+                    @* bij meer maanden een regel met de namen van de maanden boven de dagen *@
+                    <div class="vl-rij vl-kop vl-maanden" style="@kolommen" @onwheel="e => Wiel(e, true)" data-wiel-vast @onwheel:preventDefault="true" @onwheel:stopPropagation="true">
+                        <div class="vl-naam"></div>
+                        @for (var m = 0; m < _aantal; m++)
+                        {
+                            var eerste = _maand.AddMonths(m);
+                            <div class="vl-maandnaam" style="@($"grid-column: span {DateTime.DaysInMonth(eerste.Year, eerste.Month)}")">@eerste.ToString(_aantal > 6 ? "MMM yy" : "MMMM yyyy", Nl)</div>
+                        }
+                    </div>
+                }
+                <div class="vl-rij vl-kop" style="@kolommen" @onwheel="e => Wiel(e, true)" data-wiel-vast @onwheel:preventDefault="true" @onwheel:stopPropagation="true">
                     <div class="vl-naam">Werknemer</div>
                     @for (var d = 0; d < dagen; d++)
                     {
                         var dag = _maand.AddDays(d);
                         <div class="vl-dag @DagKlasse(dag)" title="@(dag.ToString("dddd d MMMM", Nl) + (Verlof.Feestdag(dag) is { } f ? " — " + f : ""))">
-                            <small>@(dag.ToString("ddd", Nl)[..2])</small>@dag.Day
+                            @* uitgezoomd is een dag te smal voor tekst: dan alleen de datum van de maandag, of niets (een jaar) *@
+                            @if (_aantal <= 3) { <small>@(dag.ToString("ddd", Nl)[..2])</small>@dag.Day }
+                            else if (_aantal <= 6 && dag.DayOfWeek == DayOfWeek.Monday) { <span class="vl-week">@dag.Day</span> }
                         </div>
                     }
                 </div>
@@ -114,14 +142,18 @@
                             var hier = Verlof.IsWerkdag(dag) ? lijst.Where(a => a.Deel(dag) != 0).ToList() : new List<VerlofAanvraag>();
                             var magNieuw = (eigen || MagGoedkeuren) && Verlof.IsWerkdag(dag);
                             <div class="vl-dag @DagKlasse(dag) @(hier.Count == 0 && magNieuw ? "vl-klik" : "")"
-                                 title="@(hier.Count == 0 && magNieuw ? "Klik om vanaf deze dag vrij aan te vragen" : null)"
+                                 title="@(hier.Count == 0 && magNieuw ? (_aantal > 1 ? dag.ToString("ddd d MMM", Nl) + ": klik" : "Klik") + " om vanaf deze dag vrij aan te vragen" : null)"
                                  @onclick="() => { if (hier.Count == 0 && magNieuw) BeginNieuw(persoon.Id, dag); }">
                                 @foreach (var a in hier)
                                 {
                                     var deze = a;
                                     var deel = a.Deel(dag);
+                                    @* een aanvraag die nog openstaat is te verslepen (wwwroot/verlof.js): begin, eind of geheel *@
+                                    var sleepbaar = MagSlepen(a);
                                     <i class="vl-blok @(a.Status == Verlof.Goedgekeurd ? "goed" : "aanvraag") @(deel == 2 ? "ochtend" : deel == 3 ? "middag" : "") @(MagZien(a) ? "vl-klik" : "")"
-                                       title="@Wolkje(a)" @onclick="() => { if (MagZien(deze)) OpenDetail(deze); }" @onclick:stopPropagation="true"></i>
+                                       data-vl-id="@(sleepbaar ? a.Id : null)" data-vl-d="@(sleepbaar ? d : null)"
+                                       data-vl-v="@(sleepbaar ? (a.Van.Date - _maand).Days : null)" data-vl-t="@(sleepbaar ? (a.Tot.Date - _maand).Days : null)"
+                                       title="@(Wolkje(a) + (sleepbaar ? " — sleep de balk om hem te verschuiven; de linker- of rechterrand voor het begin of het eind" : ""))" @onclick="() => { if (MagZien(deze)) OpenDetail(deze); }" @onclick:stopPropagation="true"></i>
                                 }
                             </div>
                         }
@@ -308,7 +340,7 @@
         var personen = await Bord.PersonenAsync();
         _naam = personen.ToDictionary(p => p.Id, p => p.Naam);
         _personen = personen.Where(p => p.InDienst).OrderBy(p => p.Naam, StringComparer.CurrentCultureIgnoreCase).ToList();
-        _maandLijst = await Dienst.TussenAsync(_maand, _maand.AddMonths(1).AddDays(-1));
+        _maandLijst = await Dienst.TussenAsync(_maand, _maand.AddMonths(_aantal).AddDays(-1));
         _mijn = Mij is int ik ? await Dienst.VanWerknemerAsync(ik) : new();
         _open = MagGoedkeuren ? await Dienst.OpenstaandAsync() : new();
         // per open aanvraag: wie er in dezelfde periode ook weg is (of dat heeft aangevraagd)
@@ -329,6 +361,98 @@
     }
 
     private async Task Maand(int stap) { _maand = _maand.AddMonths(stap); await Herlaad(); }
+
+    // ----- meer maanden naast elkaar en bladeren met het muiswiel (punt van Freek, 4-12-2026) -----
+    private static readonly int[] Zooms = { 1, 2, 3, 6, 12 };
+    private const string ZoomSleutel = "verlof-maanden";
+    /// <summary>Het aantal maanden dat naast elkaar staat (1 = zoals het was); onthouden per browser.</summary>
+    private int _aantal = 1;
+    private DateTime _wielTijd;
+    private bool _wielBezig;
+
+    /// <summary>De kop boven de kalender: de maand, of de eerste en de laatste maand.</summary>
+    private string Bereik
+    {
+        get
+        {
+            if (_aantal == 1) return _maand.ToString("MMMM yyyy", Nl);
+            var laatste = _maand.AddMonths(_aantal - 1);
+            return _maand.ToString(laatste.Year == _maand.Year ? "MMMM" : "MMMM yyyy", Nl) + " – " + laatste.ToString("MMMM yyyy", Nl);
+        }
+    }
+
+    private async Task ZetAantal(int aantal)
+    {
+        if (aantal == _aantal) return;
+        _aantal = aantal;
+        try { await JS.InvokeVoidAsync("mdeOpslag.schrijf", ZoomSleutel, aantal.ToString(CultureInfo.InvariantCulture)); } catch { }
+        await Herlaad();
+    }
+
+    /// <summary>
+    /// Muiswiel: een maand verder (omlaag) of terug. Op de balk en de dagenregel altijd; in de kalender zelf alleen met
+    /// Shift, want daar schuift het wiel de pagina. Een tik van het wiel geeft meer dan een gebeurtenis: kort wachten.
+    /// </summary>
+    private async Task Wiel(WheelEventArgs e, bool altijd)
+    {
+        if (!altijd && !e.ShiftKey) return;
+        var delta = Math.Abs(e.DeltaY) >= Math.Abs(e.DeltaX) ? e.DeltaY : e.DeltaX;
+        if (delta == 0 || _wielBezig || (DateTime.UtcNow - _wielTijd).TotalMilliseconds < 180) return;
+        _wielBezig = true;
+        try { await Maand(delta > 0 ? 1 : -1); }
+        finally { _wielBezig = false; _wielTijd = DateTime.UtcNow; }
+    }
+
+    // ----- een open aanvraag verslepen in de kalender (wens Peter, 4-12-2026; wwwroot/verlof.js) -----
+    private DotNetObjectReference<VerlofPagina>? _zelf;
+
+    /// <summary>Verslepen mag zolang de aanvraag openstaat: de aanvrager zelf, en wie mag goedkeuren.</summary>
+    private bool MagSlepen(VerlofAanvraag a) => a.Status == Verlof.Aangevraagd && MagZien(a);
+
+    /// <summary>Losgelaten na het slepen: het begin en het eind zoveel dagen later (negatief = eerder).</summary>
+    [JSInvokable]
+    public async Task VerlofVersleept(int id, int dagenVan, int dagenTot)
+    {
+        if (_bezig || (dagenVan == 0 && dagenTot == 0)) return;
+        _bezig = true;
+        try
+        {
+            var a = await Dienst.GetAsync(id);
+            if (a is null || !MagSlepen(a)) { Meld("Deze aanvraag kan niet meer verschoven worden.", true); }
+            else if (await Dienst.VerschuifAsync(id, a.Van.AddDays(dagenVan), a.Tot.AddDays(dagenTot)))
+            {
+                var nieuw = await Dienst.GetAsync(id) ?? a;
+                // wie beoordeelt moet weten dat de periode anders is; verschuift een ander hem, dan de aanvrager
+                if (Mij == a.WerknemerId) await MeldGoedkeurders($"{Naam(a.WerknemerId)} heeft een verlofaanvraag verschoven: was {Periode(a)}, wordt {Periode(nieuw)} ({Getal(nieuw.Dagen)} dagen).");
+                else await MeldAan(a.WerknemerId, $"Je verlofaanvraag is verschoven: was {Periode(a)}, wordt {Periode(nieuw)} ({Getal(nieuw.Dagen)} dagen).");
+                Meld($"De aanvraag van {Naam(a.WerknemerId)} is verschoven naar {Periode(nieuw)} ({Getal(nieuw.Dagen)} dagen).");
+            }
+            else Meld("Deze aanvraag stond niet meer open; er is niets gewijzigd.", true);
+            await Laad();
+        }
+        catch (InvalidOperationException ex) { Meld("Verschuiven kan niet: " + ex.Message, true); }
+        catch (Exception ex) { Meld("Verschuiven is niet gelukt: " + ex.GetBaseException().Message, true); }
+        finally { _bezig = false; }
+        StateHasChanged();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        try { _zelf = DotNetObjectReference.Create(this); await JS.InvokeVoidAsync("mdeVerlof.koppel", _zelf); } catch { }
+        // het onthouden aantal maanden terugzetten (kan pas als de browser er is)
+        try
+        {
+            var bewaard = await JS.InvokeAsync<string?>("mdeOpslag.lees", ZoomSleutel);
+            if (int.TryParse(bewaard, out var n) && Zooms.Contains(n) && n != _aantal)
+            {
+                _aantal = n;
+                if (_tabel) await Herlaad();
+                StateHasChanged();
+            }
+        }
+        catch { }
+    }
     private async Task NaarVandaag() { _maand = new(DateTime.Today.Year, DateTime.Today.Month, 1); await Herlaad(); }
     private async Task Herlaad() { try { await Laad(); } catch (Exception ex) { Meld(ex.GetBaseException().Message, true); } }
 
@@ -363,7 +487,8 @@
     }
 
     private static string DagKlasse(DateTime dag)
-        => (Verlof.IsWerkdag(dag) ? "" : "vl-vrij") + (dag.Date == DateTime.Today ? " vl-nu" : "") + (dag.DayOfWeek == DayOfWeek.Monday ? " vl-ma" : "");
+        => (Verlof.IsWerkdag(dag) ? "" : "vl-vrij") + (dag.Date == DateTime.Today ? " vl-nu" : "") + (dag.DayOfWeek == DayOfWeek.Monday ? " vl-ma" : "")
+           + (dag.Day == 1 ? " vl-eerste" : "");
 
     private double JaarDagen(string status)
     {
@@ -470,5 +595,10 @@
         catch { }
     }
 
-    public void Dispose() => Dienst.Gewijzigd -= BijWijziging;
+    public void Dispose()
+    {
+        Dienst.Gewijzigd -= BijWijziging;
+        try { _ = JS.InvokeVoidAsync("mdeVerlof.los"); } catch { }
+        _zelf?.Dispose();
+    }
 }
