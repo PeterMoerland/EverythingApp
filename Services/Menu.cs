@@ -8,6 +8,12 @@
 public record MenuItem(string Label, string Url = "", string? Recht = null, string? Icoon = null)
 {
     public bool Klaar => !string.IsNullOrWhiteSpace(Url);
+
+    /// <summary>
+    /// Aangekondigd: het scherm is er nog niet, maar de tegel staat er al, grijs en niet aan te klikken, met "volgt"
+    /// eronder (wens Peter 4-12-2026, Omron Servo Configurator). Zonder dit is een item zonder Url onzichtbaar.
+    /// </summary>
+    public bool Volgt { get; init; }
 }
 
 /// <summary>Groep binnen een module (de vakjes in het Access-lint).</summary>
@@ -191,14 +197,22 @@ public static class Menu
                         new MenuItem("Project bekijken (.sep)", "/tools/see-electrical", Icoon: "zap")))
                 { Url = "/tools/see-electrical" },
 
-                // kabels op maat samenstellen voor de kabelleverancier LDZY (wens gebruiker 13-11-2026).
-                // Met een eigen adres, anders verbergt het menu hem (een onderdeel zonder werkend scherm is onzichtbaar).
-                new MenuModule("kabelconfigurator", "Kabelconfigurator", "cable",
-                    new MenuGroep("Kabels",
+                // Label (wens Peter 4-12-2026, voorlopig hier): labelbestanden (.lblx) maken voor NiceLabel, het
+                // pakket bij de Altec-labelprinter. Nu alleen de serienummers voor printplaten.
+                new MenuModule("label", "Label", "tags",
+                    new MenuGroep("Labels",
+                        new MenuItem("PCB-serienummers", "/tools/label/pcb", Icoon: "tag"))),
+
+                // Configurator (wens Peter 4-12-2026): een eigen scherm met tegels voor de configuratoren. Nu de
+                // kabelconfigurator (kabels op maat voor de kabelleverancier LDZY, 13-11-2026) en, aangekondigd en nog
+                // niet aan te klikken, de Omron Servo Configurator. Zonder eigen adres: de landingspagina met tegels.
+                new MenuModule("configurator", "Configurator", "sliders-horizontal",
+                    new MenuGroep("Configuratoren",
                         new MenuItem("Kabelconfigurator", "/tools/kabelconfigurator", Icoon: "cable"),
+                        new MenuItem("Omron Servo Configurator", Icoon: "rotate-cw") { Volgt = true }),
+                    new MenuGroep("Beheer",
                         // de eigen lijst van connectortypes (algemene beheertabel); ook te openen vanuit de configurator
-                        new MenuItem("Connectortypes (kabels)", "/beheer/tabel/kabel-connectoren", Icoon: "plug-zap")))
-                { Url = "/tools/kabelconfigurator" },
+                        new MenuItem("Connectortypes (kabels)", "/beheer/tabel/kabel-connectoren", Icoon: "plug-zap"))),
 
                 // .md-bestanden uit Claude bij een project, met versies (wens van Arnold 24-11-2026). Zichtbaar met
                 // MagEngineering (MainLayout): het recht Engineering of Directie.

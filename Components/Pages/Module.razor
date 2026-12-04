@@ -51,7 +51,7 @@ else
         <div class="groepen">
             @foreach (var groep in _module.Groepen)
             {
-                var items = groep.Items.Where(Zichtbaar).ToList();
+                var items = groep.Items.Where(i => Zichtbaar(i) || (i.Volgt && Mag(i))).ToList();
                 @if (items.Count > 0)
                 {
                     <section class="groep">
@@ -59,6 +59,18 @@ else
                         <div class="groep-items">
                             @foreach (var item in items)
                             {
+                                @* aangekondigd (MenuItem.Volgt): grijs, niet aan te klikken *@
+                                if (!item.Klaar)
+                                {
+                                    <span class="tegel volgt" aria-disabled="true" title="Dit scherm is er nog niet">
+                                        <span class="tegel-icoon">@Svg(item.Icoon ?? _module.Icoon)</span>
+                                        <span class="tegel-tekst">
+                                            <span class="tegel-label">@Afbreekbaar(item.Label)</span>
+                                            <span class="tegel-volgt">volgt</span>
+                                        </span>
+                                    </span>
+                                    continue;
+                                }
                                 <a class="tegel klaar" href="@item.Url.TrimStart('/')">
                                     <span class="tegel-icoon">@Svg(item.Icoon ?? _module.Icoon)</span>
                                     <span class="tegel-tekst">

@@ -58,6 +58,8 @@
     <!-- Het NDA-sjabloon gaat mee naar de publish-map. Wil je de tekst wijzigen,
          pas dan dit bestand aan (of zet Nda:TemplatePad in appsettings.json). -->
     <None Update="Templates\**" CopyToOutputDirectory="PreserveNewest" />
+    <!-- Tools > Label: het voorbeeldbestand van NiceLabel als sjabloon in de dll (Services/LabelMaker.cs) -->
+    <EmbeddedResource Include="Templates\Labels\pcb-15x8-3-op-rij.lblx" LogicalName="EverythingApp.Templates.Labels.pcb-15x8-3-op-rij.lblx" />
     <!-- Wat is er nieuw (/nieuw) leest CHANGELOG.md naast de dll -->
     <None Update="CHANGELOG.md" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <!-- Uitleg en skill van de Activity board API: te downloaden bij Werknemers (je eigen naam), zie ActivityBoardApi.MapActivityBoardUitleg -->

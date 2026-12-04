@@ -7,6 +7,8 @@ Opbouw van een regel: `- **Onderdeel** — Nieuw/Verbeterd/Opgelost: wat er vera
 
 ## 4-12-2026
 
+- **Tools ▸ Label** — Nieuw (voorlopig hier): **PCB-serienummers**. Kies een halffabricaat (dat geeft het artikelnummer), het eerste serienummer en het aantal; **Genereer bestand** downloadt een `.lblx` voor NiceLabel, voor de Altec-labelprinter (labels van 15 × 8 mm, drie op een rij, met P/N en S/N). Het eerste serienummer wordt voorgesteld: het hoogste dat al in Producten staat plus één (verzoek van Peter)
+- **Tools** — Nieuw: het menu **Configurator** met de configuratoren bij elkaar. De **Kabelconfigurator** staat nu daar (het losse menu Kabelconfigurator is weg; het adres is hetzelfde gebleven), en de **Omron Servo Configurator** is aangekondigd: de tegel staat er al, maar is nog niet aan te klikken (verzoek van Peter)
 - **Verbeterverzoeken** — Nieuw: de status **geparkeerd** voor een verzoek dat niet is afgewezen maar waar nu niet aan gewerkt wordt. Het staat niet meer bij Open, heeft een eigen filter, en de indiener krijgt een bericht in de bel (verzoek van Peter)
 - **Verbeterverzoeken** — Verbeterd: achter het zoekvak (dat smaller is geworden) staan de **aantallen per status**; klik op een status om alleen die verzoeken te zien (verzoek van Peter)
 - **Verlof** — Nieuw: een aanvraag die nog **niet beoordeeld** is kun je in de kalender met de muis **verschuiven**: pak de linkerrand voor het begin, de rechterrand voor het eind, of het midden voor de hele periode. Een kader laat zien waar hij komt; Esc breekt af. Wie beoordeelt krijgt een melding van de wijziging. Goedgekeurd verlof schuift niet (verzoek van Peter)

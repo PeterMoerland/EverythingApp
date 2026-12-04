@@ -1034,6 +1034,17 @@ html[data-thema="donker"] .gh-venster { background: #1b2a3f; border: 1px solid #
          border: 1px solid #dfe4ea; border-radius: 6px; text-decoration: none; background: #fff; }
 .tegel-label { color: #22303f; }
 .tegel.klaar { border-left: 3px solid var(--accent); }
+/* Tools > Label > PCB-serienummers (Components/Pages/LabelPcb.razor) */
+.lbl-vak .bankfilters { margin-bottom: .8rem; }
+.lbl-kort { width: 9rem; }
+.lbl-voorbeeld { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; margin-top: .4rem; }
+.lbl-label { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; width: 7.5rem; height: 4rem;
+    border: 1px solid #9aa5b1; border-radius: 4px; background: #fff; color: #000; font: 700 13px/1.5 Arial, sans-serif; }
+.lbl-tm, .lbl-info { font-size: .9em; opacity: .8; }
+/* aangekondigd scherm (MenuItem.Volgt): de tegel staat er, maar is grijs en niet aan te klikken */
+.tegel.volgt { opacity: .55; cursor: not-allowed; border-style: dashed; }
+.tegel-volgt { display: block; font-size: .8em; color: #667; }
+html[data-thema="donker"] .tegel-volgt { color: #9aa8bb; }
 .tegel.klaar:hover { background: var(--selected); border-color: var(--accent); }
 .tegel.nog-niet { background: #f7f8fa; border-style: dashed; cursor: default; }
 .tegel.nog-niet .tegel-label { color: #97a1ad; }

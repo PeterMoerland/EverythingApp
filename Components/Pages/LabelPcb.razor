@@ -1,0 +1,153 @@
+@page "/tools/label/pcb"
+@inject IProductRepository Repo
+@inject IJSRuntime JS
+
+@* Tools ▸ Label ▸ PCB-serienummers (wens Peter 4-12-2026): kies een halffabricaat (dat geeft het artikelnummer), een
+   eerste serienummer en een aantal; "Genereer bestand" maakt een .lblx voor NiceLabel (de Altec-labelprinter, labels
+   van 15 × 8 mm, drie op een rij) en laat dat downloaden. Het bestand komt uit Services/LabelMaker; hier wordt niets
+   opgeslagen en er wordt niets in de database gewijzigd (de exemplaren zelf maak je bij Producten of op de werkplek). *@
+
+<PageTitle>PCB-serienummers — MDE</PageTitle>
+
+<div class="page">
+    <header class="topbar">
+        <h1>🏷 PCB-serienummers</h1>
+        <span class="weeklabel">labelbestand voor de Altec-printer</span>
+    </header>
+
+    <p class="uitleg">
+        Kies het halffabricaat, het eerste serienummer en het aantal. <b>Genereer bestand</b> geeft een <code>.lblx</code>
+        die je in NiceLabel opent en afdrukt (labels van 15 × 8 mm, drie op een rij). Er wordt niets opgeslagen.
+    </p>
+
+    @if (_melding.Length > 0) { <p class="melding @(_fout ? "fout" : "ok")">@_melding</p> }
+
+    <section class="vl-vak lbl-vak">
+        <div class="bankfilters">
+            <label class="bankveld">
+                <span>Zoeken (naam, omschrijving, artikel)</span>
+                <input value="@_zoek" placeholder="bv. RZ of 56083" @oninput="e => _zoek = (string?)e.Value ?? string.Empty" />
+            </label>
+            <label class="bankveld prod-keuze">
+                <span>Halffabricaat</span>
+                <select value="@(_naam?.Id.ToString() ?? string.Empty)" @onchange="NaamGekozen" data-geen-focus>
+                    <option value="">— kies —</option>
+                    @foreach (var n in Gefilterd())
+                    {
+                        <option value="@n.Id">@n.Volledig@(n.ArtikelId is int a ? $"  ·  #{a}" : "")@(n.Groep.Length > 0 ? $"  [{n.Groep}]" : "")</option>
+                    }
+                </select>
+            </label>
+        </div>
+
+        <div class="bankfilters">
+            <label class="bankveld">
+                <span>Artikelnummer (P/N)</span>
+                <input class="lbl-kort" value="@_pn" maxlength="12" @oninput="e => _pn = ((string?)e.Value ?? string.Empty).Trim()" />
+            </label>
+            <label class="bankveld">
+                <span>Eerste serienummer (S/N)</span>
+                <input class="lbl-kort" type="number" min="0" value="@_start" @oninput="e => _start = Getal(e.Value)" />
+            </label>
+            <label class="bankveld">
+                <span>Aantal</span>
+                <input class="lbl-kort" type="number" min="1" max="@LabelMaker.MaxLabels" value="@_aantal" @oninput="e => _aantal = Getal(e.Value)" />
+            </label>
+            <button class="primair" disabled="@(!Kan || _bezig)" @onclick="Genereer">⬇ Genereer bestand</button>
+        </div>
+
+        @if (_naam is not null && _naam.ArtikelId is null)
+        {
+            <p class="uitleg">Aan dit halffabricaat is geen artikel gekoppeld; vul het artikelnummer zelf in.</p>
+        }
+        @if (_hoogste is long h)
+        {
+            <p class="uitleg">Hoogste serienummer dat van dit halffabricaat in Producten staat: <b>@h</b>. Het voorstel is het nummer erna.</p>
+        }
+        @if (Kan)
+        {
+            var laatste = (_start ?? 0) + (_aantal ?? 1) - 1;
+            var rijen = ((_aantal ?? 0) + 2) / 3;
+            <div class="lbl-voorbeeld" title="Zo komt het op de labels">
+                <span class="lbl-label"><b>P/N @_pn</b><b>S/N @_start</b></span>
+                @if (_aantal > 1) { <span class="lbl-tm">t/m</span> <span class="lbl-label"><b>P/N @_pn</b><b>S/N @laatste</b></span> }
+                <span class="lbl-info">@_aantal @(_aantal == 1 ? "label" : "labels"), @rijen @(rijen == 1 ? "rij" : "rijen") van drie@(_aantal % 3 != 0 ? " (de laatste rij is niet vol)" : "")</span>
+            </div>
+        }
+    </section>
+</div>
+
+@code {
+    private List<ProductNaam> _namen = new();
+    private ProductNaam? _naam;
+    private string _zoek = "", _pn = "", _melding = "";
+    private long? _start, _hoogste;
+    private long? _aantal = 12;
+    private bool _bezig, _fout;
+
+    private bool Kan => _pn.Length > 0 && _start is >= 0 && _aantal is >= 1 and <= LabelMaker.MaxLabels;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            // alleen de halffabricaten, zoals Productie ▸ Half-fabricaten; is dat type er niet, dan alle producten
+            static string Kaal(string s) => new string(s.Where(char.IsLetter).ToArray()).ToLowerInvariant();
+            var types = await Repo.GetProducttypesAsync();
+            var type = (types.FirstOrDefault(t => Kaal(t.Naam).Contains("halffabri"))
+                        ?? types.FirstOrDefault(t => Kaal(t.Naam).Contains("pcb") || Kaal(t.Naam).Contains("print")))?.Id;
+            _namen = await Repo.ZoekProductnamenAsync(null, type);
+        }
+        catch (Exception ex) { Meld("De halffabricaten zijn niet te lezen: " + ex.GetBaseException().Message, true); }
+    }
+
+    private void Meld(string tekst, bool fout = false) { _melding = tekst; _fout = fout; }
+
+    private static long? Getal(object? waarde) => long.TryParse(waarde?.ToString(), out var n) ? n : null;
+
+    private IEnumerable<ProductNaam> Gefilterd()
+    {
+        var woorden = _zoek.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        return _namen.Where(n => n.Id == _naam?.Id || woorden.All(w =>
+            n.Volledig.Contains(w, StringComparison.OrdinalIgnoreCase) || n.Groep.Contains(w, StringComparison.OrdinalIgnoreCase)
+            || (n.ArtikelId?.ToString() ?? "").Contains(w) || n.ArtikelCode.Contains(w, StringComparison.OrdinalIgnoreCase)));
+    }
+
+    private async Task NaamGekozen(ChangeEventArgs e)
+    {
+        _naam = int.TryParse(e.Value?.ToString(), out var id) ? _namen.FirstOrDefault(n => n.Id == id) : null;
+        _melding = ""; _hoogste = null;
+        if (_naam is null) return;
+        _pn = _naam.ArtikelId?.ToString() ?? "";
+        // voorstel voor het eerste serienummer: het hoogste nummer dat al bestaat plus een (gewiste exemplaren tellen mee)
+        try
+        {
+            var nummers = (await Repo.GetProductenAsync(_naam.Id, true))
+                .Select(p => long.TryParse(p.Serienummer.Trim(), out var n) ? n : (long?)null).Where(n => n is not null).ToList();
+            if (nummers.Count > 0) { _hoogste = nummers.Max(); _start = _hoogste + 1; }
+            else _start ??= 1;
+        }
+        catch { _start ??= 1; }
+    }
+
+    private async Task Genereer()
+    {
+        if (!Kan || _bezig) return;
+        _bezig = true; _melding = "";
+        try
+        {
+            var bytes = LabelMaker.MaakLblx(LabelMaker.PcbLabels(_pn, _start!.Value, (int)_aantal!.Value));
+            var laatste = _start.Value + _aantal.Value - 1;
+            var naam = $"PCB {Veilig(_pn)} SN {_start}" + (_aantal > 1 ? $"-{laatste}" : "") + ".lblx";
+            var gelukt = await JS.InvokeAsync<bool>("mdeKabel.downloadBestand", naam, bytes, "application/octet-stream");
+            if (gelukt) Meld($"{naam} is gedownload ({_aantal} {(_aantal == 1 ? "label" : "labels")}). Open het in NiceLabel om af te drukken.");
+            else Meld("Het downloaden is niet gelukt.", true);
+        }
+        catch (InvalidOperationException ex) { Meld(ex.Message, true); }
+        catch (Exception ex) { Meld("Het bestand maken is niet gelukt: " + ex.GetBaseException().Message, true); }
+        finally { _bezig = false; }
+    }
+
+    /// <summary>Alleen tekens die in een bestandsnaam mogen.</summary>
+    private static string Veilig(string s) => new(s.Select(c => char.IsLetterOrDigit(c) || c is '-' or '_' ? c : '_').ToArray());
+}
