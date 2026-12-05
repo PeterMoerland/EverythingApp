@@ -6179,6 +6179,10 @@ button.gevaar { border-color: var(--rood); color: var(--rood); }
 .mat-tabel tr.mat-deel td { background: #f7f8fa; font-size: .92em; border-bottom-color: #eceef1; }
 .mat-klap { min-width: 3.6rem; text-align: right; }
 .mat-res { white-space: nowrap; }
+/* samen besteld over werkorders: waar het op meeloopt */
+.mat-via { display: inline-block; margin-left: .4rem; font-size: .85em; opacity: .75; white-space: nowrap; }
+.mat-vink { display: inline-flex; align-items: center; gap: .3rem; }
+.pm-klap { text-align: left; min-width: 0; }
 /* Artikelvoorraad: wat er voor werkorders gereserveerd is */
 .av-res { margin: .4rem 0 .6rem; padding: .4rem .6rem; border: 1px solid #e0a43a; border-radius: 4px; background: #fff4e0; display: flex; flex-wrap: wrap; gap: .3rem .8rem; align-items: baseline; }
 .av-resregel { font-size: .92em; }

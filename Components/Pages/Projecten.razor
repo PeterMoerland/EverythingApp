@@ -264,6 +264,9 @@
                                     @onclick="() => _tabProject = tab.Naam">@tab.Naam</button>
                         }
                         <button class="@(_tabProject == TeamTab ? "actief" : "")" @onclick="() => _tabProject = TeamTab">@TeamTab</button>
+                        @* het materiaal van alle werkorders bij elkaar, om samen te bestellen (stap 4 van projectmaterialen, 5-12-2026) *@
+                        <button class="@(_tabProject == MateriaalTab ? "actief" : "")" @onclick="() => _tabProject = MateriaalTab"
+                                title="Wat er over alle werkorders van dit project nodig is, en het tekort samen bestellen">@MateriaalTab</button>
                         @if (OfferteRepo.Beschikbaar)
                         {
                             <button class="@(_tabProject == OfferteTab ? "actief" : "")" @onclick="() => _tabProject = OfferteTab">@OfferteTab@(_offertes.Count > 0 ? $" ({_offertes.Count})" : "")</button>
@@ -307,7 +310,11 @@
 
                     <DetailMetZij>
                         <Hoofd>
-                            @if (_tabProject == TeamTab && _projectId is int teamProject)
+                            @if (_tabProject == MateriaalTab && _projectId is int matProject)
+                            {
+                                <ProjectMateriaal @key="matProject" Werkorders="_werkorders" OpWerkorder="OpenWerkorderMateriaal" />
+                            }
+                            else if (_tabProject == TeamTab && _projectId is int teamProject)
                             {
                                 <ProjectTeam @key="teamProject" ProjectId="teamProject" Werknemers="Werknemers"
                                              ProjectleiderId="ProjectleiderId()" />
@@ -518,7 +525,8 @@
                     @if (_tabWerkorder == MateriaalTab && _werkbonId is int matWerkorder)
                     {
                         <WerkorderMateriaal @key="matWerkorder" WerkorderId="matWerkorder" MagOpheffen="MagBudget"
-                                            ProjectWerkorders="_werkorders.Select(w => w.Id).ToList()" />
+                                            ProjectWerkorders="_werkorders.Select(w => w.Id).ToList()"
+                                            WerkorderNamen="_werkorders.ToDictionary(w => w.Id, w => w.Nummer)" />
                     }
                     else
                     {
@@ -1380,6 +1388,13 @@
         }
         catch (Exception ex) { Toon("Verhangen mislukt: " + ex.Message, true); }
         StateHasChanged();
+    }
+
+    /// <summary>Vanuit het materiaal van het project: de werkorder openen op zijn tab Materiaal.</summary>
+    private async Task OpenWerkorderMateriaal(WerkorderRegel w)
+    {
+        _tabWerkorder = MateriaalTab;
+        await KiesWerkorder(w);
     }
 
     private async Task KiesWerkorder(WerkorderRegel w)

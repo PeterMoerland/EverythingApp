@@ -1,0 +1,272 @@
+@inject IMateriaalLijstRepository Repo
+@inject IMateriaalReserveringRepository Reserveringen
+@inject IMateriaalDekkingRepository Dekking
+@inject IOrderBatchRepository Batch
+@inject HuidigeGebruiker Ik
+@using System.Globalization
+
+@* Projecten ▸ project ▸ tab Materiaal (stap 4 van projectmaterialen, overleg Peter 5-12-2026): de materiaallijsten van
+   alle werkorders van het project bij elkaar, per artikel. "Samen bestellen" zet per artikel een regel in de orderbatch
+   met het hele tekort (een keer afgerond op de verpakking), op de werkorder met het grootste tekort; de tabel
+   MateriaalDekking legt vast welk deel voor de andere werkorders is. Lezen kan altijd; samen bestellen pas na het script. *@
+
+@if (!Repo.Beschikbaar)
+{
+    <p class="kiezer-info">De materiaallijst werkt alleen met de live database.</p>
+}
+else if (!_geladen)
+{
+    <p class="uitleg">Laden…</p>
+}
+else if (_laadFout is not null)
+{
+    <p class="uitleg">@_laadFout</p>
+}
+else
+{
+    @if (_melding is not null)
+    {
+        <div class="melding @(_fout ? "fout" : "ok")" @onclick="() => _melding = null">@_melding</div>
+    }
+
+    @if (_rijen.Count == 0)
+    {
+        <p class="uitleg">Er staat nog niets op de materiaallijst van een werkorder van dit project. Open een werkorder en vul daar de tab Materiaal.</p>
+    }
+    else
+    {
+        <div class="mat-balk">
+            <button class="primair" disabled="@(_bezig || !_dekKan || MetTekort == 0)" @onclick="AllesSamen"
+                    title="@(_dekKan ? "Van elk artikel het hele tekort van het project als een regel in de orderbatch zetten, een keer afgerond op de verpakking" : DekScript)">
+                Tekort samen naar de orderbatch@(MetTekort > 0 ? $" ({MetTekort})" : "")
+            </button>
+            <label class="mat-vink"><input type="checkbox" @bind="_alleenTekort" /> Alleen met tekort</label>
+            <span class="mat-prijsstand">@_rijen.Count @(_rijen.Count == 1 ? "artikel" : "artikelen") op @_aantalLijsten @(_aantalLijsten == 1 ? "werkorder" : "werkorders")</span>
+        </div>
+
+        <div class="mat-scroll"><table class="kiezer-tabel mat-tabel">
+            <thead>
+                <tr>
+                    <th>Artikel</th><th>Omschrijving</th><th>Leverancier</th>
+                    <th class="r" title="Nodig over alle werkorders van het project">Nodig</th>
+                    <th class="r" title="In de orderbatch of op een bestelling die nog niet besteld is">Aangevraagd</th>
+                    <th class="r" title="Op een bestelling die besteld is">Besteld</th>
+                    <th class="r" title="Daarvan ontvangen">Binnen</th>
+                    <th class="r" title="Uit de voorraad uitgegeven">Uit voorraad</th>
+                    <th class="r" title="Uit de vrije voorraad toegezegd, nog niet uitgegeven">Gereserveerd</th>
+                    <th class="r" title="Wat er nu nog vrij op voorraad ligt (status Nieuw)">Vrij</th>
+                    <th class="r" title="De tekorten van de werkorders bij elkaar; te veel op de ene werkorder dekt de andere niet">Tekort</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var rij in _rijen.Where(x => !_alleenTekort || x.Tekort > Klein))
+                {
+                    var uit = _uitgeklapt.Contains(rij.ArtikelId);
+                    <tr @key="rij.ArtikelId">
+                        <td class="nr">
+                            <button class="klein mat-klap pm-klap" @onclick="() => Klap(rij.ArtikelId)"
+                                    title="@(uit ? "Inklappen" : "De verdeling over de werkorders laten zien")">@(uit ? "▾" : "▸") @rij.Code</button>
+                        </td>
+                        <td>@rij.Omschrijving</td>
+                        <td>@rij.Leverancier</td>
+                        <td class="r">@Aantal(rij.Cellen.Sum(c => c.Nodig))</td>
+                        <td class="r">@Aantal(rij.Cellen.Sum(c => c.S.Aangevraagd))</td>
+                        <td class="r">@Aantal(rij.Cellen.Sum(c => c.S.Besteld))</td>
+                        <td class="r">@Aantal(rij.Cellen.Sum(c => c.S.Binnen))</td>
+                        <td class="r">@Aantal(rij.Cellen.Sum(c => c.S.UitVoorraad))</td>
+                        <td class="r">@Aantal(rij.Cellen.Sum(c => c.Gereserveerd))</td>
+                        <td class="r">@Aantal(rij.Vrij)</td>
+                        <td class="r">
+                            @if (rij.Tekort > Klein)
+                            {
+                                <button class="klein" disabled="@(_bezig || !_dekKan)" @onclick="() => Samen(rij)" title="@(_dekKan ? SamenUitleg(rij) : DekScript)">@Aantal(rij.Tekort) →</button>
+                            }
+                        </td>
+                    </tr>
+                    @if (uit)
+                    {
+                        @foreach (var c in rij.Cellen)
+                        {
+                            <tr @key="(rij.ArtikelId, c.W.Id)" class="mat-deel">
+                                <td class="nr"><button class="klein" title="Deze werkorder openen op de tab Materiaal" @onclick="() => OpWerkorder.InvokeAsync(c.W)">@c.W.Nummer</button></td>
+                                <td colspan="2">
+                                    @c.W.Omschrijving
+                                    @if (c.Dek.Ontvangen > Klein)
+                                    {
+                                        <span class="mat-via" title="Dit aantal loopt mee op de bestelling van die werkorder">@Aantal(c.Dek.Ontvangen) via @Namen(c.Dek.Bronnen)</span>
+                                        <button class="klein" disabled="@_bezig" @onclick="() => LaatLos(rij, c)"
+                                                title="De koppeling weghalen: het aantal telt weer bij de werkorder waarop het besteld is, en hier is het weer tekort">✕</button>
+                                    }
+                                    @if (c.Dek.Afgestaan > Klein)
+                                    {
+                                        <span class="mat-via" title="Op deze werkorder besteld, bedoeld voor die werkorders; het telt daar mee">hier besteld, @Aantal(c.Dek.Afgestaan) voor @Namen(c.Dek.Ontvangers)</span>
+                                    }
+                                </td>
+                                <td class="r">@Aantal(c.Nodig)</td>
+                                <td class="r">@Aantal(c.S.Aangevraagd)</td>
+                                <td class="r">@Aantal(c.S.Besteld)</td>
+                                <td class="r">@Aantal(c.S.Binnen)</td>
+                                <td class="r">@Aantal(c.S.UitVoorraad)</td>
+                                <td class="r">@Aantal(c.Gereserveerd)</td>
+                                <td></td>
+                                <td class="r">@Aantal(c.Tekort)</td>
+                            </tr>
+                        }
+                    }
+                }
+            </tbody>
+        </table></div>
+        @if (!_dekKan)
+        {
+            <p class="uitleg">Samen bestellen kan pas nadat Materiaallijst_Dekking_MariaDB.sql is uitgevoerd. Tot dan bestel je per werkorder, op de tab Materiaal van de werkorder.</p>
+        }
+    }
+}
+
+@code {
+    /// <summary>De werkorders van het project.</summary>
+    [Parameter, EditorRequired] public IReadOnlyList<WerkorderRegel> Werkorders { get; set; } = Array.Empty<WerkorderRegel>();
+    /// <summary>Een werkorder openen op zijn tab Materiaal.</summary>
+    [Parameter] public EventCallback<WerkorderRegel> OpWerkorder { get; set; }
+
+    private sealed record Cel(WerkorderRegel W, double Nodig, MateriaalStand S, double Gereserveerd, double Tekort, DekkingDeel Dek);
+    private sealed record Rij(int ArtikelId, string Code, string Omschrijving, string Leverancier, double Vrij, List<Cel> Cellen)
+    {
+        public double Tekort => Cellen.Sum(c => c.Tekort);
+    }
+
+    private const double Klein = 0.0005;
+    private const string DekScript = "Kan pas nadat Materiaallijst_Dekking_MariaDB.sql is uitgevoerd";
+    private static readonly CultureInfo Nl = CultureInfo.GetCultureInfo("nl-NL");
+    private List<Rij> _rijen = new();
+    private List<DekkingRegel> _dekRegels = new();
+    private readonly HashSet<int> _uitgeklapt = new();
+    private bool _geladen, _bezig, _fout, _dekKan, _alleenTekort;
+    private int _aantalLijsten;
+    private string? _laadFout, _melding;
+
+    private int MetTekort => _rijen.Count(r => r.Tekort > Klein);
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Repo.Beschikbaar) await Laad();
+        _geladen = true;
+    }
+
+    private async Task Laad()
+    {
+        try
+        {
+            _laadFout = null;
+            try { _dekKan = await Dekking.AanwezigAsync(); } catch { _dekKan = false; }
+            var lijsten = new List<(WerkorderRegel W, MateriaalLijst Lijst)>();
+            // alle werkorders tegelijk ophalen: een voor een duurt bij twaalf werkorders te lang
+            var gelezen = await Task.WhenAll(Werkorders.Select(w => Repo.LeesAsync(w.Id)));
+            for (var i = 0; i < Werkorders.Count; i++)
+            {
+                var w = Werkorders[i];
+                var lijst = gelezen[i];
+                if (lijst is null) { _rijen = new(); _laadFout = "De materiaallijst kan pas nadat Materiaallijst_MariaDB.sql is uitgevoerd."; return; }
+                if (_dekKan) MateriaalDekking.TelProefBatch(lijst.Stand, Dekking.ProefBatchVan(w.Id));
+                if (lijst.Regels.Count > 0) lijsten.Add((w, lijst));
+            }
+            _aantalLijsten = lijsten.Count;
+
+            // de dekking binnen het project: wat op de ene werkorder besteld is voor de andere
+            var ids = lijsten.Select(l => l.W.Id).ToHashSet();
+            _dekRegels = _dekKan && ids.Count > 0
+                ? (await Dekking.VoorWerkordersAsync(ids)).Where(d => ids.Contains(d.BronWerkorderId) && ids.Contains(d.WerkorderId)).ToList() : new();
+            var delen = MateriaalDekking.PasToe(lijsten.ToDictionary(l => l.W.Id, l => l.Lijst.Stand), _dekRegels);
+
+            var resKan = false;
+            try { resKan = await Reserveringen.AanwezigAsync(); } catch { }
+            var perArtikel = new Dictionary<int, (MateriaalLijstRegel Regel, double Vrij, List<Cel> Cellen)>();
+            var reserveringen = await Task.WhenAll(lijsten.Select(async l =>
+            {
+                try { return resKan ? await Reserveringen.StandAsync(l.W.Id, l.Lijst.Regels.Select(r => r.ArtikelId).Distinct().ToList()) : new(); }
+                catch { return new Dictionary<int, ReserveringStand>(); }
+            }));
+            for (var i = 0; i < lijsten.Count; i++)
+            {
+                var (w, lijst) = lijsten[i];
+                var res = reserveringen[i];
+                foreach (var g in lijst.Regels.GroupBy(r => r.ArtikelId))
+                {
+                    var nodig = g.Sum(x => x.Aantal);
+                    var s = lijst.StandVan(g.Key);
+                    var r = res.GetValueOrDefault(g.Key, ReserveringStand.Niets);
+                    var cel = new Cel(w, nodig, s, r.Gereserveerd, Math.Max(0, nodig - s.Geregeld - r.Gereserveerd), delen.GetValueOrDefault((w.Id, g.Key), DekkingDeel.Niets));
+                    var p = perArtikel.TryGetValue(g.Key, out var bestaand) ? bestaand : (g.First(), 0d, new List<Cel>());
+                    p.Item3.Add(cel);
+                    perArtikel[g.Key] = (p.Item1, Math.Max(p.Item2, r.Vrij), p.Item3);
+                }
+            }
+            _rijen = perArtikel.Select(p => new Rij(p.Key, p.Value.Regel.Code, p.Value.Regel.Omschrijving, p.Value.Regel.Leverancier, p.Value.Vrij, p.Value.Cellen))
+                               .OrderBy(r => r.Code, StringComparer.OrdinalIgnoreCase).ToList();
+        }
+        catch (Exception ex) { _rijen = new(); _laadFout = "Materiaal van het project ophalen mislukt: " + ex.Message; }
+    }
+
+    private void Klap(int artikelId) { if (!_uitgeklapt.Remove(artikelId)) _uitgeklapt.Add(artikelId); }
+    private static string Aantal(double n) => Math.Abs(n) < Klein ? "" : n.ToString("0.###", Nl);
+    private string Namen(IEnumerable<int> ids) => string.Join(", ", ids.Select(i => Werkorders.FirstOrDefault(w => w.Id == i)?.Nummer ?? $"werkorder {i}"));
+
+    /// <summary>De werkorders met een tekort van dit artikel; de eerste is de dragende (grootste tekort, bij gelijk de eerste werkorder).</summary>
+    private static List<Cel> MetTekortVan(Rij rij) => rij.Cellen.Where(c => c.Tekort > Klein).OrderByDescending(c => c.Tekort).ThenBy(c => c.W.Id).ToList();
+    private static int Stuks(Rij rij) => (int)Math.Ceiling(rij.Tekort - Klein);     // de orderbatch telt in hele stuks
+
+    private static string SamenUitleg(Rij rij)
+    {
+        var wie = MetTekortVan(rij);
+        return wie.Count == 1 ? $"{Stuks(rij)} × {rij.Code} in de orderbatch zetten, op werkorder {wie[0].W.Nummer}"
+            : $"{Stuks(rij)} × {rij.Code} als een regel in de orderbatch zetten, op werkorder {wie[0].W.Nummer}; daarvan is " +
+              string.Join(", ", wie.Skip(1).Select(c => $"{Aantal(c.Tekort)} voor {c.W.Nummer}"));
+    }
+
+    private Task Samen(Rij rij) => BestelSamen(new() { rij });
+    private Task AllesSamen() => BestelSamen(_rijen.Where(r => r.Tekort > Klein).ToList());
+
+    private async Task BestelSamen(List<Rij> wat)
+    {
+        if (wat.Count == 0 || !_dekKan) return;
+        _bezig = true; _melding = null; _fout = false;
+        int regels = 0, gedeeld = 0;
+        try
+        {
+            foreach (var rij in wat)
+            {
+                var wie = MetTekortVan(rij);
+                if (wie.Count == 0) continue;
+                var bron = wie[0].W.Id;
+                // eerst de dekking, dan de batch: mislukt de batch, dan staat er hooguit een dekking zonder bestelling
+                // (die telt niet mee); andersom zou het tekort er nog staan en wordt er dubbel besteld
+                foreach (var c in wie.Skip(1)) await Dekking.VoegToeAsync(bron, rij.ArtikelId, c.W.Id, c.Tekort, Ik.WerknemerId);
+                if (Repo.AlleenGeheugen) Dekking.ProefBatch(bron, rij.ArtikelId, Stuks(rij));
+                else await Batch.VoegToeAsync(rij.ArtikelId, Stuks(rij), bron, Ik.WerknemerId, false,
+                                              wie.Count > 1 ? $"Materiaallijst, samen voor {wie.Count} werkorders" : "Materiaallijst");
+                regels++; if (wie.Count > 1) gedeeld++;
+            }
+            await Laad();
+            Toon((Repo.AlleenGeheugen ? "Proef (er is niets weggeschreven): " : "") +
+                 $"{regels} {(regels == 1 ? "artikel" : "artikelen")} in de orderbatch gezet" +
+                 (gedeeld > 0 ? $", waarvan {gedeeld} samen voor meer werkorders" : "") + " (Bestellingen ▸ Orderbatch).", false);
+        }
+        catch (Exception ex) { await Laad(); Toon("In de orderbatch zetten mislukt: " + ex.Message, true); }
+        finally { _bezig = false; }
+    }
+
+    private async Task LaatLos(Rij rij, Cel c)
+    {
+        _bezig = true; _melding = null; _fout = false;
+        try
+        {
+            foreach (var d in _dekRegels.Where(d => d.ArtikelId == rij.ArtikelId && d.WerkorderId == c.W.Id)) await Dekking.VerwijderAsync(d.Id);
+            await Laad();
+            Toon($"De koppeling van {rij.Code} voor {c.W.Nummer} is weggehaald.", false);
+        }
+        catch (Exception ex) { await Laad(); Toon("Weghalen mislukt: " + ex.Message, true); }
+        finally { _bezig = false; }
+    }
+
+    private void Toon(string tekst, bool fout) { _melding = tekst; _fout = fout; }
+}

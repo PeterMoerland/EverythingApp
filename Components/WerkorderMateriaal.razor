@@ -1,6 +1,7 @@
 @inject IMateriaalLijstRepository Repo
 @inject IMateriaalImportRepository Imports
 @inject IMateriaalReserveringRepository Reserveringen
+@inject IMateriaalDekkingRepository Dekking
 @inject IOrderBatchRepository Batch
 @inject HuidigeGebruiker Ik
 @using System.Globalization
@@ -148,7 +149,21 @@ else
                                         title="@($"{Aantal(tekort)} × {r.Code} in de orderbatch zetten, op deze werkorder")">@Aantal(tekort) →</button>
                             }
                         </td>
-                        <td><span class="mat-stand @klasse">@stand</span></td>
+                        <td>
+                            <span class="mat-stand @klasse">@stand</span>
+                            @* samen besteld over werkorders (stap 4): waar het op meeloopt, of voor wie het ook is *@
+                            @if (Dek(g.Key) is { } dek)
+                            {
+                                @if (dek.Ontvangen > 0.0005)
+                                {
+                                    <span class="mat-via" title="Dit aantal is samen besteld op die werkorder en telt hier mee">@Aantal(dek.Ontvangen) via @Namen(dek.Bronnen)</span>
+                                }
+                                @if (dek.Afgestaan > 0.0005)
+                                {
+                                    <span class="mat-via" title="Op deze werkorder is ook besteld voor die werkorders; dat aantal telt daar mee en staat hier niet in de kolommen">+ @Aantal(dek.Afgestaan) voor @Namen(dek.Ontvangers)</span>
+                                }
+                            }
+                        </td>
                         <td class="r" title="@(enkel ? PrijsUitleg(r) : "Gemiddeld over de regels; klap uit voor de prijs per regel")">@(metPrijs && nodig > 0 ? Euro(totaal / (decimal)nodig) : "—")@(delen.Any(_lijst.NaBevriezen) ? " *" : "")</td>
                         <td class="r">@(metPrijs ? Euro(totaal) : "")</td>
                         <td>
@@ -260,6 +275,8 @@ else
     [Parameter, EditorRequired] public int WerkorderId { get; set; }
     /// <summary>Alle werkorders van het project (voor "alle werkorders bevriezen").</summary>
     [Parameter] public IReadOnlyCollection<int> ProjectWerkorders { get; set; } = Array.Empty<int>();
+    /// <summary>De nummers van de werkorders van het project (voor "via 225010-03" bij samen besteld materiaal).</summary>
+    [Parameter] public IReadOnlyDictionary<int, string> WerkorderNamen { get; set; } = new Dictionary<int, string>();
     /// <summary>Mag een bevriezing weer opheffen (Directie of budgetverantwoordelijke).</summary>
     [Parameter] public bool MagOpheffen { get; set; }
 
@@ -289,6 +306,9 @@ else
         catch (Exception ex) { _lijst = null; _laadFout = "Materiaallijst ophalen mislukt: " + ex.Message; }
         _geladen = true;
         if (_lijst is null) return;
+        // samen besteld over werkorders: wat via een andere werkorder loopt telt hier mee (zonder de tabel verandert er niets)
+        try { _dek = await MateriaalDekking.PasToeAsync(_lijst, Repo, Dekking); }
+        catch { _dek = new(); }
         try { _importKan = await Imports.AanwezigAsync(); _imports = _importKan ? await Imports.ImportsAsync(WerkorderId) : new(); }
         catch { _importKan = false; _imports = new(); }
         try
@@ -300,6 +320,10 @@ else
     }
 
     private ReserveringStand Res(int artikelId) => _res.GetValueOrDefault(artikelId, ReserveringStand.Niets);
+
+    private Dictionary<int, DekkingDeel> _dek = new();
+    private DekkingDeel? Dek(int artikelId) => _dek.GetValueOrDefault(artikelId);
+    private string Namen(IEnumerable<int> ids) => string.Join(", ", ids.Select(i => WerkorderNamen.GetValueOrDefault(i, $"werkorder {i}")));
 
     /// <summary>De artikelen met een tekort waar vrije voorraad van ligt, met wat er te reserveren is.</summary>
     private List<(MateriaalLijstRegel Regel, double Aantal)> TeReserveren()
