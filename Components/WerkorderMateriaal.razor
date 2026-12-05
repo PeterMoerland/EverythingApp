@@ -1,5 +1,6 @@
 @inject IMateriaalLijstRepository Repo
 @inject IMateriaalImportRepository Imports
+@inject IMateriaalReserveringRepository Reserveringen
 @inject IOrderBatchRepository Batch
 @inject HuidigeGebruiker Ik
 @using System.Globalization
@@ -30,6 +31,10 @@ else
                 title="@(_importKan ? "De lijst vullen of bijwerken uit een export van Inventor" : ImportScript)">Uit Inventor…</button>
         <button disabled="@(_bezig || !_importKan)" @onclick="() => OpenImport(See, null)"
                 title="@(_importKan ? "De lijst vullen of bijwerken uit een project van SEE Electrical (.sep)" : ImportScript)">Uit SEE Electrical…</button>
+        <button disabled="@(_bezig || !_resKan || TeReserveren().Count == 0)" @onclick="ReserveerAlles"
+                title="@(_resKan ? "Van elk artikel met een tekort reserveren wat er vrij op voorraad ligt (status Nieuw)" : ResScript)">
+            Reserveer wat er ligt@(TeReserveren().Count > 0 ? $" ({TeReserveren().Count})" : "")
+        </button>
         <button disabled="@(_bezig || Tekorten().Count == 0)" @onclick="AllesNaarBatch"
                 title="Van elk artikel het aantal dat nog nergens besteld of aangevraagd is in de orderbatch zetten, op deze werkorder">
             Tekort naar de orderbatch@(Tekorten().Count > 0 ? $" ({Tekorten().Count})" : "")
@@ -83,7 +88,8 @@ else
                     <th class="r" title="Op een bestelling die besteld is">Besteld</th>
                     <th class="r" title="Daarvan ontvangen">Binnen</th>
                     <th class="r" title="Uit de voorraad uitgegeven op deze werkorder">Uit voorraad</th>
-                    <th class="r" title="Nodig, en nog nergens aangevraagd, besteld of uit voorraad gehaald">Tekort</th>
+                    <th class="r" title="Uit de vrije voorraad toegezegd aan deze werkorder, nog niet uitgegeven">Gereserveerd</th>
+                    <th class="r" title="Nodig, en nog nergens aangevraagd, besteld, gereserveerd of uit voorraad gehaald">Tekort</th>
                     <th>Stand</th>
                     <th class="r" title="Inkoopprijs per stuk">Prijs</th><th class="r">Totaal</th>
                     <th>Opmerking</th><th></th>
@@ -98,10 +104,12 @@ else
                     var uit = _uitgeklapt.Contains(g.Key);
                     var s = _lijst.StandVan(g.Key);
                     var nodig = delen.Sum(x => x.Aantal);
-                    var tekort = Math.Max(0, nodig - s.Geregeld);
+                    var res = Res(g.Key);
+                    var tekort = Math.Max(0, nodig - s.Geregeld - res.Gereserveerd);
+                    var kanRes = Math.Min(tekort, res.Vrij);
                     var totaal = delen.Sum(x => (_lijst.Prijs(x) ?? 0) * (decimal)x.Aantal);
                     var metPrijs = delen.Any(x => _lijst.Prijs(x) is not null);
-                    var (stand, klasse) = Stand(nodig, s);
+                    var (stand, klasse) = Stand(nodig, s, res.Gereserveerd);
                     <tr @key="g.Key">
                         <td class="nr" title="@(r.CodeFabrikant.Length > 0 ? "Code fabrikant: " + r.CodeFabrikant : null)">@r.Code</td>
                         <td>@r.Omschrijving</td>
@@ -121,6 +129,18 @@ else
                         <td class="r">@Aantal(s.Besteld)</td>
                         <td class="r">@Aantal(s.Binnen)</td>
                         <td class="r">@Aantal(s.UitVoorraad)</td>
+                        <td class="r mat-res">
+                            @if (res.Gereserveerd > 0)
+                            {
+                                @Aantal(res.Gereserveerd)
+                                <button class="klein" disabled="@_bezig" @onclick="() => LaatLos(r)" title="De reservering loslaten: het materiaal is weer vrij">✕</button>
+                            }
+                            @if (kanRes > 0.0005)
+                            {
+                                <button class="klein" disabled="@_bezig" @onclick="() => Reserveer(r, kanRes)"
+                                        title="@($"Er ligt {Aantal(res.Vrij)} vrij op voorraad; {Aantal(kanRes)} reserveren voor deze werkorder")">+@Aantal(kanRes)</button>
+                            }
+                        </td>
                         <td class="r">
                             @if (tekort > 0)
                             {
@@ -152,7 +172,7 @@ else
                                     }
                                     else { @Aantal(d.Aantal) }
                                 </td>
-                                <td colspan="6"></td>
+                                <td colspan="7"></td>
                                 <td class="r" title="@PrijsUitleg(d)">@(p is decimal dp ? Euro(dp) : "—")@(_lijst.NaBevriezen(d) ? " *" : "")</td>
                                 <td class="r">@(p is decimal dp2 ? Euro(dp2 * (decimal)d.Aantal) : "")</td>
                                 <td>@if (d.Bron == "MAN") { <input class="mat-opm" maxlength="200" disabled="@_bezig" value="@d.Opmerking" @onchange="e => ZetOpmerking(d, e)" /> }</td>
@@ -164,7 +184,7 @@ else
             </tbody>
             <tfoot>
                 <tr>
-                    <td colspan="9">@Artikelen @(Artikelen == 1 ? "artikel" : "artikelen")@(ZonderPrijs > 0 ? $", {ZonderPrijs} zonder prijs" : "")@(_lijst.Regels.Any(_lijst.NaBevriezen) ? " · * toegevoegd na het bevriezen" : "")</td>
+                    <td colspan="10">@Artikelen @(Artikelen == 1 ? "artikel" : "artikelen")@(ZonderPrijs > 0 ? $", {ZonderPrijs} zonder prijs" : "")@(_lijst.Regels.Any(_lijst.NaBevriezen) ? " · * toegevoegd na het bevriezen" : "")</td>
                     <td class="r">Begroot</td><td class="r"><b>@Euro(Totaal)</b></td><td colspan="2"></td>
                 </tr>
             </tfoot>
@@ -254,6 +274,9 @@ else
     private readonly HashSet<int> _uitgeklapt = new();
     private const string Inv = "INV", See = "SEE";
     private const string ImportScript = "Kan pas nadat Materiaallijst_Import_MariaDB.sql is uitgevoerd";
+    private const string ResScript = "Kan pas nadat Materiaallijst_Reservering_MariaDB.sql is uitgevoerd";
+    private bool _resKan;
+    private Dictionary<int, ReserveringStand> _res = new();
 
     protected override async Task OnInitializedAsync()
     {
@@ -268,7 +291,42 @@ else
         if (_lijst is null) return;
         try { _importKan = await Imports.AanwezigAsync(); _imports = _importKan ? await Imports.ImportsAsync(WerkorderId) : new(); }
         catch { _importKan = false; _imports = new(); }
+        try
+        {
+            _resKan = await Reserveringen.AanwezigAsync();
+            _res = _resKan ? await Reserveringen.StandAsync(WerkorderId, _lijst.Regels.Select(r => r.ArtikelId).Distinct().ToList()) : new();
+        }
+        catch { _resKan = false; _res = new(); }
     }
+
+    private ReserveringStand Res(int artikelId) => _res.GetValueOrDefault(artikelId, ReserveringStand.Niets);
+
+    /// <summary>De artikelen met een tekort waar vrije voorraad van ligt, met wat er te reserveren is.</summary>
+    private List<(MateriaalLijstRegel Regel, double Aantal)> TeReserveren()
+        => _lijst is null ? new() : _lijst.Regels.GroupBy(r => r.ArtikelId)
+            .Select(g => (Regel: g.First(), Aantal: Math.Min(g.Sum(x => x.Aantal) - _lijst.StandVan(g.Key).Geregeld - Res(g.Key).Gereserveerd, Res(g.Key).Vrij)))
+            .Where(x => x.Aantal > 0.0005).ToList();
+
+    private Task Reserveer(MateriaalLijstRegel r, double aantal) => Doe(async () =>
+    {
+        var erbij = await Reserveringen.ReserveerAsync(WerkorderId, r.ArtikelId, aantal, Ik.WerknemerId);
+        if (erbij <= 0) throw new InvalidOperationException($"er ligt van {r.Code} niets meer vrij.");
+    }, "Reserveren mislukt", $"{Aantal(aantal)} × {r.Code} gereserveerd.");
+
+    private async Task ReserveerAlles()
+    {
+        var lijst = TeReserveren();
+        var gelukt = 0;
+        await Doe(async () =>
+        {
+            foreach (var (regel, aantal) in lijst)
+                if (await Reserveringen.ReserveerAsync(WerkorderId, regel.ArtikelId, aantal, Ik.WerknemerId) > 0) gelukt++;
+        }, "Reserveren mislukt");
+        if (!_fout) Toon($"{gelukt} {(gelukt == 1 ? "artikel" : "artikelen")} gereserveerd uit de voorraad.", false);
+    }
+
+    private Task LaatLos(MateriaalLijstRegel r)
+        => Doe(() => Reserveringen.LaatLosAsync(WerkorderId, r.ArtikelId), "Loslaten mislukt", $"De reservering van {r.Code} is losgelaten.");
 
     private int Artikelen => _lijst!.Regels.Select(r => r.ArtikelId).Distinct().Count();
     private static string BronNaam(string bron) => bron switch { "MAN" => "handmatig", "INV" => "Inventor", "SEE" => "SEE", _ => bron };
@@ -305,13 +363,15 @@ else
     private static string Euro(decimal b) => b.ToString("€ #,##0.00", Nl);
 
     /// <summary>Hoe ver het artikel is, in één woord; de klasse geeft de kleur.</summary>
-    private static (string Tekst, string Klasse) Stand(double nodig, MateriaalStand s)
+    private static (string Tekst, string Klasse) Stand(double nodig, MateriaalStand s, double gereserveerd = 0)
     {
         const double e = 0.0005;
-        if (s.Geregeld > nodig + e) return ("te veel", "teveel");
+        var geregeld = s.Geregeld + gereserveerd;
+        if (geregeld > nodig + e) return ("te veel", "teveel");
         if (s.Binnen + s.UitVoorraad >= nodig - e) return ("binnen", "binnen");
-        if (s.Geregeld < nodig - e) return (s.Geregeld > e ? "deels" : "open", "open");
-        return s.Besteld + s.UitVoorraad >= nodig - e ? ("besteld", "besteld") : ("aangevraagd", "aangevraagd");
+        if (s.Binnen + s.UitVoorraad + gereserveerd >= nodig - e) return ("gereserveerd", "binnen");
+        if (geregeld < nodig - e) return (geregeld > e ? "deels" : "open", "open");
+        return s.Besteld + s.UitVoorraad + gereserveerd >= nodig - e ? ("besteld", "besteld") : ("aangevraagd", "aangevraagd");
     }
 
     private string PrijsUitleg(MateriaalLijstRegel r)
@@ -326,7 +386,7 @@ else
     /// <summary>De artikelen met een tekort, met het aantal (naar boven op hele stuks: de orderbatch telt in hele stuks).</summary>
     private List<(MateriaalLijstRegel Regel, int Aantal)> Tekorten()
         => _lijst is null ? new() : _lijst.Regels.GroupBy(r => r.ArtikelId)
-            .Select(g => (Regel: g.First(), Tekort: g.Sum(x => x.Aantal) - _lijst.StandVan(g.Key).Geregeld))
+            .Select(g => (Regel: g.First(), Tekort: g.Sum(x => x.Aantal) - _lijst.StandVan(g.Key).Geregeld - Res(g.Key).Gereserveerd))
             .Where(x => x.Tekort > 0.0005).Select(x => (x.Regel, (int)Math.Ceiling(x.Tekort - 0.0005))).ToList();
 
     private async Task Doe(Func<Task> werk, string foutKop, string? klaar = null)

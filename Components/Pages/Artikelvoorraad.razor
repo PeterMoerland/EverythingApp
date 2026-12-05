@@ -1,6 +1,7 @@
 @page "/voorraad/artikelen"
 @page "/voorraad/artikelen/{Id:int}"
 @inject IVoorraadRepository Repo
+@inject IMateriaalReserveringRepository Reserveringen
 @inject ILokatieRepository Lokaties
 @inject IArtikelRepository Artikelen
 @inject HuidigeGebruiker Ik
@@ -99,6 +100,17 @@
                             <button class="klein primair" @onclick="() => OpenBoeking(Soort.In, null)">＋ Inboeken…</button>
                         </div>
                     </div>
+
+                    @if (_reserveringen is { Regels.Count: > 0 } rs)
+                    {
+                        <div class="av-res" title="Gereserveerd op de materiaallijst van een werkorder. Vrij = voorraad met status Nieuw (niet bij een persoon) min wat gereserveerd is.">
+                            <b>Gereserveerd: @rs.Gereserveerd.ToString("0.###")</b> · vrij: <b>@rs.Vrij.ToString("0.###")</b>
+                            @foreach (var x in rs.Regels)
+                            {
+                                <span class="av-resregel">@x.Aantal.ToString("0.###") × @x.Werkorder@(x.Door.Length > 0 ? $" ({x.Door}{(x.Op is DateTime op ? ", " + op.ToString("dd-MM-yyyy") : "")})" : "")</span>
+                            }
+                        </div>
+                    }
 
                     <table class="kiezer-tabel av-posities">
                         <thead><tr><th>Plek</th><th>Status</th><th class="r">Aantal</th><th></th></tr></thead>
@@ -271,6 +283,10 @@
                                 @if (_boekWerkorder is not null) { <button class="klein" @onclick="() => _boekWerkorder = null">✕</button> }
                             </span></div>
                         <p class="uitleg">Met een werkorder komt het artikel ook bij de projectmaterialen, als geleverd.</p>
+                        @if (ReserveringWaarschuwing() is { } waarschuwing)
+                        {
+                            <p class="av-reswaarschuwing">⚠ @waarschuwing</p>
+                        }
                     }
                 </div>
                 <div class="btngroep-rand">
@@ -302,6 +318,18 @@
     private List<VoorraadArtikel> _lijst = new();
     private VoorraadArtikel? _artikel;
     private List<VoorraadPositie> _posities = new();
+    private ArtikelReserveringen? _reserveringen;
+
+    /// <summary>Reserveren is zacht: wie meer uitboekt dan er vrij is voor dit doel krijgt een waarschuwing, geen blokkade.</summary>
+    private string? ReserveringWaarschuwing()
+    {
+        if (_reserveringen is not { Regels.Count: > 0 } rs) return null;
+        var anderen = rs.Regels.Where(x => x.WerkorderId != _boekWerkorder?.WerkbonId).ToList();
+        if (anderen.Count == 0) return null;
+        var eigen = rs.Regels.Where(x => x.WerkorderId == _boekWerkorder?.WerkbonId).Sum(x => x.Aantal);
+        if ((double)_boekAantal <= rs.Vrij + eigen + 0.0005) return null;
+        return $"Er is maar {(rs.Vrij + eigen):0.###} vrij; de rest is gereserveerd voor {string.Join(", ", anderen.Select(x => $"{x.Werkorder} ({x.Aantal:0.###})"))}. Uitboeken kan wel.";
+    }
     private List<VoorraadMutatieRegel>? _historie;
     private List<VoorraadStatusKeuze> _statussen = new();
     private List<(int Id, string Naam)> _personen = new();
@@ -412,6 +440,7 @@
                 _artikel = new VoorraadArtikel(artikelId, art.Code, art.OmschrijvingNl, 0, 0);
             }
             _posities = await Repo.PositiesAsync(artikelId);
+            try { _reserveringen = await Reserveringen.VoorArtikelAsync(artikelId); } catch { _reserveringen = null; }
             _historie = null;
             Nav.NavigateTo($"voorraad/artikelen/{artikelId}" + (_lokatieFilter is int l ? $"?lokatie={l}" : ""), replace: true);
         }
@@ -523,6 +552,9 @@
                 case Soort.Uit:
                     var p = _boekPositie!;
                     await Repo.UitboekenAsync(art.ArtikelId, p.LokatieId, p.StatusId, _boekAantal, Ik.WerknemerId, _boekWerknemer, _boekWerkorder?.WerkbonId);
+                    // Uitgegeven op een werkorder: wat daarvoor gereserveerd was is nu geleverd.
+                    if (_boekWerkorder is { } uitWo)
+                        try { await Reserveringen.VerminderAsync(uitWo.WerkbonId, art.ArtikelId, (double)_boekAantal); } catch { }
                     klaar = $"{_boekAantal:0.###} × {art.Code} uitgeboekt van {_boom.Naam(p.LokatieId)}" + (_boekWerkorder is { } wo ? $" naar {wo.Weergave}." : ".");
                     break;
                 case Soort.Verplaats:

@@ -6176,6 +6176,12 @@ html[data-thema="donker"] .onderhoud-balk.bijna, html[data-thema="donker"] .onde
 button.gevaar { border-color: var(--rood); color: var(--rood); }
 .mat-tabel tr.mat-deel td { background: #f7f8fa; font-size: .92em; border-bottom-color: #eceef1; }
 .mat-klap { min-width: 3.6rem; text-align: right; }
+.mat-res { white-space: nowrap; }
+/* Artikelvoorraad: wat er voor werkorders gereserveerd is */
+.av-res { margin: .4rem 0 .6rem; padding: .4rem .6rem; border: 1px solid #e0a43a; border-radius: 4px; background: #fff4e0; display: flex; flex-wrap: wrap; gap: .3rem .8rem; align-items: baseline; }
+.av-resregel { font-size: .92em; }
+.av-reswaarschuwing { margin: .3rem 0 0; padding: .35rem .5rem; border: 1px solid #e0a43a; border-radius: 4px; background: #fff4e0; }
+html[data-thema="donker"] .av-res, html[data-thema="donker"] .av-reswaarschuwing { background: #3a2c12; color: #f3d9a4; border-color: #a87a2a; }
 .mat-bronnen { opacity: .65; font-size: .9em; }
 /* het venster om uit Inventor of SEE Electrical te vullen */
 .povenster.mat-venster { width: min(76rem, 96vw); display: flex; flex-direction: column; }

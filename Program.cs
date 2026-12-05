@@ -231,11 +231,13 @@ if (liveDb)
         var proefMateriaal = new GeheugenMateriaalLijstRepository(echtMateriaal);
         builder.Services.AddSingleton<IMateriaalLijstRepository>(proefMateriaal);
         builder.Services.AddSingleton<IMateriaalImportRepository>(new GeheugenMateriaalImportRepository(proefMateriaal, echtMateriaal, new MySqlMateriaalImportRepository(cs!)));
+        builder.Services.AddSingleton<IMateriaalReserveringRepository>(new GeheugenMateriaalReserveringRepository(new MySqlMateriaalReserveringRepository(cs!)));
     }
     else
     {
         builder.Services.AddSingleton<IMateriaalLijstRepository>(_ => new MySqlMateriaalLijstRepository(cs!));
         builder.Services.AddSingleton<IMateriaalImportRepository>(_ => new MySqlMateriaalImportRepository(cs!));
+        builder.Services.AddSingleton<IMateriaalReserveringRepository>(_ => new MySqlMateriaalReserveringRepository(cs!));
     }
     // Projectteam; lokaal testen zonder in ProjectTeam te schrijven: ProjectTeam__Geheugen=true (rollen en namen wel echt)
     if (builder.Configuration.GetValue<bool>("ProjectTeam:Geheugen"))
@@ -295,6 +297,7 @@ else
     builder.Services.AddSingleton<IProjectBudgetRepository, GeenProjectBudgetRepository>();
     builder.Services.AddSingleton<IMateriaalLijstRepository, GeenMateriaalLijstRepository>();
     builder.Services.AddSingleton<IMateriaalImportRepository, GeenMateriaalImportRepository>();
+    builder.Services.AddSingleton<IMateriaalReserveringRepository, GeenMateriaalReserveringRepository>();
     builder.Services.AddSingleton<IProjectTeamRepository, GeenProjectTeamRepository>();
     builder.Services.AddSingleton<IPakbonRepository, GeenPakbonRepository>();
     builder.Services.AddSingleton<IOfferteRepository, GeenOfferteRepository>();
