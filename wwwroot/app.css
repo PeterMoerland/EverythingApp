@@ -6183,6 +6183,11 @@ button.gevaar { border-color: var(--rood); color: var(--rood); }
 .mat-via { display: inline-block; margin-left: .4rem; font-size: .85em; opacity: .75; white-space: nowrap; }
 .mat-vink { display: inline-flex; align-items: center; gap: .3rem; }
 .pm-klap { text-align: left; min-width: 0; }
+/* kostenoverzicht: duurder of goedkoper dan begroot */
+.mat-tabel td.mat-meer { color: var(--rood); }
+.mat-tabel td.mat-minder { color: #1e6c2c; }
+html[data-thema="donker"] .mat-tabel td.mat-minder { color: #9fd8a9; }
+.mat-kosten { margin-top: .3rem; }
 /* Artikelvoorraad: wat er voor werkorders gereserveerd is */
 .av-res { margin: .4rem 0 .6rem; padding: .4rem .6rem; border: 1px solid #e0a43a; border-radius: 4px; background: #fff4e0; display: flex; flex-wrap: wrap; gap: .3rem .8rem; align-items: baseline; }
 .av-resregel { font-size: .92em; }

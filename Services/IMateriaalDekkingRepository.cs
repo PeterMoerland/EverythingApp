@@ -40,6 +40,30 @@ public interface IMateriaalDekkingRepository
 /// <summary>Het rekenwerk van de dekking, zonder database.</summary>
 public static class MateriaalDekking
 {
+    /// <summary>Een deel dat van de dragende werkorder naar een andere ging, van <paramref name="Totaal"/> dat daar liep.</summary>
+    public record Verdeling(int Bron, int Artikel, int Werkorder, double Deel, double Totaal);
+
+    /// <summary>
+    /// De bedragen van samen bestelde regels naar rato meeverdelen (stap 5): gaat een deel van het aantal naar een andere
+    /// werkorder, dan gaat hetzelfde deel van het bedrag mee. Wat door afronden over is blijft op de dragende werkorder.
+    /// </summary>
+    public static void VerdeelBedragen(Dictionary<int, Dictionary<int, MateriaalBedrag>> bedragen, IEnumerable<Verdeling> verdeling)
+    {
+        var ruw = bedragen.ToDictionary(b => b.Key, b => new Dictionary<int, MateriaalBedrag>(b.Value));
+        foreach (var v in verdeling.Where(v => v.Totaal > Klein && ruw.ContainsKey(v.Bron)))
+        {
+            var b = ruw[v.Bron].GetValueOrDefault(v.Artikel, MateriaalBedrag.Niets);
+            var f = Math.Min(1, v.Deel / v.Totaal);
+            var bedrag = Math.Round(b.Bedrag * (decimal)f, 2);
+            var aantal = b.AantalMetPrijs * f;
+            var nu = bedragen[v.Bron].GetValueOrDefault(v.Artikel, MateriaalBedrag.Niets);
+            bedragen[v.Bron][v.Artikel] = new(nu.Bedrag - bedrag, Math.Max(0, nu.AantalMetPrijs - aantal));
+            if (!bedragen.TryGetValue(v.Werkorder, out var doel)) continue;
+            var d = doel.GetValueOrDefault(v.Artikel, MateriaalBedrag.Niets);
+            doel[v.Artikel] = new(d.Bedrag + bedrag, d.AantalMetPrijs + aantal);
+        }
+    }
+
     private const double Klein = 0.0005;
 
     /// <summary>
@@ -50,7 +74,7 @@ public static class MateriaalDekking
     /// werkorder en daarna de andere. Uit voorraad blijft waar het is.
     /// </summary>
     public static Dictionary<(int Werkorder, int Artikel), DekkingDeel> PasToe(
-        Dictionary<int, Dictionary<int, MateriaalStand>> stand, IEnumerable<DekkingRegel> dekkingen)
+        Dictionary<int, Dictionary<int, MateriaalStand>> stand, IEnumerable<DekkingRegel> dekkingen, List<Verdeling>? verdeling = null)
     {
         var delen = new Dictionary<(int, int), (double Ontvangen, double Afgestaan, List<int> Bronnen, List<int> Ontvangers, List<int> Ids)>();
         (double, double, List<int>, List<int>, List<int>) Deel((int, int) k) => delen.TryGetValue(k, out var d) ? d : (0, 0, new(), new(), new());
@@ -63,6 +87,7 @@ public static class MateriaalDekking
             var (bron, artikel) = groep.Key;
             var b = ruw[bron].GetValueOrDefault(artikel, MateriaalStand.Niets);
             var rest = b.Aangevraagd + b.Besteld;
+            var totaal = rest;
             var regels = groep.OrderBy(d => d.WerkorderId).ToList();
             var eigen = Math.Max(0, rest - regels.Sum(d => d.Aantal));
             var restBesteld = Math.Max(0, b.Besteld - Math.Min(eigen, b.Besteld));
@@ -77,6 +102,7 @@ public static class MateriaalDekking
                 if (deel > Klein)
                 {
                     rest -= deel;
+                    verdeling?.Add(new Verdeling(bron, artikel, d.WerkorderId, deel, totaal));
                     var besteld = Math.Min(deel, restBesteld); restBesteld -= besteld;
                     var binnen = Math.Min(besteld, restBinnen); restBinnen -= binnen;
                     Tel(stand, bron, artikel, -(deel - besteld), -besteld, -binnen);
@@ -113,7 +139,9 @@ public static class MateriaalDekking
     /// De stand van een werkorder bijwerken met de dekking: wat via een andere werkorder loopt telt hier mee, wat voor
     /// andere bedoeld is telt hier niet. Geeft per artikel de uitleg. Zonder de tabel verandert er niets.
     /// </summary>
-    public static async Task<Dictionary<int, DekkingDeel>> PasToeAsync(MateriaalLijst lijst, IMateriaalLijstRepository repo, IMateriaalDekkingRepository dekking)
+    /// <param name="bedragen">De bedragen van de orderregels van deze werkorder; worden mee verdeeld.</param>
+    public static async Task<Dictionary<int, DekkingDeel>> PasToeAsync(MateriaalLijst lijst, IMateriaalLijstRepository repo, IMateriaalDekkingRepository dekking,
+                                                                      Dictionary<int, MateriaalBedrag>? bedragen = null)
     {
         var leeg = new Dictionary<int, DekkingDeel>();
         if (!await dekking.AanwezigAsync()) return leeg;
@@ -125,15 +153,21 @@ public static class MateriaalDekking
         // de andere dragende werkorders: hun stand en al hun dekkingen zijn nodig om de volgorde te kennen
         var bronnen = regels.Select(r => r.BronWerkorderId).Where(b => b != w).Distinct().ToList();
         var stand = new Dictionary<int, Dictionary<int, MateriaalStand>> { [w] = lijst.Stand };
+        var geld = new Dictionary<int, Dictionary<int, MateriaalBedrag>>();
+        if (bedragen is not null) geld[w] = bedragen;
         foreach (var b in bronnen)
         {
             var s = (await repo.LeesAsync(b))?.Stand ?? new();
             TelProefBatch(s, dekking.ProefBatchVan(b));
             stand[b] = s;
+            if (bedragen is not null) geld[b] = await repo.BedragenAsync(b);
         }
         if (bronnen.Count > 0) regels = await dekking.VoorWerkordersAsync(bronnen.Append(w).ToList());
         // ontvangers buiten deze set tellen wel mee in de volgorde, hun stand hoeft niet bijgewerkt
-        return PasToe(stand, regels).Where(d => d.Key.Werkorder == w).ToDictionary(d => d.Key.Artikel, d => d.Value);
+        var verdeling = new List<Verdeling>();
+        var delen = PasToe(stand, regels, verdeling);
+        if (bedragen is not null) VerdeelBedragen(geld, verdeling);
+        return delen.Where(d => d.Key.Werkorder == w).ToDictionary(d => d.Key.Artikel, d => d.Value);
     }
 }
 

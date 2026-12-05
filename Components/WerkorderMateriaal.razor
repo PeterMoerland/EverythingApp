@@ -92,7 +92,11 @@ else
                     <th class="r" title="Uit de vrije voorraad toegezegd aan deze werkorder, nog niet uitgegeven">Gereserveerd</th>
                     <th class="r" title="Nodig, en nog nergens aangevraagd, besteld, gereserveerd of uit voorraad gehaald">Tekort</th>
                     <th>Stand</th>
-                    <th class="r" title="Inkoopprijs per stuk">Prijs</th><th class="r">Totaal</th>
+                    <th class="r" title="Inkoopprijs per stuk">Prijs</th>
+                    <th class="r" title="Nodig maal de prijs van de lijst">Begroot</th>
+                    <th class="r" title="Het bedrag op de bestellingen van deze werkorder. Wat nog geen prijs heeft (ook de orderbatch) is geschat tegen de prijs van de lijst; samen bestelde regels zijn naar rato verdeeld">Besteld €</th>
+                    <th class="r" title="Wat het materiaal gaat kosten: besteld + uit voorraad of gereserveerd + wat nog besteld moet worden">Verwacht</th>
+                    <th class="r" title="Verwacht min begroot">Verschil</th>
                     <th>Opmerking</th><th></th>
                 </tr>
             </thead>
@@ -166,6 +170,10 @@ else
                         </td>
                         <td class="r" title="@(enkel ? PrijsUitleg(r) : "Gemiddeld over de regels; klap uit voor de prijs per regel")">@(metPrijs && nodig > 0 ? Euro(totaal / (decimal)nodig) : "—")@(delen.Any(_lijst.NaBevriezen) ? " *" : "")</td>
                         <td class="r">@(metPrijs ? Euro(totaal) : "")</td>
+                        @{ var k = _kost.GetValueOrDefault(g.Key, MateriaalKosten.Niets); }
+                        <td class="r" title="@(k.Schatting ? "Deels geschat: er is nog geen prijs op de bestelling" : null)">@Geld(k.Orders)@(k.Schatting && k.Orders != 0 ? " ~" : "")</td>
+                        <td class="r" title="@KostenUitleg(k)">@Geld(k.Verwacht)</td>
+                        <td class="r @VerschilKlasse(k.Verschil)">@VerschilTekst(k.Verschil)</td>
                         <td>
                             @if (enkel) { <input class="mat-opm" maxlength="200" disabled="@_bezig" value="@r.Opmerking" @onchange="e => ZetOpmerking(r, e)" /> }
                             else { <span class="mat-bronnen">@string.Join(" + ", delen.Select(x => x.Bron).Distinct().Select(BronNaam))</span> }
@@ -190,6 +198,7 @@ else
                                 <td colspan="7"></td>
                                 <td class="r" title="@PrijsUitleg(d)">@(p is decimal dp ? Euro(dp) : "—")@(_lijst.NaBevriezen(d) ? " *" : "")</td>
                                 <td class="r">@(p is decimal dp2 ? Euro(dp2 * (decimal)d.Aantal) : "")</td>
+                                <td colspan="3"></td>
                                 <td>@if (d.Bron == "MAN") { <input class="mat-opm" maxlength="200" disabled="@_bezig" value="@d.Opmerking" @onchange="e => ZetOpmerking(d, e)" /> }</td>
                                 <td class="r">@if (d.Bron == "MAN") { @WegKnop(d) }</td>
                             </tr>
@@ -200,10 +209,22 @@ else
             <tfoot>
                 <tr>
                     <td colspan="10">@Artikelen @(Artikelen == 1 ? "artikel" : "artikelen")@(ZonderPrijs > 0 ? $", {ZonderPrijs} zonder prijs" : "")@(_lijst.Regels.Any(_lijst.NaBevriezen) ? " · * toegevoegd na het bevriezen" : "")</td>
-                    <td class="r">Begroot</td><td class="r"><b>@Euro(Totaal)</b></td><td colspan="2"></td>
+                    <td class="r">Totaal</td><td class="r"><b>@Euro(Totaal)</b></td>
+                    <td class="r">@Geld(_kostLijst.Orders)@(_kostLijst.Schatting && _kostLijst.Orders != 0 ? " ~" : "")</td>
+                    <td class="r" title="@KostenUitleg(_kostLijst)"><b>@Geld(_kostLijst.Verwacht)</b></td>
+                    <td class="r @VerschilKlasse(_kostLijst.Verschil)">@VerschilTekst(_kostLijst.Verschil)</td><td colspan="2"></td>
                 </tr>
             </tfoot>
         </table></div>
+        @* het kostenoverzicht in een zin (stap 5): waar het verwachte bedrag uit bestaat *@
+        <p class="uitleg mat-kosten">
+            Verwacht @Euro(_kostLijst.Verwacht) = op bestellingen @Euro(_kostLijst.Orders)@(_kostLijst.Schatting ? " (~ deels geschat, nog geen prijs op de bestelling)" : "")
+            + uit voorraad of gereserveerd @Euro(_kostLijst.Voorraad) + nog te bestellen @Euro(_kostLijst.Open).
+            @if (_kostBuiten.Verwacht != 0)
+            {
+                <span> Daarbovenop is er @Euro(_kostBuiten.Verwacht) besteld of uitgegeven dat niet op de lijst staat: samen @Euro(_kostLijst.Verwacht + _kostBuiten.Verwacht).</span>
+            }
+        </p>
     }
 
     @if (_lijst.NietOpLijst.Count > 0)
@@ -306,8 +327,11 @@ else
         catch (Exception ex) { _lijst = null; _laadFout = "Materiaallijst ophalen mislukt: " + ex.Message; }
         _geladen = true;
         if (_lijst is null) return;
+        // de bedragen op de bestellingen (stap 5); samen bestelde regels worden hieronder mee verdeeld
+        Dictionary<int, MateriaalBedrag> bedragen;
+        try { bedragen = await Repo.BedragenAsync(WerkorderId); } catch { bedragen = new(); }
         // samen besteld over werkorders: wat via een andere werkorder loopt telt hier mee (zonder de tabel verandert er niets)
-        try { _dek = await MateriaalDekking.PasToeAsync(_lijst, Repo, Dekking); }
+        try { _dek = await MateriaalDekking.PasToeAsync(_lijst, Repo, Dekking, bedragen); }
         catch { _dek = new(); }
         try { _importKan = await Imports.AanwezigAsync(); _imports = _importKan ? await Imports.ImportsAsync(WerkorderId) : new(); }
         catch { _importKan = false; _imports = new(); }
@@ -317,7 +341,18 @@ else
             _res = _resKan ? await Reserveringen.StandAsync(WerkorderId, _lijst.Regels.Select(r => r.ArtikelId).Distinct().ToList()) : new();
         }
         catch { _resKan = false; _res = new(); }
+        (_kost, _kostBuiten) = MateriaalKosten.VanLijst(_lijst, bedragen, a => Res(a).Gereserveerd);
+        _kostLijst = _kost.Values.Aggregate(MateriaalKosten.Niets, (t, k) => t + k);
     }
+
+    // ---- kostenoverzicht (stap 5): begroot tegenover wat het wordt ----
+    private Dictionary<int, MateriaalKosten> _kost = new();
+    private MateriaalKosten _kostLijst = MateriaalKosten.Niets, _kostBuiten = MateriaalKosten.Niets;
+    private static string Geld(decimal b) => b == 0 ? "" : Euro(b);
+    private static string VerschilTekst(decimal v) => Math.Abs(v) < 0.005m ? "" : (v > 0 ? "+" : "−") + Euro(Math.Abs(v));
+    private static string VerschilKlasse(decimal v) => Math.Abs(v) < 0.005m ? "" : v > 0 ? "mat-meer" : "mat-minder";
+    private static string KostenUitleg(MateriaalKosten k)
+        => $"Op bestellingen {Euro(k.Orders)}, uit voorraad of gereserveerd {Euro(k.Voorraad)}, nog te bestellen {Euro(k.Open)}";
 
     private ReserveringStand Res(int artikelId) => _res.GetValueOrDefault(artikelId, ReserveringStand.Niets);
 

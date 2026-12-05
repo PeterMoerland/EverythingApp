@@ -7,6 +7,7 @@ Opbouw van een regel: `- **Onderdeel** — Nieuw/Verbeterd/Opgelost: wat er vera
 
 ## 5-12-2026
 
+- **Projecten ▸ Materiaal** — Nieuw: kostenoverzicht van het materiaal. Op de materiaallijst van een werkorder staat per artikel naast Begroot nu wat er besteld is (in euro's), wat het materiaal naar verwachting gaat kosten en het verschil met de begroting. Op het project staat een tabel met dezelfde bedragen per werkorder en het projecttotaal. Samen bestelde regels worden naar rato over de werkorders verdeeld; wat buiten de lijst besteld is staat apart (verzoek van Peter)
 - **Projecten ▸ Materiaal** — Nieuw: op het project staat nu een tab Materiaal met de materiaallijsten van alle werkorders bij elkaar, per artikel. Met "Tekort samen naar de orderbatch" gaat een artikel dat op meer werkorders nodig is als één regel de orderbatch in, één keer afgerond op de verpakking, op de werkorder met het grootste tekort. Bij de andere werkorders zie je waar hun deel op meeloopt ("via 225010-03"). Bestellen per werkorder kan nog steeds (verzoek van Peter)
 - **Uitgaande facturen** — Verbeterd: het paneel rechts met de gekozen factuur (regels, betalingen, documenten) loopt mee als je door de lijst naar beneden scrolt, en verdwijnt dus niet meer uit beeld. Geldt ook voor Inkomende facturen (verzoek van Edwin)
 - **Projecten** — Verbeterd: het scherm onthoudt nu ook welk project het laatst open stond, net als het klantfilter. Kom je terug op Projecten, dan staat dat project weer voor je. Het kruisje naast de filters wist het (verzoek van Peter)

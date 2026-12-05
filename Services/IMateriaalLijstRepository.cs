@@ -23,6 +23,58 @@ public record MateriaalStand(double Aangevraagd, double Besteld, double Binnen, 
     public double Geregeld => Aangevraagd + Besteld + UitVoorraad;
 }
 
+/// <summary>Wat er van een artikel op deze werkorder op bestellingen staat, in geld (stap 5, kostenoverzicht).</summary>
+/// <param name="Bedrag">Het regeltotaal van de orderregels met een prijs.</param>
+/// <param name="AantalMetPrijs">Het aantal op die regels; de rest van wat aangevraagd of besteld is heeft nog geen prijs.</param>
+public record MateriaalBedrag(decimal Bedrag, double AantalMetPrijs)
+{
+    public static readonly MateriaalBedrag Niets = new(0, 0);
+}
+
+/// <summary>De kosten van een artikel op een werkorder: begroot tegenover wat het wordt.</summary>
+/// <param name="Orders">Op bestellingen (regels zonder prijs en de orderbatch geschat tegen de prijs van de lijst).</param>
+/// <param name="Voorraad">Uit voorraad uitgegeven of gereserveerd, tegen de prijs van de lijst.</param>
+/// <param name="Open">Nog te bestellen: het tekort tegen de prijs van de lijst.</param>
+/// <param name="Schatting">In <paramref name="Orders"/> zit een geschat deel.</param>
+public record MateriaalKosten(decimal Begroot, decimal Orders, decimal Voorraad, decimal Open, bool Schatting)
+{
+    public static readonly MateriaalKosten Niets = new(0, 0, 0, 0, false);
+    public decimal Verwacht => Orders + Voorraad + Open;
+    public decimal Verschil => Verwacht - Begroot;
+
+    public static MateriaalKosten operator +(MateriaalKosten a, MateriaalKosten b)
+        => new(a.Begroot + b.Begroot, a.Orders + b.Orders, a.Voorraad + b.Voorraad, a.Open + b.Open, a.Schatting || b.Schatting);
+
+    /// <summary>
+    /// De kosten van een artikel. <paramref name="stand"/> en <paramref name="bedrag"/> zijn die van na de verdeling van
+    /// samen bestelde regels; <paramref name="prijs"/> is de prijs per stuk van de lijst (bevroren als die er is).
+    /// </summary>
+    public static MateriaalKosten Reken(double nodig, decimal begroot, decimal? prijs, MateriaalStand stand, MateriaalBedrag bedrag, double gereserveerd)
+    {
+        var p = prijs ?? 0;
+        var zonderPrijs = Math.Max(0, stand.Aangevraagd + stand.Besteld - bedrag.AantalMetPrijs);
+        return new(begroot, bedrag.Bedrag + (decimal)zonderPrijs * p, (decimal)(stand.UitVoorraad + gereserveerd) * p,
+                   (decimal)Math.Max(0, nodig - stand.Geregeld - gereserveerd) * p, zonderPrijs > 0.0005);
+    }
+
+    /// <summary>De kosten per artikel van een lijst, en apart wat wel besteld of uitgegeven is maar niet op de lijst staat.</summary>
+    public static (Dictionary<int, MateriaalKosten> PerArtikel, MateriaalKosten Buiten) VanLijst(
+        MateriaalLijst lijst, IReadOnlyDictionary<int, MateriaalBedrag> bedragen, Func<int, double> gereserveerd)
+    {
+        var per = new Dictionary<int, MateriaalKosten>();
+        foreach (var g in lijst.Regels.GroupBy(r => r.ArtikelId))
+        {
+            var nodig = g.Sum(x => x.Aantal);
+            var begroot = g.Sum(x => (lijst.Prijs(x) ?? 0) * (decimal)x.Aantal);
+            decimal? prijs = nodig > 0 && g.Any(x => lijst.Prijs(x) is not null) ? begroot / (decimal)nodig : lijst.Prijs(g.First());
+            per[g.Key] = Reken(nodig, begroot, prijs, lijst.StandVan(g.Key), bedragen.GetValueOrDefault(g.Key, MateriaalBedrag.Niets), gereserveerd(g.Key));
+        }
+        var buiten = lijst.NietOpLijst.Aggregate(Niets, (t, a) =>
+            t + Reken(0, 0, a.Prijs, lijst.StandVan(a.Id), bedragen.GetValueOrDefault(a.Id, MateriaalBedrag.Niets), 0));
+        return (per, buiten);
+    }
+}
+
 /// <summary>Een artikel met zijn prijs van nu, voor de lijst.</summary>
 public record MateriaalArtikel(int Id, string Code, string Omschrijving, string CodeFabrikant, decimal? Prijs, string Leverancier);
 
@@ -69,6 +121,8 @@ public interface IMateriaalLijstRepository
     Task<int> BevriesAsync(IReadOnlyCollection<int> werkorderIds, int? door);
     /// <summary>De bevriezing weghalen: de prijzen lopen weer mee.</summary>
     Task HefBevriezingOpAsync(int werkorderId);
+    /// <summary>Per artikel het bedrag van de orderregels op deze werkorder (alleen lezen; stap 5, kostenoverzicht).</summary>
+    Task<Dictionary<int, MateriaalBedrag>> BedragenAsync(int werkorderId);
 }
 
 public class GeenMateriaalLijstRepository : IMateriaalLijstRepository
@@ -82,6 +136,7 @@ public class GeenMateriaalLijstRepository : IMateriaalLijstRepository
     public Task VerwijderAsync(int regelId) => Task.CompletedTask;
     public Task<int> BevriesAsync(IReadOnlyCollection<int> werkorderIds, int? door) => Task.FromResult(0);
     public Task HefBevriezingOpAsync(int werkorderId) => Task.CompletedTask;
+    public Task<Dictionary<int, MateriaalBedrag>> BedragenAsync(int werkorderId) => Task.FromResult(new Dictionary<int, MateriaalBedrag>());
 }
 
 /// <summary>
@@ -108,6 +163,7 @@ public class GeheugenMateriaalLijstRepository : IMateriaalLijstRepository
 
     public bool Beschikbaar => true;
     public bool AlleenGeheugen => true;
+    public Task<Dictionary<int, MateriaalBedrag>> BedragenAsync(int werkorderId) => _echt.BedragenAsync(werkorderId);
 
     public async Task<MateriaalLijst?> LeesAsync(int werkorderId)
     {
@@ -278,6 +334,26 @@ public class MySqlMateriaalLijstRepository : IMateriaalLijstRepository
     /// via die van de bestelling (zoals Ontvangst); toeslagen, correcties, gewiste regels en geannuleerde bestellingen
     /// tellen niet. Alleen lezen.
     /// </summary>
+    /// <summary>Dezelfde orderregels als <see cref="StandAsync"/>, nu in geld; een regel zonder regeltotaal heeft nog geen prijs.</summary>
+    public async Task<Dictionary<int, MateriaalBedrag>> BedragenAsync(int werkorderId)
+    {
+        var uit = new Dictionary<int, MateriaalBedrag>();
+        await using var cn = await OpenAsync();
+        await using var cmd = new MySqlCommand(
+            "SELECT i.`MDE_ID`, " +
+            "       SUM(IF(COALESCE(i.`Totalprice`, 0) <> 0, i.`Totalprice`, 0)), " +
+            "       SUM(IF(COALESCE(i.`Totalprice`, 0) <> 0, COALESCE(i.`Quantity ordered`, 0), 0)) " +
+            "  FROM `Orderitems` i JOIN `Orders` o ON o.`Order-id` = i.`Order-id` " +
+            " WHERE COALESCE(NULLIF(i.`Workorder-ID`, 0), o.`Workorder-id`) = @w AND COALESCE(o.`Status`, 0) <> 7 AND i.`MDE_ID` > 0 " +
+            "   AND COALESCE(i.`Toeslag`, 0) = 0 AND COALESCE(i.`Correction`, 0) = 0 AND (i.`ToBeDeleted` = 0 OR i.`ToBeDeleted` IS NULL) " +
+            " GROUP BY i.`MDE_ID`", cn);
+        cmd.Parameters.AddWithValue("@w", werkorderId);
+        await using var r = await cmd.ExecuteReaderAsync();
+        while (await r.ReadAsync())
+            uit[r.GetInt32(0)] = new MateriaalBedrag(r.IsDBNull(1) ? 0 : Convert.ToDecimal(r.GetValue(1)), D(r, 2));
+        return uit;
+    }
+
     public async Task<Dictionary<int, MateriaalStand>> StandAsync(int werkorderId)
     {
         var uit = new Dictionary<int, MateriaalStand>();

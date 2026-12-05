@@ -116,6 +116,42 @@ else
                 }
             </tbody>
         </table></div>
+        @* kosten per werkorder (stap 5): begroot tegenover wat het wordt; samen bestelde regels zijn naar rato verdeeld *@
+        <h3 class="wn-kop">Materiaalkosten per werkorder</h3>
+        <div class="mat-scroll"><table class="kiezer-tabel mat-tabel">
+            <thead>
+                <tr>
+                    <th>Werkorder</th><th>Omschrijving</th>
+                    <th class="r" title="De materiaallijst maal de prijs van de lijst (bevroren als die er is)">Begroot</th>
+                    <th class="r" title="Het bedrag op de bestellingen; wat nog geen prijs heeft (ook de orderbatch) is geschat tegen de prijs van de lijst">Besteld €</th>
+                    <th class="r" title="Uit voorraad uitgegeven of gereserveerd, tegen de prijs van de lijst">Uit voorraad</th>
+                    <th class="r" title="Het tekort tegen de prijs van de lijst">Nog te bestellen</th>
+                    <th class="r" title="Besteld of uitgegeven op de werkorder, maar niet op de lijst">Buiten de lijst</th>
+                    <th class="r" title="Wat het materiaal gaat kosten, met wat buiten de lijst valt">Verwacht</th>
+                    <th class="r" title="Verwacht min begroot">Verschil</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var k in _kosten)
+                {
+                    <tr @key="k.W.Id">
+                        <td class="nr"><button class="klein" title="Deze werkorder openen op de tab Materiaal" @onclick="() => OpWerkorder.InvokeAsync(k.W)">@k.W.Nummer</button></td>
+                        <td>@k.W.Omschrijving</td>
+                        @KostenCellen(k.Lijst, k.Buiten, false)
+                    </tr>
+                }
+            </tbody>
+            <tfoot>
+                <tr>
+                    <td colspan="2">Project</td>
+                    @KostenCellen(_kosten.Aggregate(MateriaalKosten.Niets, (t, k) => t + k.Lijst), _kosten.Aggregate(MateriaalKosten.Niets, (t, k) => t + k.Buiten), true)
+                </tr>
+            </tfoot>
+        </table></div>
+        @if (_kosten.Any(k => k.Lijst.Schatting || k.Buiten.Schatting))
+        {
+            <p class="uitleg mat-kosten">~ deels geschat: er staat nog geen prijs op de bestelling, of het staat nog in de orderbatch.</p>
+        }
         @if (!_dekKan)
         {
             <p class="uitleg">Samen bestellen kan pas nadat Materiaallijst_Dekking_MariaDB.sql is uitgevoerd. Tot dan bestel je per werkorder, op de tab Materiaal van de werkorder.</p>
@@ -136,6 +172,23 @@ else
     }
 
     private const double Klein = 0.0005;
+    // kosten per werkorder (stap 5)
+    private List<(WerkorderRegel W, MateriaalKosten Lijst, MateriaalKosten Buiten)> _kosten = new();
+    private static string Euro(decimal b) => b.ToString("€ #,##0.00", Nl);
+    private static string Geld(decimal b) => b == 0 ? "" : Euro(b);
+
+    private RenderFragment KostenCellen(MateriaalKosten lijst, MateriaalKosten buiten, bool vet) => __builder =>
+    {
+        var verwacht = lijst.Verwacht + buiten.Verwacht;
+        var verschil = verwacht - lijst.Begroot;
+        <td class="r">@Geld(lijst.Begroot)</td>
+        <td class="r">@Geld(lijst.Orders)@(lijst.Schatting && lijst.Orders != 0 ? " ~" : "")</td>
+        <td class="r">@Geld(lijst.Voorraad)</td>
+        <td class="r">@Geld(lijst.Open)</td>
+        <td class="r">@Geld(buiten.Verwacht)@(buiten.Schatting && buiten.Verwacht != 0 ? " ~" : "")</td>
+        <td class="r">@if (vet) { <b>@Geld(verwacht)</b> } else { @Geld(verwacht) }</td>
+        <td class="r @(Math.Abs(verschil) < 0.005m ? "" : verschil > 0 ? "mat-meer" : "mat-minder")">@(Math.Abs(verschil) < 0.005m ? "" : (verschil > 0 ? "+" : "−") + Euro(Math.Abs(verschil)))</td>
+    };
     private const string DekScript = "Kan pas nadat Materiaallijst_Dekking_MariaDB.sql is uitgevoerd";
     private static readonly CultureInfo Nl = CultureInfo.GetCultureInfo("nl-NL");
     private List<Rij> _rijen = new();
@@ -176,7 +229,14 @@ else
             var ids = lijsten.Select(l => l.W.Id).ToHashSet();
             _dekRegels = _dekKan && ids.Count > 0
                 ? (await Dekking.VoorWerkordersAsync(ids)).Where(d => ids.Contains(d.BronWerkorderId) && ids.Contains(d.WerkorderId)).ToList() : new();
-            var delen = MateriaalDekking.PasToe(lijsten.ToDictionary(l => l.W.Id, l => l.Lijst.Stand), _dekRegels);
+            var verdeling = new List<MateriaalDekking.Verdeling>();
+            var delen = MateriaalDekking.PasToe(lijsten.ToDictionary(l => l.W.Id, l => l.Lijst.Stand), _dekRegels, verdeling);
+            // de bedragen op de bestellingen, met samen bestelde regels naar rato verdeeld (stap 5)
+            var gelezenGeld = await Task.WhenAll(lijsten.Select(l => Repo.BedragenAsync(l.W.Id)));
+            var geld = new Dictionary<int, Dictionary<int, MateriaalBedrag>>();
+            for (var i = 0; i < lijsten.Count; i++) geld[lijsten[i].W.Id] = gelezenGeld[i];
+            MateriaalDekking.VerdeelBedragen(geld, verdeling);
+            var kosten = new List<(WerkorderRegel, MateriaalKosten, MateriaalKosten)>();
 
             var resKan = false;
             try { resKan = await Reserveringen.AanwezigAsync(); } catch { }
@@ -190,6 +250,8 @@ else
             {
                 var (w, lijst) = lijsten[i];
                 var res = reserveringen[i];
+                var (perArtikelKosten, buiten) = MateriaalKosten.VanLijst(lijst, geld[w.Id], a => res.GetValueOrDefault(a, ReserveringStand.Niets).Gereserveerd);
+                kosten.Add((w, perArtikelKosten.Values.Aggregate(MateriaalKosten.Niets, (t, k) => t + k), buiten));
                 foreach (var g in lijst.Regels.GroupBy(r => r.ArtikelId))
                 {
                     var nodig = g.Sum(x => x.Aantal);
@@ -201,10 +263,11 @@ else
                     perArtikel[g.Key] = (p.Item1, Math.Max(p.Item2, r.Vrij), p.Item3);
                 }
             }
+            _kosten = kosten;
             _rijen = perArtikel.Select(p => new Rij(p.Key, p.Value.Regel.Code, p.Value.Regel.Omschrijving, p.Value.Regel.Leverancier, p.Value.Vrij, p.Value.Cellen))
                                .OrderBy(r => r.Code, StringComparer.OrdinalIgnoreCase).ToList();
         }
-        catch (Exception ex) { _rijen = new(); _laadFout = "Materiaal van het project ophalen mislukt: " + ex.Message; }
+        catch (Exception ex) { _rijen = new(); _kosten = new(); _laadFout = "Materiaal van het project ophalen mislukt: " + ex.Message; }
     }
 
     private void Klap(int artikelId) { if (!_uitgeklapt.Remove(artikelId)) _uitgeklapt.Add(artikelId); }
