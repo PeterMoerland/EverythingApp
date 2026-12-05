@@ -1199,12 +1199,14 @@ html.kerst button.km-man:hover, html.kerst button.km-man:focus-visible { opacity
    schuift het zijpaneel onder de lijst. */
 .factuur-vlak { display: flex; gap: 1rem; align-items: flex-start; }
 .factuur-lijst { flex: 1; min-width: 0; }
-.factuur-zij { flex: 0 0 17rem; max-width: 19rem; display: flex; flex-direction: column; gap: .8rem; }
+.factuur-zij { flex: 0 0 17rem; max-width: 19rem; display: flex; flex-direction: column; gap: .8rem;
+               /* loopt mee bij het scrollen door de lijst (wens Edwin 5-12-2026); past het niet, dan scrolt het zelf */
+               position: sticky; top: .6rem; max-height: calc(100vh - 1.2rem); overflow-y: auto; }
 .factuur-zij.leeg { flex: 0 0 11rem; }
 .factuur-zij.leeg .kiezer-info { font-size: .85em; }
 @media (max-width: 90rem) {
     .factuur-vlak { flex-direction: column; }
-    .factuur-zij, .factuur-zij.leeg { flex: 1 1 auto; max-width: none; width: 100%; }
+    .factuur-zij, .factuur-zij.leeg { flex: 1 1 auto; max-width: none; width: 100%; position: static; max-height: none; overflow-y: visible; }
 }
 
 /* 'fixed' laat de opgegeven kolombreedtes gelden en verdeelt de rest over de

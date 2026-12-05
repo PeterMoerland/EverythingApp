@@ -7,6 +7,7 @@ Opbouw van een regel: `- **Onderdeel** — Nieuw/Verbeterd/Opgelost: wat er vera
 
 ## 5-12-2026
 
+- **Uitgaande facturen** — Verbeterd: het paneel rechts met de gekozen factuur (regels, betalingen, documenten) loopt mee als je door de lijst naar beneden scrolt, en verdwijnt dus niet meer uit beeld. Geldt ook voor Inkomende facturen (verzoek van Edwin)
 - **Projecten** — Verbeterd: het scherm onthoudt nu ook welk project het laatst open stond, net als het klantfilter. Kom je terug op Projecten, dan staat dat project weer voor je. Het kruisje naast de filters wist het (verzoek van Peter)
 - **Projecten ▸ werkorder ▸ Materiaal** — Nieuw: **reserveren uit voorraad**. Ligt er van een artikel met een tekort nog vrije voorraad (status Nieuw), dan reserveer je die met het plusje in de kolom Gereserveerd, of in één keer met **Reserveer wat er ligt**. Wat gereserveerd is telt niet meer als tekort en gaat dus niet naar de orderbatch. Loslaten kan met het kruisje. Boek je het artikel daarna uit op de werkorder, dan verhuist het aantal vanzelf naar Uit voorraad (verzoek van Peter)
 - **Voorraad ▸ Artikelvoorraad** — Nieuw: bij een artikel zie je wat er voor welke werkorder gereserveerd is en wat er nog vrij is. Boek je meer uit dan er vrij is, dan krijg je een waarschuwing met de werkorders erbij; uitboeken kan wel (verzoek van Peter)
