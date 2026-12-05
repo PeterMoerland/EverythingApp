@@ -40,8 +40,8 @@
                 <div class="wn-filters">
                     <div class="zoekregel">
                         <input data-zoeklijst placeholder="Klant…" value="@_klant" @onchange="KlantGewijzigd" />
-                        <button class="klein" title="Filters wissen"
-                                disabled="@(_klant.Length == 0 && _project.Length == 0 && _bvFilter is null)"
+                        <button class="klein" title="Filters wissen en het gekozen project loslaten"
+                                disabled="@(_klant.Length == 0 && _project.Length == 0 && _bvFilter is null && _projectId is null)"
                                 @onclick="WisFilters">✕</button>
                     </div>
                     <div class="zoekregel">
@@ -705,6 +705,8 @@
         try { await JS.InvokeVoidAsync("mdeBoom.koppel", _zelf); } catch { }
 
         // het klantfilter van de vorige keer (wens Peter 3-12-2026); de browser onthoudt het
+        // en het project dat het laatst open stond (wens Peter 5-12-2026); eerst lezen, _klantOnthouden zegt "gelezen"
+        try { _projectOnthouden = int.TryParse(await JS.InvokeAsync<string?>("mdeOpslag.lees", ProjectSleutel), out var pid) && pid > 0 ? pid : null; } catch { _projectOnthouden = null; }
         try { _klantOnthouden = await JS.InvokeAsync<string?>("mdeOpslag.lees", KlantSleutel) ?? ""; } catch { _klantOnthouden = ""; }
         if (_initKlaar) await ZetOnthoudenKlant();
     }
@@ -717,11 +719,34 @@
     /// <summary>Het onthouden filter toepassen zodra zowel de lijsten als de opslag gelezen zijn; niet bij een link naar één project.</summary>
     private async Task ZetOnthoudenKlant()
     {
-        if (string.IsNullOrWhiteSpace(_klantOnthouden) || ProjectQuery is not null || _klant.Length > 0 || _project.Length > 0) return;
-        _klant = _klantOnthouden;
-        _klantOnthouden = "";
-        await Laad();
+        var klant = (_klantOnthouden ?? "").Trim();
+        var project = _projectOnthouden;
+        _klantOnthouden = ""; _projectOnthouden = null;        // een keer toepassen
+        if (ProjectQuery is not null || _klant.Length > 0 || _project.Length > 0 || _projectId is not null) return;
+        if (klant.Length == 0 && project is null) return;
+        if (klant.Length > 0) { _klant = klant; await Laad(); }
+        if (project is int id)
+        {
+            // Bestaat het project niet meer, dan blijft het scherm gewoon leeg.
+            try
+            {
+                var velden = await Repo.GetProjectVeldenAsync(id);
+                int? nummer = velden.TryGetValue("Projectnumber", out var n) && int.TryParse(n?.ToString(), out var nr) ? nr : null;
+                if (nummer is not null)
+                    await KiesProject(new ProjectRegel(id, nummer, velden.TryGetValue("Projectdescription", out var o) ? o?.ToString() ?? "" : ""));
+            }
+            catch { }
+        }
         StateHasChanged();
+    }
+
+    // ---- het gekozen project onthouden (mdeOpslag, per browser) ----
+    private const string ProjectSleutel = "proj-project";
+    private int? _projectOnthouden;
+
+    private async Task BewaarProjectkeuze(int? projectId)
+    {
+        try { await JS.InvokeVoidAsync("mdeOpslag.schrijf", ProjectSleutel, projectId?.ToString() ?? ""); } catch { }
     }
 
     private async Task BewaarKlantfilter()
@@ -863,6 +888,7 @@
         _project = "";
         _bvFilter = null;
         await BewaarKlantfilter();
+        await BewaarProjectkeuze(null);
         Leegmaken();
         await Laad();
     }
@@ -876,6 +902,7 @@
         _projectNummer = p.Nummer;
         _projectOms = p.Omschrijving;
         LeegmakenWerkorder();
+        await BewaarProjectkeuze(p.Id);
         await WachtOpOpslaan();
 
         try { _projectVelden = await Repo.GetProjectVeldenAsync(p.Id); }
