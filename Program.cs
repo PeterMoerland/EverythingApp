@@ -222,6 +222,12 @@ if (liveDb)
     builder.Services.AddSingleton<IVerkoopOrderRepository>(sp => new MySqlVerkoopOrderRepository(cs!, sp.GetRequiredService<IProjectRepository>()));
     builder.Services.AddSingleton<IBroodjesRepository>(_ => new MySqlBroodjesRepository(cs!));
     builder.Services.AddSingleton<IProjectBudgetRepository>(_ => new MySqlProjectBudgetRepository(cs!));
+    // Materiaallijst per werkorder (Materiaallijst_MariaDB.sql); lokaal testen zonder te schrijven: Materiaal__Geheugen=true
+    // (de lijst alleen in het geheugen; artikelen, prijzen en bestellingen worden echt gelezen)
+    if (builder.Configuration.GetValue<bool>("Materiaal:Geheugen"))
+        builder.Services.AddSingleton<IMateriaalLijstRepository>(_ => new GeheugenMateriaalLijstRepository(new MySqlMateriaalLijstRepository(cs!)));
+    else
+        builder.Services.AddSingleton<IMateriaalLijstRepository>(_ => new MySqlMateriaalLijstRepository(cs!));
     // Projectteam; lokaal testen zonder in ProjectTeam te schrijven: ProjectTeam__Geheugen=true (rollen en namen wel echt)
     if (builder.Configuration.GetValue<bool>("ProjectTeam:Geheugen"))
         builder.Services.AddSingleton<IProjectTeamRepository>(sp => new GeheugenProjectTeamRepository(new MySqlProjectTeamRepository(cs!), sp.GetRequiredService<IProjectRepository>()));
@@ -278,6 +284,7 @@ else
     builder.Services.AddSingleton<IVerkoopOrderRepository, GeenVerkoopOrderRepository>();
     builder.Services.AddSingleton<IBroodjesRepository, GeenBroodjesRepository>();
     builder.Services.AddSingleton<IProjectBudgetRepository, GeenProjectBudgetRepository>();
+    builder.Services.AddSingleton<IMateriaalLijstRepository, GeenMateriaalLijstRepository>();
     builder.Services.AddSingleton<IProjectTeamRepository, GeenProjectTeamRepository>();
     builder.Services.AddSingleton<IPakbonRepository, GeenPakbonRepository>();
     builder.Services.AddSingleton<IOfferteRepository, GeenOfferteRepository>();

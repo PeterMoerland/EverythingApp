@@ -1,0 +1,313 @@
+@inject IMateriaalLijstRepository Repo
+@inject IOrderBatchRepository Batch
+@inject HuidigeGebruiker Ik
+@using System.Globalization
+
+@* Projecten ▸ werkorder ▸ tab Materiaal (stap 1 van projectmaterialen, overleg Peter 5-12-2026): de materiaallijst van
+   deze werkorder. De lijst is de behoefte (alleen artikelen uit de artikelen-tabel, hier handmatig; Inventor en SEE
+   volgen); besteld en binnen komen uit de bestellingen op deze werkorder, uit voorraad uit de voorraaduitgifte.
+   Bestellen gaat zoals altijd: het tekort gaat naar de orderbatch. Elke wijziging gaat meteen naar de database. *@
+
+@if (!Repo.Beschikbaar)
+{
+    <p class="kiezer-info">De materiaallijst werkt alleen met de live database.</p>
+}
+else if (_lijst is null)
+{
+    <p class="uitleg">@(_laadFout ?? (_geladen ? "De materiaallijst kan pas nadat Materiaallijst_MariaDB.sql is uitgevoerd." : "Laden…"))</p>
+}
+else
+{
+    @if (_melding is not null)
+    {
+        <div class="melding @(_fout ? "fout" : "ok")" @onclick="() => _melding = null">@_melding</div>
+    }
+
+    <div class="mat-balk">
+        <button class="primair" disabled="@_bezig" @onclick="() => _zoekOpen = true">+ Artikel…</button>
+        <button disabled="@(_bezig || Tekorten().Count == 0)" @onclick="AllesNaarBatch"
+                title="Van elk artikel het aantal dat nog nergens besteld of aangevraagd is in de orderbatch zetten, op deze werkorder">
+            Tekort naar de orderbatch@(Tekorten().Count > 0 ? $" ({Tekorten().Count})" : "")
+        </button>
+        <span class="mat-prijsstand">
+            @if (_lijst.BevrorenOp is DateTime op)
+            {
+                <span title="Regels van daarna hebben de prijs van de dag waarop ze zijn toegevoegd">
+                    Prijzen bevroren op @op.ToString("dd-MM-yyyy")@(_lijst.BevrorenDoor.Length > 0 ? " door " + _lijst.BevrorenDoor : "")
+                </span>
+                @if (MagOpheffen)
+                {
+                    @if (_zekerOpheffen)
+                    {
+                        <button class="klein gevaar" disabled="@_bezig" @onclick="HefOp">Ja, bevriezing opheffen</button>
+                        <button class="klein" @onclick="() => _zekerOpheffen = false">Nee</button>
+                    }
+                    else
+                    {
+                        <button class="klein" disabled="@_bezig" @onclick="() => _zekerOpheffen = true"
+                                title="De vastgelegde prijzen weggooien; de prijzen lopen daarna weer mee met de artikelprijs">Bevriezing opheffen…</button>
+                    }
+                }
+            }
+            else
+            {
+                <span title="Zolang de lijst niet bevroren is, toont hij de artikelprijs van dit moment">Prijzen lopen mee met de artikelprijs</span>
+                <button class="klein" disabled="@(_bezig || _lijst.Regels.Count == 0)" @onclick="() => Bevries(false)"
+                        title="Bij opdracht: de prijzen van nu vastleggen als begroting van deze werkorder">Prijzen bevriezen</button>
+            }
+            @if (ProjectWerkorders.Count > 1)
+            {
+                <button class="klein" disabled="@_bezig" @onclick="() => Bevries(true)"
+                        title="De prijzen vastleggen voor alle werkorders van dit project; wat al bevroren is blijft zoals het is">Alle werkorders van dit project bevriezen</button>
+            }
+        </span>
+    </div>
+
+    @if (_lijst.Regels.Count == 0)
+    {
+        <p class="uitleg">Er staat nog niets op de materiaallijst van deze werkorder. Voeg artikelen toe met + Artikel…@(_lijst.NietOpLijst.Count > 0 ? ", of neem hieronder over wat er al besteld is." : ".")</p>
+    }
+    else
+    {
+        <div class="mat-scroll"><table class="kiezer-tabel mat-tabel">
+            <thead>
+                <tr>
+                    <th>Artikel</th><th>Omschrijving</th>
+                    <th class="r" title="Hoeveel er voor deze werkorder nodig is">Nodig</th>
+                    <th class="r" title="In de orderbatch of op een bestelling die nog niet besteld is">Aangevraagd</th>
+                    <th class="r" title="Op een bestelling die besteld is">Besteld</th>
+                    <th class="r" title="Daarvan ontvangen">Binnen</th>
+                    <th class="r" title="Uit de voorraad uitgegeven op deze werkorder">Uit voorraad</th>
+                    <th class="r" title="Nodig, en nog nergens aangevraagd, besteld of uit voorraad gehaald">Tekort</th>
+                    <th>Stand</th>
+                    <th class="r" title="Inkoopprijs per stuk">Prijs</th><th class="r">Totaal</th>
+                    <th>Opmerking</th><th></th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var r in _lijst.Regels)
+                {
+                    var eerste = _lijst.Regels.First(x => x.ArtikelId == r.ArtikelId).Id == r.Id;   // de stand telt per artikel: één keer tonen
+                    var s = _lijst.StandVan(r.ArtikelId);
+                    var nodig = _lijst.Regels.Where(x => x.ArtikelId == r.ArtikelId).Sum(x => x.Aantal);
+                    var tekort = Math.Max(0, nodig - s.Geregeld);
+                    var prijs = _lijst.Prijs(r);
+                    var (stand, klasse) = Stand(nodig, s);
+                    <tr @key="r.Id">
+                        <td class="nr" title="@(r.CodeFabrikant.Length > 0 ? "Code fabrikant: " + r.CodeFabrikant : null)">@r.Code</td>
+                        <td>@r.Omschrijving@if (r.Herkomst.Length > 0) { <span class="mat-herkomst"> · @r.Herkomst</span> }</td>
+                        <td class="r">
+                            @if (r.Bron == "MAN")
+                            {
+                                <input class="mat-aantal r" type="number" min="0" step="any" disabled="@_bezig" value="@Getal(r.Aantal)"
+                                       @onchange="e => ZetAantal(r, e)" title="Nodig voor deze werkorder" />
+                            }
+                            else { @Aantal(r.Aantal) }
+                        </td>
+                        @if (eerste)
+                        {
+                            <td class="r">@Aantal(s.Aangevraagd)</td>
+                            <td class="r">@Aantal(s.Besteld)</td>
+                            <td class="r">@Aantal(s.Binnen)</td>
+                            <td class="r">@Aantal(s.UitVoorraad)</td>
+                            <td class="r">
+                                @if (tekort > 0)
+                                {
+                                    <button class="klein" disabled="@_bezig" @onclick="() => NaarBatch(r, tekort)"
+                                            title="@($"{Aantal(tekort)} × {r.Code} in de orderbatch zetten, op deze werkorder")">@Aantal(tekort) →</button>
+                                }
+                            </td>
+                            <td><span class="mat-stand @klasse">@stand</span></td>
+                        }
+                        else
+                        {
+                            <td colspan="6" class="mat-zelfde">zie hierboven</td>
+                        }
+                        <td class="r" title="@PrijsUitleg(r)">@(prijs is decimal p ? Euro(p) : "—")@(_lijst.NaBevriezen(r) ? " *" : "")</td>
+                        <td class="r">@(prijs is decimal p2 ? Euro(p2 * (decimal)r.Aantal) : "")</td>
+                        <td><input class="mat-opm" maxlength="200" disabled="@_bezig" value="@r.Opmerking" @onchange="e => ZetOpmerking(r, e)" /></td>
+                        <td class="r">
+                            @if (r.Bron == "MAN")
+                            {
+                                @if (_wegId == r.Id)
+                                {
+                                    <button class="klein gevaar" disabled="@_bezig" @onclick="() => Verwijder(r)">Weg</button>
+                                    <button class="klein" @onclick="() => _wegId = null">Nee</button>
+                                }
+                                else
+                                {
+                                    <button class="klein" disabled="@_bezig" title="Van de lijst halen" @onclick="() => _wegId = r.Id">✕</button>
+                                }
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+            <tfoot>
+                <tr>
+                    <td colspan="9">@_lijst.Regels.Count @(_lijst.Regels.Count == 1 ? "regel" : "regels")@(ZonderPrijs > 0 ? $", {ZonderPrijs} zonder prijs" : "")@(_lijst.Regels.Any(_lijst.NaBevriezen) ? " · * toegevoegd na het bevriezen" : "")</td>
+                    <td class="r">Begroot</td><td class="r"><b>@Euro(Totaal)</b></td><td colspan="2"></td>
+                </tr>
+            </tfoot>
+        </table></div>
+    }
+
+    @if (_lijst.NietOpLijst.Count > 0)
+    {
+        <details class="mat-extra" open="@(_lijst.Regels.Count == 0)">
+            <summary>Wel besteld of uitgegeven op deze werkorder, niet op de lijst (@_lijst.NietOpLijst.Count)</summary>
+            <div class="mat-scroll"><table class="kiezer-tabel mat-tabel">
+                <thead>
+                    <tr><th>Artikel</th><th>Omschrijving</th><th class="r">Aangevraagd</th><th class="r">Besteld</th><th class="r">Binnen</th><th class="r">Uit voorraad</th><th></th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var a in _lijst.NietOpLijst)
+                    {
+                        var s = _lijst.StandVan(a.Id);
+                        <tr @key="a.Id">
+                            <td class="nr">@a.Code</td><td>@a.Omschrijving</td>
+                            <td class="r">@Aantal(s.Aangevraagd)</td><td class="r">@Aantal(s.Besteld)</td><td class="r">@Aantal(s.Binnen)</td><td class="r">@Aantal(s.UitVoorraad)</td>
+                            <td class="r"><button class="klein" disabled="@(_bezig || s.Geregeld <= 0)" @onclick="() => NeemOver(a, s)"
+                                                  title="@($"Op de lijst zetten met {Aantal(s.Geregeld)} nodig")">+ Op de lijst</button></td>
+                        </tr>
+                    }
+                </tbody>
+            </table></div>
+            <button class="klein" disabled="@_bezig" @onclick="NeemAllesOver" title="Alles hierboven op de lijst zetten, met als nodig wat er besteld, aangevraagd of uitgegeven is">Alles op de lijst zetten</button>
+        </details>
+    }
+
+    <ArtikelZoekVenster Open="_zoekOpen" Zoek="" Alle="true" Titel="Artikel voor de materiaallijst"
+                        OpGekozen="ArtikelGekozen" OpGesloten="() => _zoekOpen = false" />
+}
+
+@code {
+    [Parameter, EditorRequired] public int WerkorderId { get; set; }
+    /// <summary>Alle werkorders van het project (voor "alle werkorders bevriezen").</summary>
+    [Parameter] public IReadOnlyCollection<int> ProjectWerkorders { get; set; } = Array.Empty<int>();
+    /// <summary>Mag een bevriezing weer opheffen (Directie of budgetverantwoordelijke).</summary>
+    [Parameter] public bool MagOpheffen { get; set; }
+
+    private static readonly CultureInfo Nl = CultureInfo.GetCultureInfo("nl-NL");
+    private MateriaalLijst? _lijst;
+    private string? _laadFout, _melding;
+    private bool _fout, _bezig, _geladen, _zoekOpen, _zekerOpheffen;
+    private int? _wegId;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Repo.Beschikbaar) await Laad();
+    }
+
+    private async Task Laad()
+    {
+        try { _lijst = await Repo.LeesAsync(WerkorderId); _laadFout = null; }
+        catch (Exception ex) { _lijst = null; _laadFout = "Materiaallijst ophalen mislukt: " + ex.Message; }
+        _geladen = true;
+    }
+
+    private decimal Totaal => _lijst!.Regels.Sum(r => (_lijst.Prijs(r) ?? 0) * (decimal)r.Aantal);
+    private int ZonderPrijs => _lijst!.Regels.Count(r => _lijst.Prijs(r) is null);
+
+    private static string Aantal(double n) => Math.Abs(n) < 0.0005 ? "" : n.ToString("0.###", Nl);
+    private static string Getal(double n) => n.ToString("0.###", CultureInfo.InvariantCulture);
+    private static string Euro(decimal b) => b.ToString("€ #,##0.00", Nl);
+
+    /// <summary>Hoe ver het artikel is, in één woord; de klasse geeft de kleur.</summary>
+    private static (string Tekst, string Klasse) Stand(double nodig, MateriaalStand s)
+    {
+        const double e = 0.0005;
+        if (s.Geregeld > nodig + e) return ("te veel", "teveel");
+        if (s.Binnen + s.UitVoorraad >= nodig - e) return ("binnen", "binnen");
+        if (s.Geregeld < nodig - e) return (s.Geregeld > e ? "deels" : "open", "open");
+        return s.Besteld + s.UitVoorraad >= nodig - e ? ("besteld", "besteld") : ("aangevraagd", "aangevraagd");
+    }
+
+    private string PrijsUitleg(MateriaalLijstRegel r)
+    {
+        var lev = r.Leverancier.Length > 0 ? $" ({r.Leverancier})" : "";
+        if (_lijst!.Prijs(r) is null) return "Bij dit artikel is geen prijs bekend";
+        if (_lijst.BevrorenOp is null || r.PrijsVast is null) return "Artikelprijs van nu" + lev;
+        var nu = r.PrijsNu is decimal p && p != r.PrijsVast ? $"; de artikelprijs is nu {Euro(p)}" : "";
+        return (_lijst.NaBevriezen(r) ? $"Toegevoegd na het bevriezen: prijs van {r.PrijsOp:dd-MM-yyyy}" : "Bevroren prijs") + nu;
+    }
+
+    /// <summary>De artikelen met een tekort, met het aantal (naar boven op hele stuks: de orderbatch telt in hele stuks).</summary>
+    private List<(MateriaalLijstRegel Regel, int Aantal)> Tekorten()
+        => _lijst is null ? new() : _lijst.Regels.GroupBy(r => r.ArtikelId)
+            .Select(g => (Regel: g.First(), Tekort: g.Sum(x => x.Aantal) - _lijst.StandVan(g.Key).Geregeld))
+            .Where(x => x.Tekort > 0.0005).Select(x => (x.Regel, (int)Math.Ceiling(x.Tekort - 0.0005))).ToList();
+
+    private async Task Doe(Func<Task> werk, string foutKop, string? klaar = null)
+    {
+        _bezig = true; _wegId = null; _zekerOpheffen = false; _melding = null; _fout = false;
+        try
+        {
+            await werk();
+            await Laad();
+            if (klaar is not null) Toon(klaar, false);
+        }
+        catch (Exception ex) { Toon(foutKop + ": " + ex.Message, true); await Laad(); }
+        finally { _bezig = false; }
+    }
+
+    private async Task ArtikelGekozen(int artikelId)
+    {
+        _zoekOpen = false;
+        await Doe(() => Repo.VoegToeAsync(WerkorderId, artikelId, 1, "", Ik.WerknemerId), "Toevoegen mislukt");
+    }
+
+    private async Task ZetAantal(MateriaalLijstRegel r, ChangeEventArgs e)
+    {
+        if (!double.TryParse(((string?)e.Value ?? "").Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out var n) || n <= 0)
+        { Toon("Vul een aantal groter dan nul in, of haal de regel weg met ✕.", true); await Laad(); return; }
+        await Doe(() => Repo.ZetAantalAsync(r.Id, n, Ik.WerknemerId), "Aantal bewaren mislukt");
+    }
+
+    private Task ZetOpmerking(MateriaalLijstRegel r, ChangeEventArgs e)
+        => Doe(() => Repo.ZetOpmerkingAsync(r.Id, (string?)e.Value ?? "", Ik.WerknemerId), "Opmerking bewaren mislukt");
+
+    private Task Verwijder(MateriaalLijstRegel r) => Doe(() => Repo.VerwijderAsync(r.Id), "Weghalen mislukt");
+
+    private Task NeemOver(MateriaalArtikel a, MateriaalStand s)
+        => Doe(() => Repo.VoegToeAsync(WerkorderId, a.Id, s.Geregeld, "", Ik.WerknemerId), "Toevoegen mislukt");
+
+    private Task NeemAllesOver() => Doe(async () =>
+    {
+        foreach (var a in _lijst!.NietOpLijst)
+            if (_lijst.StandVan(a.Id).Geregeld is > 0 and var n) await Repo.VoegToeAsync(WerkorderId, a.Id, n, "", Ik.WerknemerId);
+    }, "Overnemen mislukt");
+
+    private Task NaarBatch(MateriaalLijstRegel r, double tekort) => ZetInBatch(new() { (r, (int)Math.Ceiling(tekort - 0.0005)) });
+    private Task AllesNaarBatch() => ZetInBatch(Tekorten());
+
+    private async Task ZetInBatch(List<(MateriaalLijstRegel Regel, int Aantal)> wat)
+    {
+        if (wat.Count == 0) return;
+        if (Repo.AlleenGeheugen)
+        {
+            Toon($"Proef: {wat.Count} {(wat.Count == 1 ? "artikel zou" : "artikelen zouden")} nu in de orderbatch komen ({string.Join(", ", wat.Take(5).Select(w => $"{w.Aantal} × {w.Regel.Code}"))}). Er is niets weggeschreven.", false);
+            return;
+        }
+        var n = 0;
+        await Doe(async () =>
+        {
+            foreach (var (regel, aantal) in wat)
+            { await Batch.VoegToeAsync(regel.ArtikelId, aantal, WerkorderId, Ik.WerknemerId, false, "Materiaallijst"); n++; }
+        }, "In de orderbatch zetten mislukt");
+        if (!_fout) Toon($"{n} {(n == 1 ? "artikel" : "artikelen")} in de orderbatch gezet (Bestellingen ▸ Orderbatch).", false);
+    }
+
+    private async Task Bevries(bool heleProject)
+    {
+        var welke = heleProject ? ProjectWerkorders : new[] { WerkorderId };
+        var n = 0;
+        await Doe(async () => n = await Repo.BevriesAsync(welke, Ik.WerknemerId), "Bevriezen mislukt");
+        if (!_fout) Toon(heleProject ? $"Prijzen bevroren voor {n} {(n == 1 ? "werkorder" : "werkorders")}; wat al bevroren was is niet veranderd."
+                                     : "De prijzen van deze lijst zijn bevroren.", false);
+    }
+
+    private Task HefOp() => Doe(() => Repo.HefBevriezingOpAsync(WerkorderId), "Opheffen mislukt", "De bevriezing is opgeheven; de prijzen lopen weer mee.");
+
+    private void Toon(string tekst, bool fout) { _melding = tekst; _fout = fout; }
+}

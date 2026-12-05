@@ -5,6 +5,10 @@ app staat hij meestal dezelfde of de volgende werkdag. Ideeën of fouten? Gebrui
 
 Opbouw van een regel: `- **Onderdeel** — Nieuw/Verbeterd/Opgelost: wat er veranderd is (verzoek van …)`.
 
+## 5-12-2026
+
+- **Projecten ▸ werkorder** — Nieuw: het tabblad **Materiaal**, de materiaallijst van de werkorder. Zet er de artikelen op die nodig zijn en je ziet per artikel wat er aangevraagd, besteld, binnen en uit voorraad gehaald is, en wat er nog mist. Het tekort zet je met één klik in de orderbatch. Wat al besteld is maar niet op de lijst staat, neem je over. De lijst rekent met de inkoopprijs van het artikel; met **Prijzen bevriezen** leg je bij opdracht de prijzen vast als begroting. Vullen vanuit Inventor en SEE Electrical volgt (verzoek van Peter)
+
 ## 4-12-2026
 
 - **Planning** — Verbeterd: de Directie kan weer een nieuwe export uit Tom's Planner overzetten (knop **Tom's Planner overzetten…**), ook als de planning al gevuld is. De export vervangt de planning, maar kleuren, koppelingen met project, werkorder of klant en de gekoppelde werknemers blijven staan waar de rij in het bestand terugkomt; de voorvertoning zegt hoeveel (verzoek van Peter)

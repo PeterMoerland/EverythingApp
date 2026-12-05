@@ -6155,6 +6155,35 @@ html[data-thema="donker"] .onderhoud-balk.bijna, html[data-thema="donker"] .onde
 .beweging-tabel th.kol-melding, .beweging-tabel td:last-child { width: 28%; text-align: left; white-space: normal; }
 
 /* Projecten ▸ tab Team (Components/ProjectTeam.razor): per rol een regel met de teamleden als chips */
+/* Projecten > werkorder > tab Materiaal: de materiaallijst met nodig, besteld en binnen */
+.mat-balk { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; margin: .5rem 0; }
+.mat-prijsstand { margin-left: auto; display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; font-size: .92em; }
+.mat-tabel th { text-align: left; white-space: nowrap; font-size: .9em; padding: .3rem .5rem; }
+.mat-tabel td { vertical-align: middle; }
+.mat-tabel td.r { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.mat-tabel tr:hover td { cursor: default; }
+.mat-tabel tfoot td { border-top: 2px solid #d5dae0; border-bottom: 0; padding-top: .4rem; }
+.mat-scroll { overflow-x: auto; }
+.mat-aantal { width: 5rem; }
+.mat-opm { width: 100%; min-width: 8rem; }
+.mat-herkomst, .mat-zelfde { opacity: .65; font-size: .9em; }
+.mat-stand { display: inline-block; padding: .05rem .5rem; border-radius: 999px; border: 1px solid #c9ced6; font-size: .85em; white-space: nowrap; }
+.mat-stand.binnen { border-color: #1e8c35; color: #1e6c2c; background: #e7f3e7; }
+.mat-stand.besteld { border-color: #2a6fc0; color: #1d4f8c; background: #e8f0fb; }
+.mat-stand.aangevraagd { border-color: #8c8c8c; color: #444; background: #f1f1f1; }
+.mat-stand.open { border-color: #e0a43a; color: #6b4300; background: #fff4e0; }
+.mat-stand.teveel { border-color: #7a3fd0; color: #5a2ba3; background: #f1eafc; }
+button.gevaar { border-color: var(--rood); color: var(--rood); }
+.mat-extra { margin-top: 1rem; }
+.mat-extra summary { cursor: pointer; margin-bottom: .4rem; }
+html[data-thema="donker"] .mat-tabel tfoot td { border-top-color: var(--d3); }
+html[data-thema="donker"] .mat-stand { border-color: var(--d3); }
+html[data-thema="donker"] .mat-stand.binnen { background: #17301c; color: #9fd8a9; border-color: #2f6b3a; }
+html[data-thema="donker"] .mat-stand.besteld { background: #16273d; color: #a9c8f0; border-color: #2f5c96; }
+html[data-thema="donker"] .mat-stand.aangevraagd { background: #2a2f36; color: #c8ccd2; border-color: #555b64; }
+html[data-thema="donker"] .mat-stand.open { background: #3a2c12; color: #f3d9a4; border-color: #a87a2a; }
+html[data-thema="donker"] .mat-stand.teveel { background: #2b2140; color: #cdb6f5; border-color: #6b4bb0; }
+
 .team-lijst { display: grid; grid-template-columns: minmax(9rem, max-content) 1fr; border-top: 1px solid var(--rand, #e5e5e5); max-width: 60rem; }
 .team-rol { display: contents; }
 .team-rolnaam, .team-leden { padding: .45rem .5rem; border-bottom: 1px solid var(--rand, #e5e5e5); }

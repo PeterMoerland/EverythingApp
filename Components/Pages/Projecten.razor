@@ -503,6 +503,9 @@
                             <button class="@(tab.Naam == _tabWerkorder ? "actief" : "")"
                                     @onclick="() => _tabWerkorder = tab.Naam">@tab.Naam</button>
                         }
+                        @* de materiaallijst van deze werkorder (stap 1 van projectmaterialen, 5-12-2026) *@
+                        <button class="@(_tabWerkorder == MateriaalTab ? "actief" : "")" @onclick="() => _tabWerkorder = MateriaalTab"
+                                title="Wat er voor deze werkorder nodig is, en wat daarvan besteld en binnen is">@MateriaalTab</button>
                         @* dezelfde knoppen als bij het project, voor wat aan deze werkorder hangt (wens Peter 3-12-2026) *@
                         <span class="pr-knoppen">
                             <button class="klein" disabled="@(_planRijenWo.Count == 0)" @onclick="OpenPlanningWo"
@@ -512,6 +515,13 @@
                         </span>
                     </div>
 
+                    @if (_tabWerkorder == MateriaalTab && _werkbonId is int matWerkorder)
+                    {
+                        <WerkorderMateriaal @key="matWerkorder" WerkorderId="matWerkorder" MagOpheffen="MagBudget"
+                                            ProjectWerkorders="_werkorders.Select(w => w.Id).ToList()" />
+                    }
+                    else
+                    {
                     <DetailMetZij>
                         <Hoofd>
                             <VeldRaster @key="_werkbonId" Tab="HuidigWerkorderTab" Kolommen="_werkorderKolommen" Velden="_werkorderVelden"
@@ -560,6 +570,7 @@
                             }
                         </Zij>
                     </DetailMetZij>
+                    }
 
                     @if (_tabWerkorder == "Doorbelasting")
                     {
@@ -883,6 +894,7 @@
     }
 
     private const string PlanningTab = "Planning";
+    private const string MateriaalTab = "Materiaal";      // tab op de werkorder: Components/WerkorderMateriaal.razor
 
     // ---- knoppen Folder en Planning naast de tabs (wens Peter 3-12-2026) ----
     private const string FolderTab = "Folder";
