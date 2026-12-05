@@ -92,9 +92,9 @@ public class GeheugenMateriaalLijstRepository : IMateriaalLijstRepository
 {
     private sealed class Rij
     {
-        public int Id, WerkorderId, ArtikelId;
+        public int Id, WerkorderId, ArtikelId, ImportId;
         public double Aantal;
-        public string Opmerking = "";
+        public string Opmerking = "", Bron = "MAN", Herkomst = "";
         public decimal? Prijs;
         public DateTime? PrijsOp;
     }
@@ -115,13 +115,38 @@ public class GeheugenMateriaalLijstRepository : IMateriaalLijstRepository
         lock (_rijen)
         {
             rijen = _rijen.Where(r => r.WerkorderId == werkorderId).Select(r => new Rij
-            { Id = r.Id, WerkorderId = r.WerkorderId, ArtikelId = r.ArtikelId, Aantal = r.Aantal, Opmerking = r.Opmerking, Prijs = r.Prijs, PrijsOp = r.PrijsOp }).ToList();
+            { Id = r.Id, WerkorderId = r.WerkorderId, ArtikelId = r.ArtikelId, Aantal = r.Aantal, Opmerking = r.Opmerking, Prijs = r.Prijs, PrijsOp = r.PrijsOp,
+              Bron = r.Bron, Herkomst = r.Herkomst }).ToList();
             bevroren = _bevroren.TryGetValue(werkorderId, out var b) ? b : null;
         }
         var stand = await _echt.StandAsync(werkorderId);
         var artikelen = await _echt.ArtikelenAsync(rijen.Select(r => r.ArtikelId).Concat(stand.Keys));
         return MySqlMateriaalLijstRepository.Bouw(werkorderId, bevroren, bevroren is null ? "" : "jou (proef)",
-            rijen.Select(r => (r.Id, r.ArtikelId, r.Aantal, "MAN", "", r.Opmerking, r.Prijs, r.PrijsOp)), stand, artikelen);
+            rijen.Select(r => (r.Id, r.ArtikelId, r.Aantal, r.Bron, r.Herkomst, r.Opmerking, r.Prijs, r.PrijsOp)), stand, artikelen);
+    }
+
+    /// <summary>
+    /// De regels van een goedgekeurde import op de lijst zetten en die van de vorige versies weghalen (voor de
+    /// geheugen-import). Op een bevroren lijst houdt een artikel dat er al stond zijn prijs; een nieuw artikel krijgt die van nu.
+    /// </summary>
+    public async Task VervangImportAsync(int werkorderId, int importId, string bron, IReadOnlyCollection<int> vorige,
+                                         IReadOnlyList<(int ArtikelId, double Aantal, string Herkomst)> regels)
+    {
+        var artikelen = await _echt.ArtikelenAsync(regels.Select(r => r.ArtikelId));
+        lock (_rijen)
+        {
+            var oud = _rijen.Where(r => r.ImportId != 0 && vorige.Contains(r.ImportId) && r.PrijsOp is not null)
+                            .GroupBy(r => r.ArtikelId).ToDictionary(g => g.Key, g => (g.First().Prijs, g.First().PrijsOp));
+            _rijen.RemoveAll(r => r.ImportId != 0 && vorige.Contains(r.ImportId));
+            var vast = _bevroren.ContainsKey(werkorderId);
+            foreach (var (artikel, aantal, herkomst) in regels)
+            {
+                var houdt = oud.TryGetValue(artikel, out var o);
+                _rijen.Add(new Rij { Id = _volgend++, WerkorderId = werkorderId, ArtikelId = artikel, Aantal = aantal, Bron = bron, Herkomst = herkomst, ImportId = importId,
+                                     Prijs = houdt ? o.Prijs : vast ? artikelen.GetValueOrDefault(artikel)?.Prijs : null,
+                                     PrijsOp = houdt ? o.PrijsOp : vast ? DateTime.Now : null });
+            }
+        }
     }
 
     public async Task VoegToeAsync(int werkorderId, int artikelId, double aantal, string opmerking, int? door)
@@ -130,7 +155,7 @@ public class GeheugenMateriaalLijstRepository : IMateriaalLijstRepository
         var prijs = (await _echt.ArtikelenAsync(new[] { artikelId })).GetValueOrDefault(artikelId)?.Prijs;
         lock (_rijen)
         {
-            var al = _rijen.FirstOrDefault(r => r.WerkorderId == werkorderId && r.ArtikelId == artikelId);
+            var al = _rijen.FirstOrDefault(r => r.WerkorderId == werkorderId && r.ArtikelId == artikelId && r.Bron == "MAN");
             if (al is not null) { al.Aantal += aantal; return; }
             var vast = _bevroren.ContainsKey(werkorderId);
             _rijen.Add(new Rij { Id = _volgend++, WerkorderId = werkorderId, ArtikelId = artikelId, Aantal = aantal, Opmerking = opmerking.Trim(),
@@ -153,7 +178,7 @@ public class GeheugenMateriaalLijstRepository : IMateriaalLijstRepository
 
     public Task VerwijderAsync(int regelId)
     {
-        lock (_rijen) _rijen.RemoveAll(r => r.Id == regelId);
+        lock (_rijen) _rijen.RemoveAll(r => r.Id == regelId && r.Bron == "MAN");
         return Task.CompletedTask;
     }
 
@@ -202,7 +227,7 @@ public class MySqlMateriaalLijstRepository : IMateriaalLijstRepository
     /// </summary>
     private const string Inkoop = "COALESCE(s.`PrijsPerVE`, 0) * (1 - COALESCE(s.`Korting`, 0)) / IF(COALESCE(s.`StuksPerVE`, 0) = 0, 1, s.`StuksPerVE`)";
     private const string Voorkeur = " ORDER BY (COALESCE(s.`PreferedSupplier`, 0) <> 0) DESC, " + Inkoop + " DESC LIMIT 1";
-    private const string PrijsNu =
+    internal const string PrijsNu =
         "COALESCE((SELECT TRUNCATE(" + Inkoop + ", 3) FROM `ArtikelSupplier` s WHERE s.`ArtikelID` = a.`ArtikelID`" + Voorkeur + "), " +
         "         NULLIF(a.`VastgesteldeKostprijs`, 0), NULLIF(a.`SchattingsKostprijsStuk`, 0))";
 

@@ -7,6 +7,7 @@ Opbouw van een regel: `- **Onderdeel** — Nieuw/Verbeterd/Opgelost: wat er vera
 
 ## 5-12-2026
 
+- **Projecten ▸ werkorder ▸ Materiaal** — Nieuw: de materiaallijst vullen **uit Inventor** (een export van de knop Stuklijst) en **uit SEE Electrical** (het .sep-bestand). Je krijgt eerst een concept te zien: wat er nieuw is, meer of minder wordt of vervalt ten opzichte van de vorige keer. Wat nog geen artikel heeft, koppel je aan een artikel (de code wordt onthouden) of negeer je. Pas na **Goedkeuren** verandert de lijst; handmatige regels blijven altijd staan. Opnieuw inlezen na een wijziging geeft een volgende versie. Zit een samenstelling vaker in de werkorder, vul dan het aantal keer in. Per artikel klap je uit in welke sub-assemblage of kast het zit (verzoek van Peter)
 - **Projecten ▸ werkorder** — Nieuw: het tabblad **Materiaal**, de materiaallijst van de werkorder. Zet er de artikelen op die nodig zijn en je ziet per artikel wat er aangevraagd, besteld, binnen en uit voorraad gehaald is, en wat er nog mist. Het tekort zet je met één klik in de orderbatch. Wat al besteld is maar niet op de lijst staat, neem je over. De lijst rekent met de inkoopprijs van het artikel; met **Prijzen bevriezen** leg je bij opdracht de prijzen vast als begroting. Vullen vanuit Inventor en SEE Electrical volgt (verzoek van Peter)
 
 ## 4-12-2026

@@ -6174,6 +6174,18 @@ html[data-thema="donker"] .onderhoud-balk.bijna, html[data-thema="donker"] .onde
 .mat-stand.open { border-color: #e0a43a; color: #6b4300; background: #fff4e0; }
 .mat-stand.teveel { border-color: #7a3fd0; color: #5a2ba3; background: #f1eafc; }
 button.gevaar { border-color: var(--rood); color: var(--rood); }
+.mat-tabel tr.mat-deel td { background: #f7f8fa; font-size: .92em; border-bottom-color: #eceef1; }
+.mat-klap { min-width: 3.6rem; text-align: right; }
+.mat-bronnen { opacity: .65; font-size: .9em; }
+/* het venster om uit Inventor of SEE Electrical te vullen */
+.povenster.mat-venster { width: min(76rem, 96vw); display: flex; flex-direction: column; }
+.mat-zoek { width: 100%; margin: .2rem 0 .6rem; }
+.mat-importkop { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .6rem; margin-bottom: .4rem; }
+.mat-importkop label { display: flex; align-items: center; gap: .4rem; }
+.mat-telling { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; margin: .3rem 0 .5rem; }
+.mat-telling label { margin-left: auto; font-size: .92em; }
+.mat-voetmidden { margin-right: auto; font-size: .92em; opacity: .8; }
+html[data-thema="donker"] .mat-tabel tr.mat-deel td { background: var(--d1); border-bottom-color: var(--d3); }
 .mat-extra { margin-top: 1rem; }
 .mat-extra summary { cursor: pointer; margin-bottom: .4rem; }
 html[data-thema="donker"] .mat-tabel tfoot td { border-top-color: var(--d3); }

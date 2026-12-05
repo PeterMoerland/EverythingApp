@@ -224,10 +224,19 @@ if (liveDb)
     builder.Services.AddSingleton<IProjectBudgetRepository>(_ => new MySqlProjectBudgetRepository(cs!));
     // Materiaallijst per werkorder (Materiaallijst_MariaDB.sql); lokaal testen zonder te schrijven: Materiaal__Geheugen=true
     // (de lijst alleen in het geheugen; artikelen, prijzen en bestellingen worden echt gelezen)
+    // De imports uit Inventor en SEE Electrical (Materiaallijst_Import_MariaDB.sql) gaan in dezelfde modus mee.
     if (builder.Configuration.GetValue<bool>("Materiaal:Geheugen"))
-        builder.Services.AddSingleton<IMateriaalLijstRepository>(_ => new GeheugenMateriaalLijstRepository(new MySqlMateriaalLijstRepository(cs!)));
+    {
+        var echtMateriaal = new MySqlMateriaalLijstRepository(cs!);
+        var proefMateriaal = new GeheugenMateriaalLijstRepository(echtMateriaal);
+        builder.Services.AddSingleton<IMateriaalLijstRepository>(proefMateriaal);
+        builder.Services.AddSingleton<IMateriaalImportRepository>(new GeheugenMateriaalImportRepository(proefMateriaal, echtMateriaal, new MySqlMateriaalImportRepository(cs!)));
+    }
     else
+    {
         builder.Services.AddSingleton<IMateriaalLijstRepository>(_ => new MySqlMateriaalLijstRepository(cs!));
+        builder.Services.AddSingleton<IMateriaalImportRepository>(_ => new MySqlMateriaalImportRepository(cs!));
+    }
     // Projectteam; lokaal testen zonder in ProjectTeam te schrijven: ProjectTeam__Geheugen=true (rollen en namen wel echt)
     if (builder.Configuration.GetValue<bool>("ProjectTeam:Geheugen"))
         builder.Services.AddSingleton<IProjectTeamRepository>(sp => new GeheugenProjectTeamRepository(new MySqlProjectTeamRepository(cs!), sp.GetRequiredService<IProjectRepository>()));
@@ -285,6 +294,7 @@ else
     builder.Services.AddSingleton<IBroodjesRepository, GeenBroodjesRepository>();
     builder.Services.AddSingleton<IProjectBudgetRepository, GeenProjectBudgetRepository>();
     builder.Services.AddSingleton<IMateriaalLijstRepository, GeenMateriaalLijstRepository>();
+    builder.Services.AddSingleton<IMateriaalImportRepository, GeenMateriaalImportRepository>();
     builder.Services.AddSingleton<IProjectTeamRepository, GeenProjectTeamRepository>();
     builder.Services.AddSingleton<IPakbonRepository, GeenPakbonRepository>();
     builder.Services.AddSingleton<IOfferteRepository, GeenOfferteRepository>();

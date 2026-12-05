@@ -1,0 +1,331 @@
+@inject IMateriaalImportRepository Repo
+@inject IMateriaalLijstRepository Lijst
+@inject InventorBoom Boom
+@inject SeeElectricalLezer Lezer
+@inject HuidigeGebruiker Ik
+@inject ILogger<MateriaalImportVenster> Log
+@using System.Globalization
+
+@* De materiaallijst van een werkorder vullen vanuit Inventor of SEE Electrical (stap 2 van projectmaterialen, 5-12-2026).
+   Eerst kiezen (een export uit Inventor, of een .sep-bestand), dan het concept: wat nog geen artikel heeft koppelen of
+   negeren, het verschil met de vorige versie bekijken, en goedkeuren. Pas bij goedkeuren verandert de lijst.
+
+   Gebruik: <MateriaalImportVenster WerkorderId="..." Bron="INV|SEE" ImportId="..." Sluiten="..." />
+   Bron gezet = kiezen; ImportId gezet = een concept dat er al staat verder afmaken; beide leeg = venster dicht. *@
+
+@if (Bron is not null || ImportId is not null)
+{
+    <div class="cmdk-overlay voorbeeld-laag midden">
+        <div class="povenster mat-venster" @onclick:stopPropagation>
+            <header class="bijlagekop">
+                <h2>@Titel</h2>
+                <button class="klein" disabled="@_bezig" @onclick="Dicht">✕</button>
+            </header>
+
+            <div class="povenster-inhoud">
+                @if (_melding is not null)
+                {
+                    <div class="melding @(_fout ? "fout" : "ok")" @onclick="() => _melding = null">@_melding</div>
+                }
+
+                @if (_c is null && _importId is null && Bron == "INV")
+                {
+                    <p class="uitleg">Kies de export uit Inventor (knop Stuklijst in de add-in). Alleen wat je inkoopt of laat maken komt op de lijst; de sub-assemblage waar het in zit wordt erbij onthouden.</p>
+                    <input class="mat-zoek" placeholder="Zoek op samenstelling, artikel of naam…" @bind="_zoek" @bind:event="oninput" disabled="@_bezig" />
+                    @if (_exports is null) { <p class="uitleg">Laden…</p> }
+                    else if (_exports.Count == 0) { <p class="uitleg">Er zijn nog geen exports uit Inventor.</p> }
+                    else
+                    {
+                        <table class="kiezer-tabel">
+                            <thead><tr><th>Samenstelling</th><th>Artikel</th><th>Commentaar</th><th>Door</th><th>Op</th><th class="r">Regels</th></tr></thead>
+                            <tbody>
+                                @foreach (var e in _exports.Where(Past).Take(100))
+                                {
+                                    <tr @key="e.Id" @onclick="() => KiesExport(e)" title="Deze export inlezen als concept">
+                                        <td class="nr">@e.Samenstelling</td><td>@e.Artikel</td><td>@e.Commentaar</td><td>@e.Door</td>
+                                        <td>@e.Op?.ToString("dd-MM-yyyy HH:mm")</td><td class="r">@e.Regels</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    }
+                }
+                else if (_c is null && _importId is null && Bron == "SEE")
+                {
+                    <p class="uitleg">Kies het projectbestand van SEE Electrical (<code>.sep</code>). De stuklijst wordt per type en plek ingelezen; het artikel wordt gezocht op het type (alias, artikelcode of code van de fabrikant). Het bestand zelf wordt niet bewaard.</p>
+                    @if (!Lezer.Ingesteld)
+                    {
+                        <p class="kiezer-info">Het wachtwoord van SEE Electrical is nog niet ingesteld (appsettings.json, SeeElectrical:Wachtwoord).</p>
+                    }
+                    else
+                    {
+                        <label class="see-vlak @(_bezig ? "bezig" : "")">
+                            <InputFile @key="_ronde" OnChange="KiesBestand" accept=".sep" disabled="@_bezig" />
+                            <span class="see-vlak-tekst">@(_bezig ? _stand : "📂 Klik om een .sep-bestand te kiezen, of sleep het hierheen")</span>
+                        </label>
+                    }
+                }
+                else if (_c is null)
+                {
+                    <p class="uitleg">@(_bezig ? _stand : "Dit concept bestaat niet meer.")</p>
+                }
+                else
+                {
+                    var open = _c.NogKoppelen;
+                    <div class="mat-importkop">
+                        <span>
+                            @(_c.Vorige is { } v ? $"Vervangt versie {v.Versie} van {v.Op:dd-MM-yyyy}" + (v.Door.Length > 0 ? $" ({v.Door})" : "") : "Eerste keer op deze werkorder")
+                            · @_c.Regels.Count regels in de bron
+                        </span>
+                        <label title="Hoe vaak deze samenstelling in de werkorder zit; alle aantallen gaan maal dit getal">
+                            Aantal keer
+                            <input class="mat-aantal r" type="number" min="0" step="any" disabled="@_bezig" value="@_c.Import.Factor.ToString("0.###", CultureInfo.InvariantCulture)" @onchange="ZetFactor" />
+                        </label>
+                    </div>
+
+                    @if (open.Count > 0)
+                    {
+                        <h3 class="wn-kop">Nog koppelen (@open.Count)</h3>
+                        <p class="uitleg">Deze regels hebben geen artikel. Koppel ze aan een artikel (de code wordt als alias onthouden, dus de volgende keer gaat het vanzelf) of negeer ze. Goedkeuren kan daarna.</p>
+                        <table class="kiezer-tabel mat-tabel">
+                            <thead><tr><th>Code</th><th>Omschrijving</th><th class="r">Aantal</th><th>Waar</th><th></th></tr></thead>
+                            <tbody>
+                                @foreach (var g in open)
+                                {
+                                    <tr @key="g.Key">
+                                        <td class="nr">@g.Key</td><td>@g.First().Omschrijving</td><td class="r">@Aantal(g.Sum(x => x.Aantal))</td>
+                                        <td class="mat-herkomst">@Waar(g)</td>
+                                        <td class="r">
+                                            <button class="klein" disabled="@_bezig" @onclick="() => _zoekCode = g.Key">Koppel aan artikel…</button>
+                                            <button class="klein" disabled="@_bezig" @onclick="() => Negeer(g.Key, true)" title="Telt niet mee op de materiaallijst; bij een volgende versie weer genegeerd">Negeer</button>
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                        <button class="klein" disabled="@_bezig" @onclick="() => Negeer(null, true)">Alles hierboven negeren</button>
+                    }
+
+                    <h3 class="wn-kop">Wat er verandert</h3>
+                    <p class="mat-telling">
+                        @foreach (var (soort, n) in Telling())
+                        {
+                            <span class="mat-stand @Klasse(soort)">@n @soort</span>
+                        }
+                        @if (_c.Verschil.Count == 0) { <span class="uitleg">Er komt niets op de lijst.</span> }
+                        @if (_c.Verschil.Any(x => x.Soort == "gelijk"))
+                        {
+                            <label><input type="checkbox" @bind="_ookGelijk" /> ook tonen wat gelijk blijft</label>
+                        }
+                    </p>
+                    @if (_c.Verschil.Any(Toon))
+                    {
+                        <table class="kiezer-tabel mat-tabel">
+                            <thead><tr><th>Artikel</th><th>Omschrijving</th><th class="r">Was</th><th class="r">Wordt</th><th></th></tr></thead>
+                            <tbody>
+                                @foreach (var x in _c.Verschil.Where(Toon))
+                                {
+                                    <tr @key="x.ArtikelId">
+                                        <td class="nr">@x.Code</td><td>@x.Omschrijving</td><td class="r">@Aantal(x.Was)</td><td class="r">@Aantal(x.Wordt)</td>
+                                        <td><span class="mat-stand @Klasse(x.Soort)">@x.Soort</span></td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    }
+
+                    @if (_c.Genegeerd.Count > 0)
+                    {
+                        <details class="mat-extra">
+                            <summary>Genegeerd (@_c.Genegeerd.Count)</summary>
+                            <table class="kiezer-tabel mat-tabel">
+                                <tbody>
+                                    @foreach (var g in _c.Genegeerd)
+                                    {
+                                        <tr @key="g.Key">
+                                            <td class="nr">@g.Key</td><td>@g.First().Omschrijving</td><td class="r">@Aantal(g.Sum(x => x.Aantal))</td>
+                                            <td class="r"><button class="klein" disabled="@_bezig" @onclick="() => Negeer(g.Key, false)">Toch meetellen</button></td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </details>
+                    }
+                }
+            </div>
+
+            @if (_c is not null)
+            {
+                <footer class="kiezer-voet">
+                    <button class="gevaar" disabled="@_bezig" @onclick="GooiWeg" title="Dit concept weggooien; de lijst verandert niet">Concept weggooien</button>
+                    <span class="mat-voetmidden">@(_c.NogKoppelen.Count > 0 ? MySqlMateriaalImportRepository.EerstKoppelen : "De lijst verandert pas bij goedkeuren.")</span>
+                    <button disabled="@_bezig" @onclick="Dicht" title="Het concept blijft staan; je maakt het later af">Later verder</button>
+                    <button class="primair" disabled="@(_bezig || _c.NogKoppelen.Count > 0)" @onclick="Goedkeuren">Goedkeuren</button>
+                </footer>
+            }
+        </div>
+    </div>
+
+    <ArtikelZoekVenster Open="_zoekCode is not null" Zoek="@(_zoekCode ?? string.Empty)" Alle="true" Titel="@($"Artikel voor {_zoekCode}")"
+                        OpGekozen="Koppel" OpGesloten="() => _zoekCode = null" />
+}
+
+@code {
+    [Parameter, EditorRequired] public int WerkorderId { get; set; }
+    /// <summary>INV of SEE: een nieuwe import beginnen.</summary>
+    [Parameter] public string? Bron { get; set; }
+    /// <summary>Een concept dat er al staat verder afmaken.</summary>
+    [Parameter] public int? ImportId { get; set; }
+    [Parameter] public EventCallback Sluiten { get; set; }
+
+    private const long MaxBytes = 1024L * 1024 * 1024;
+    private static readonly CultureInfo Nl = CultureInfo.GetCultureInfo("nl-NL");
+
+    private MateriaalConcept? _c;
+    private int? _importId;
+    private List<InventorExport>? _exports;
+    private string _zoek = "", _stand = "";
+    private string? _melding, _zoekCode;
+    private bool _fout, _bezig, _ookGelijk;
+    private int _ronde;
+    private (string?, int?) _voor;
+
+    private string Titel => _c is { } c ? $"{c.Import.BronNaam} · {c.Import.Naam} · versie {c.Import.Versie} (concept)"
+                          : Bron == "SEE" ? "Materiaallijst vullen uit SEE Electrical" : "Materiaallijst vullen uit Inventor";
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_voor == (Bron, ImportId)) return;
+        _voor = (Bron, ImportId);
+        _c = null; _importId = ImportId; _melding = null; _zoek = ""; _exports = null; _zoekCode = null; _ookGelijk = false;
+        if (ImportId is int id) await Laad(id);
+        else if (Bron == "INV")
+        {
+            try { _exports = await Boom.ExportsAsync(); }
+            catch (Exception ex) { _exports = new(); Meld("Exports ophalen mislukt: " + ex.Message, true); }
+        }
+    }
+
+    private async Task Laad(int id)
+    {
+        try { _c = await Repo.ConceptAsync(id); _importId = id; }
+        catch (Exception ex) { _c = null; Meld("Concept ophalen mislukt: " + ex.Message, true); }
+    }
+
+    private bool Past(InventorExport e)
+        => _zoek.Split(' ', StringSplitOptions.RemoveEmptyEntries).All(w => (e.Samenstelling + " " + e.Artikel + " " + e.Commentaar + " " + e.Door).Contains(w, StringComparison.OrdinalIgnoreCase));
+
+    private static string Aantal(double n) => Math.Abs(n) < 0.0005 ? "" : n.ToString("0.###", Nl);
+    private static string Waar(IEnumerable<MateriaalImportRegel> g)
+    {
+        var plekken = g.Select(x => x.Herkomst).Where(h => h.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        return string.Join(", ", plekken.Take(3)) + (plekken.Count > 3 ? $" en {plekken.Count - 3} meer" : "");
+    }
+    private static string Klasse(string soort) => soort switch { "nieuw" => "besteld", "meer" => "open", "minder" => "open", "vervalt" => "teveel", _ => "aangevraagd" };
+    private bool Toon(ImportVerschil v) => _ookGelijk || v.Soort != "gelijk";
+    private IEnumerable<(string Soort, int Aantal)> Telling()
+        => new[] { "nieuw", "meer", "minder", "vervalt", "gelijk" }.Select(s => (s, _c!.Verschil.Count(v => v.Soort == s))).Where(x => x.Item2 > 0);
+
+    private async Task Doe(Func<Task> werk, string foutKop)
+    {
+        _bezig = true; _melding = null; _fout = false;
+        try { await werk(); }
+        catch (Exception ex) { Meld(foutKop + ": " + ex.Message, true); }
+        finally { _bezig = false; }
+    }
+
+    private Task KiesExport(InventorExport e) => Doe(async () =>
+    {
+        _stand = "Boom lezen…";
+        var regels = MateriaalImporteren.UitInventor(await Boom.RegelsAsync(e.Id));
+        var naam = e.Samenstelling.Length > 0 ? e.Samenstelling : e.Artikel;
+        await Laad(await Repo.MaakConceptAsync(WerkorderId, "INV", naam, e.Id, regels, Ik.WerknemerId));
+    }, "Inlezen mislukt");
+
+    private async Task KiesBestand(InputFileChangeEventArgs e)
+    {
+        var f = e.File;
+        if (!f.Name.EndsWith(".sep", StringComparison.OrdinalIgnoreCase)) { Meld("Kies een .sep-bestand van SEE Electrical.", true); _ronde++; return; }
+        if (f.Size > MaxBytes) { Meld("Dit bestand is te groot (meer dan 1 GB).", true); _ronde++; return; }
+        var map = Path.Combine(Path.GetTempPath(), "mde-see-electrical");
+        var pad = Path.Combine(map, Guid.NewGuid().ToString("N") + ".sep");
+        await Doe(async () =>
+        {
+            try
+            {
+                Directory.CreateDirectory(map);
+                await using (var uit = File.Create(pad))
+                await using (var bron = f.OpenReadStream(MaxBytes))
+                {
+                    var buffer = new byte[256 * 1024];
+                    long gedaan = 0; var vorige = -1; int n;
+                    while ((n = await bron.ReadAsync(buffer)) > 0)
+                    {
+                        await uit.WriteAsync(buffer.AsMemory(0, n));
+                        gedaan += n;
+                        var pct = (int)(gedaan * 100 / Math.Max(1, f.Size));
+                        if (pct != vorige) { vorige = pct; _stand = $"Bestand ophalen… {pct}% van {f.Size / (1024.0 * 1024):0} MB"; StateHasChanged(); }
+                    }
+                }
+                _stand = "Lezen…"; StateHasChanged();
+                var (o, fout) = await Lezer.LeesAsync(pad, f.Name);
+                if (o is null) throw new InvalidOperationException(fout ?? "Het bestand kon niet gelezen worden.");
+                await Laad(await Repo.MaakConceptAsync(WerkorderId, "SEE", f.Name, null, MateriaalImporteren.UitSee(o), Ik.WerknemerId));
+            }
+            finally
+            {
+                try { if (File.Exists(pad)) File.Delete(pad); } catch { /* tijdelijk bestand; ruimt Windows later op */ }
+            }
+        }, "Inlezen mislukt");
+        _ronde++;
+    }
+
+    private Task ZetFactor(ChangeEventArgs e) => Doe(async () =>
+    {
+        if (!double.TryParse(((string?)e.Value ?? "").Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out var f) || f <= 0)
+            throw new InvalidOperationException("vul een getal groter dan nul in");
+        await Repo.ZetFactorAsync(_importId!.Value, f);
+        await Laad(_importId.Value);
+    }, "Aantal keer bewaren mislukt");
+
+    private async Task Koppel(int artikelId)
+    {
+        var code = _zoekCode; _zoekCode = null;
+        if (code is null || _importId is not int id) return;
+        string? alias = null;
+        await Doe(async () =>
+        {
+            // de code als alias bij het artikel, zodat hij de volgende keer vanzelf gevonden wordt (niet in de geheugenmodus)
+            if (!Lijst.AlleenGeheugen)
+            {
+                try { alias = await Boom.AliasToevoegenAsync(artikelId, code, Ik.WerknemerId); }
+                catch (InvalidOperationException ex) { alias = "Niet als alias onthouden: " + ex.Message; }
+            }
+            await Repo.KoppelAsync(id, code, artikelId);
+            await Laad(id);
+        }, "Koppelen mislukt");
+        if (!_fout) Meld($"{code} is gekoppeld. " + (alias ?? "(Proef: de alias is niet weggeschreven.)"), false);
+    }
+
+    private Task Negeer(string? code, bool negeer) => Doe(async () =>
+    {
+        await Repo.NegeerAsync(_importId!.Value, code, negeer);
+        await Laad(_importId.Value);
+    }, "Negeren mislukt");
+
+    private async Task Goedkeuren()
+    {
+        await Doe(() => Repo.GoedkeurenAsync(_importId!.Value, Ik.WerknemerId), "Goedkeuren mislukt");
+        if (!_fout) await Dicht();
+    }
+
+    private async Task GooiWeg()
+    {
+        await Doe(() => Repo.GooiWegAsync(_importId!.Value), "Weggooien mislukt");
+        if (!_fout) await Dicht();
+    }
+
+    private Task Dicht() => Sluiten.InvokeAsync();
+
+    private void Meld(string tekst, bool fout) { _melding = tekst; _fout = fout; Log.LogDebug("Materiaalimport: {Tekst}", tekst); }
+}

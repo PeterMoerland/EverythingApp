@@ -13,9 +13,16 @@ public record SepComponent(int Id, string Naam, string Code, string Locatie, str
 /// <summary>Een regel van de stuklijst zoals SEE Electrical hem zelf telt (tabel AllTypes), opgeteld per type.</summary>
 public record SepType(string Type, int Aantal, string Omschrijving, string Locaties);
 
+/// <summary>Een regel van de stuklijst van SEE per plek: zoveel van dit type op deze functie en locatie (voor de materiaallijst).</summary>
+public record SepPlek(string Type, string Waar, int Aantal);
+
 /// <summary>Wat er uit een .sep-bestand gelezen is.</summary>
 public record SepOverzicht(string Bestand, string Projectnaam, string Klant, string Omschrijving,
-                           List<SepComponent> Componenten, List<SepType> Stuklijst, int Bladen, int Potentialen);
+                           List<SepComponent> Componenten, List<SepType> Stuklijst, int Bladen, int Potentialen)
+{
+    /// <summary>De stuklijst niet opgeteld: per type en plek (AllTypes).</summary>
+    public List<SepPlek> Plekken { get; init; } = new();
+}
 
 /// <summary>
 /// Leest een projectbestand van SEE Electrical (.sep), proef 3-12-2026 (wens Peter). Een .sep is een Access-database
@@ -164,9 +171,10 @@ public class SeeElectricalLezer(IConfiguration config, ILogger<SeeElectricalLeze
                 var t = Tekst(r[0]); var o = Tekst(r[1]);
                 if (t.Length > 0 && o.Length > 0) omschrijving[t] = o;
             }
-            var stuklijst = Rijen(cn, "SELECT [Type], Device, Location, [Count] FROM AllTypes")
+            var plekken = Rijen(cn, "SELECT [Type], Device, Location, [Count] FROM AllTypes")
                 .Select(r => (Type: Tekst(r[0]), Waar: (Tekst(r[1]) + " " + Tekst(r[2])).Trim(), Aantal: r[3] is DBNull ? 0 : Convert.ToInt32(r[3])))
-                .Where(x => x.Type.Length > 0)
+                .Where(x => x.Type.Length > 0).ToList();
+            var stuklijst = plekken
                 .GroupBy(x => x.Type, StringComparer.OrdinalIgnoreCase)
                 .Select(g => new SepType(g.First().Type, g.Sum(x => x.Aantal), omschrijving.GetValueOrDefault(g.Key, ""),
                     string.Join(", ", g.Where(x => x.Waar.Length > 0).GroupBy(x => x.Waar).Select(w => $"{w.Key} ({w.Sum(x => x.Aantal)})"))))
@@ -175,7 +183,7 @@ public class SeeElectricalLezer(IConfiguration config, ILogger<SeeElectricalLeze
             var aantalBladen = Convert.ToInt32(Rijen(cn, "SELECT COUNT(*) FROM Content").First()[0]);
             return (new SepOverzicht(naam, project.GetValueOrDefault(100010, ""), project.GetValueOrDefault(100020, ""),
                 Regel(project.GetValueOrDefault(100200, "") + " " + project.GetValueOrDefault(100610, "")),
-                componenten, stuklijst, aantalBladen, potentialen), null);
+                componenten, stuklijst, aantalBladen, potentialen) { Plekken = plekken.Select(p => new SepPlek(p.Type, p.Waar, p.Aantal)).ToList() }, null);
         }
     }
 

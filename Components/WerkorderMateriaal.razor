@@ -1,4 +1,5 @@
 @inject IMateriaalLijstRepository Repo
+@inject IMateriaalImportRepository Imports
 @inject IOrderBatchRepository Batch
 @inject HuidigeGebruiker Ik
 @using System.Globalization
@@ -25,6 +26,10 @@ else
 
     <div class="mat-balk">
         <button class="primair" disabled="@_bezig" @onclick="() => _zoekOpen = true">+ Artikel…</button>
+        <button disabled="@(_bezig || !_importKan)" @onclick="() => OpenImport(Inv, null)"
+                title="@(_importKan ? "De lijst vullen of bijwerken uit een export van Inventor" : ImportScript)">Uit Inventor…</button>
+        <button disabled="@(_bezig || !_importKan)" @onclick="() => OpenImport(See, null)"
+                title="@(_importKan ? "De lijst vullen of bijwerken uit een project van SEE Electrical (.sep)" : ImportScript)">Uit SEE Electrical…</button>
         <button disabled="@(_bezig || Tekorten().Count == 0)" @onclick="AllesNaarBatch"
                 title="Van elk artikel het aantal dat nog nergens besteld of aangevraagd is in de orderbatch zetten, op deze werkorder">
             Tekort naar de orderbatch@(Tekorten().Count > 0 ? $" ({Tekorten().Count})" : "")
@@ -85,67 +90,81 @@ else
                 </tr>
             </thead>
             <tbody>
-                @foreach (var r in _lijst.Regels)
+                @foreach (var g in _lijst.Regels.GroupBy(x => x.ArtikelId))
                 {
-                    var eerste = _lijst.Regels.First(x => x.ArtikelId == r.ArtikelId).Id == r.Id;   // de stand telt per artikel: één keer tonen
-                    var s = _lijst.StandVan(r.ArtikelId);
-                    var nodig = _lijst.Regels.Where(x => x.ArtikelId == r.ArtikelId).Sum(x => x.Aantal);
+                    var r = g.First();
+                    var delen = g.ToList();
+                    var enkel = delen.Count == 1 && r.Bron == "MAN";       // één handmatige regel: in de regel zelf te wijzigen
+                    var uit = _uitgeklapt.Contains(g.Key);
+                    var s = _lijst.StandVan(g.Key);
+                    var nodig = delen.Sum(x => x.Aantal);
                     var tekort = Math.Max(0, nodig - s.Geregeld);
-                    var prijs = _lijst.Prijs(r);
+                    var totaal = delen.Sum(x => (_lijst.Prijs(x) ?? 0) * (decimal)x.Aantal);
+                    var metPrijs = delen.Any(x => _lijst.Prijs(x) is not null);
                     var (stand, klasse) = Stand(nodig, s);
-                    <tr @key="r.Id">
+                    <tr @key="g.Key">
                         <td class="nr" title="@(r.CodeFabrikant.Length > 0 ? "Code fabrikant: " + r.CodeFabrikant : null)">@r.Code</td>
-                        <td>@r.Omschrijving@if (r.Herkomst.Length > 0) { <span class="mat-herkomst"> · @r.Herkomst</span> }</td>
+                        <td>@r.Omschrijving</td>
                         <td class="r">
-                            @if (r.Bron == "MAN")
+                            @if (enkel)
                             {
                                 <input class="mat-aantal r" type="number" min="0" step="any" disabled="@_bezig" value="@Getal(r.Aantal)"
                                        @onchange="e => ZetAantal(r, e)" title="Nodig voor deze werkorder" />
                             }
-                            else { @Aantal(r.Aantal) }
-                        </td>
-                        @if (eerste)
-                        {
-                            <td class="r">@Aantal(s.Aangevraagd)</td>
-                            <td class="r">@Aantal(s.Besteld)</td>
-                            <td class="r">@Aantal(s.Binnen)</td>
-                            <td class="r">@Aantal(s.UitVoorraad)</td>
-                            <td class="r">
-                                @if (tekort > 0)
-                                {
-                                    <button class="klein" disabled="@_bezig" @onclick="() => NaarBatch(r, tekort)"
-                                            title="@($"{Aantal(tekort)} × {r.Code} in de orderbatch zetten, op deze werkorder")">@Aantal(tekort) →</button>
-                                }
-                            </td>
-                            <td><span class="mat-stand @klasse">@stand</span></td>
-                        }
-                        else
-                        {
-                            <td colspan="6" class="mat-zelfde">zie hierboven</td>
-                        }
-                        <td class="r" title="@PrijsUitleg(r)">@(prijs is decimal p ? Euro(p) : "—")@(_lijst.NaBevriezen(r) ? " *" : "")</td>
-                        <td class="r">@(prijs is decimal p2 ? Euro(p2 * (decimal)r.Aantal) : "")</td>
-                        <td><input class="mat-opm" maxlength="200" disabled="@_bezig" value="@r.Opmerking" @onchange="e => ZetOpmerking(r, e)" /></td>
-                        <td class="r">
-                            @if (r.Bron == "MAN")
+                            else
                             {
-                                @if (_wegId == r.Id)
-                                {
-                                    <button class="klein gevaar" disabled="@_bezig" @onclick="() => Verwijder(r)">Weg</button>
-                                    <button class="klein" @onclick="() => _wegId = null">Nee</button>
-                                }
-                                else
-                                {
-                                    <button class="klein" disabled="@_bezig" title="Van de lijst halen" @onclick="() => _wegId = r.Id">✕</button>
-                                }
+                                <button class="klein mat-klap" @onclick="() => Klap(g.Key)"
+                                        title="@(uit ? "Inklappen" : "Laten zien waar dit aantal vandaan komt")">@(uit ? "▾" : "▸") @Aantal(nodig)</button>
                             }
                         </td>
+                        <td class="r">@Aantal(s.Aangevraagd)</td>
+                        <td class="r">@Aantal(s.Besteld)</td>
+                        <td class="r">@Aantal(s.Binnen)</td>
+                        <td class="r">@Aantal(s.UitVoorraad)</td>
+                        <td class="r">
+                            @if (tekort > 0)
+                            {
+                                <button class="klein" disabled="@_bezig" @onclick="() => NaarBatch(r, tekort)"
+                                        title="@($"{Aantal(tekort)} × {r.Code} in de orderbatch zetten, op deze werkorder")">@Aantal(tekort) →</button>
+                            }
+                        </td>
+                        <td><span class="mat-stand @klasse">@stand</span></td>
+                        <td class="r" title="@(enkel ? PrijsUitleg(r) : "Gemiddeld over de regels; klap uit voor de prijs per regel")">@(metPrijs && nodig > 0 ? Euro(totaal / (decimal)nodig) : "—")@(delen.Any(_lijst.NaBevriezen) ? " *" : "")</td>
+                        <td class="r">@(metPrijs ? Euro(totaal) : "")</td>
+                        <td>
+                            @if (enkel) { <input class="mat-opm" maxlength="200" disabled="@_bezig" value="@r.Opmerking" @onchange="e => ZetOpmerking(r, e)" /> }
+                            else { <span class="mat-bronnen">@string.Join(" + ", delen.Select(x => x.Bron).Distinct().Select(BronNaam))</span> }
+                        </td>
+                        <td class="r">@if (enkel) { @WegKnop(r) }</td>
                     </tr>
+                    @if (!enkel && uit)
+                    {
+                        @foreach (var d in delen)
+                        {
+                            var p = _lijst.Prijs(d);
+                            <tr @key="d.Id" class="mat-deel">
+                                <td></td>
+                                <td><span class="mat-stand aangevraagd">@BronNaam(d.Bron)</span> @(d.Herkomst.Length > 0 ? d.Herkomst : d.Bron == "MAN" ? "handmatig erbij" : "")</td>
+                                <td class="r">
+                                    @if (d.Bron == "MAN")
+                                    {
+                                        <input class="mat-aantal r" type="number" min="0" step="any" disabled="@_bezig" value="@Getal(d.Aantal)" @onchange="e => ZetAantal(d, e)" />
+                                    }
+                                    else { @Aantal(d.Aantal) }
+                                </td>
+                                <td colspan="6"></td>
+                                <td class="r" title="@PrijsUitleg(d)">@(p is decimal dp ? Euro(dp) : "—")@(_lijst.NaBevriezen(d) ? " *" : "")</td>
+                                <td class="r">@(p is decimal dp2 ? Euro(dp2 * (decimal)d.Aantal) : "")</td>
+                                <td>@if (d.Bron == "MAN") { <input class="mat-opm" maxlength="200" disabled="@_bezig" value="@d.Opmerking" @onchange="e => ZetOpmerking(d, e)" /> }</td>
+                                <td class="r">@if (d.Bron == "MAN") { @WegKnop(d) }</td>
+                            </tr>
+                        }
+                    }
                 }
             </tbody>
             <tfoot>
                 <tr>
-                    <td colspan="9">@_lijst.Regels.Count @(_lijst.Regels.Count == 1 ? "regel" : "regels")@(ZonderPrijs > 0 ? $", {ZonderPrijs} zonder prijs" : "")@(_lijst.Regels.Any(_lijst.NaBevriezen) ? " · * toegevoegd na het bevriezen" : "")</td>
+                    <td colspan="9">@Artikelen @(Artikelen == 1 ? "artikel" : "artikelen")@(ZonderPrijs > 0 ? $", {ZonderPrijs} zonder prijs" : "")@(_lijst.Regels.Any(_lijst.NaBevriezen) ? " · * toegevoegd na het bevriezen" : "")</td>
                     <td class="r">Begroot</td><td class="r"><b>@Euro(Totaal)</b></td><td colspan="2"></td>
                 </tr>
             </tfoot>
@@ -177,6 +196,42 @@ else
         </details>
     }
 
+    @if (_imports.Count > 0)
+    {
+        <h3 class="wn-kop">Ingelezen uit Inventor en SEE Electrical</h3>
+        <div class="mat-scroll"><table class="kiezer-tabel mat-tabel">
+            <thead><tr><th>Bron</th><th>Naam</th><th class="r">Versie</th><th class="r">Aantal keer</th><th>Wanneer</th><th class="r">Regels</th><th></th></tr></thead>
+            <tbody>
+                @foreach (var i in _imports)
+                {
+                    <tr @key="i.Id">
+                        <td>@i.BronNaam</td><td class="nr">@i.Naam</td><td class="r">@i.Versie</td><td class="r">@Aantal(i.Factor)</td>
+                        <td>@i.Op.ToString("dd-MM-yyyy HH:mm")@(i.Door.Length > 0 ? " · " + i.Door : "")</td><td class="r">@i.Regels</td>
+                        <td class="r">
+                            @if (i.Concept)
+                            {
+                                <span class="mat-stand open">concept@(i.Open > 0 ? $", {i.Open} nog koppelen" : "")</span>
+                                <button class="klein" disabled="@_bezig" @onclick="() => OpenImport(null, i.Id)">Verder…</button>
+                            }
+                            else if (_trekInId == i.Id)
+                            {
+                                <button class="klein gevaar" disabled="@_bezig" @onclick="() => TrekIn(i)">Ja, van de lijst halen</button>
+                                <button class="klein" @onclick="() => _trekInId = null">Nee</button>
+                            }
+                            else
+                            {
+                                <button class="klein" disabled="@_bezig" @onclick="() => _trekInId = i.Id"
+                                        title="De regels van deze import van de materiaallijst halen; handmatige regels blijven staan">Intrekken…</button>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table></div>
+    }
+
+    <MateriaalImportVenster WerkorderId="WerkorderId" Bron="@_importBron" ImportId="_importId" Sluiten="ImportDicht" />
+
     <ArtikelZoekVenster Open="_zoekOpen" Zoek="" Alle="true" Titel="Artikel voor de materiaallijst"
                         OpGekozen="ArtikelGekozen" OpGesloten="() => _zoekOpen = false" />
 }
@@ -192,7 +247,13 @@ else
     private MateriaalLijst? _lijst;
     private string? _laadFout, _melding;
     private bool _fout, _bezig, _geladen, _zoekOpen, _zekerOpheffen;
-    private int? _wegId;
+    private int? _wegId, _trekInId, _importId;
+    private string? _importBron;
+    private bool _importKan;
+    private List<MateriaalImport> _imports = new();
+    private readonly HashSet<int> _uitgeklapt = new();
+    private const string Inv = "INV", See = "SEE";
+    private const string ImportScript = "Kan pas nadat Materiaallijst_Import_MariaDB.sql is uitgevoerd";
 
     protected override async Task OnInitializedAsync()
     {
@@ -204,10 +265,40 @@ else
         try { _lijst = await Repo.LeesAsync(WerkorderId); _laadFout = null; }
         catch (Exception ex) { _lijst = null; _laadFout = "Materiaallijst ophalen mislukt: " + ex.Message; }
         _geladen = true;
+        if (_lijst is null) return;
+        try { _importKan = await Imports.AanwezigAsync(); _imports = _importKan ? await Imports.ImportsAsync(WerkorderId) : new(); }
+        catch { _importKan = false; _imports = new(); }
     }
 
+    private int Artikelen => _lijst!.Regels.Select(r => r.ArtikelId).Distinct().Count();
+    private static string BronNaam(string bron) => bron switch { "MAN" => "handmatig", "INV" => "Inventor", "SEE" => "SEE", _ => bron };
+    private void Klap(int artikelId) { if (!_uitgeklapt.Remove(artikelId)) _uitgeklapt.Add(artikelId); }
+
+    private RenderFragment WegKnop(MateriaalLijstRegel r) => __builder =>
+    {
+        @if (_wegId == r.Id)
+        {
+            <button class="klein gevaar" disabled="@_bezig" @onclick="() => Verwijder(r)">Weg</button>
+            <button class="klein" @onclick="() => _wegId = null">Nee</button>
+        }
+        else
+        {
+            <button class="klein" disabled="@_bezig" title="Van de lijst halen" @onclick="() => _wegId = r.Id">✕</button>
+        }
+    };
+
+    private void OpenImport(string? bron, int? importId) { _importBron = bron; _importId = importId; }
+
+    private async Task ImportDicht()
+    {
+        _importBron = null; _importId = null;
+        await Laad();
+    }
+
+    private Task TrekIn(MateriaalImport i) => Doe(() => Imports.TrekInAsync(i.Id), "Intrekken mislukt", $"{i.BronNaam} {i.Naam} is van de lijst gehaald.");
+
     private decimal Totaal => _lijst!.Regels.Sum(r => (_lijst.Prijs(r) ?? 0) * (decimal)r.Aantal);
-    private int ZonderPrijs => _lijst!.Regels.Count(r => _lijst.Prijs(r) is null);
+    private int ZonderPrijs => _lijst!.Regels.Where(r => _lijst.Prijs(r) is null).Select(r => r.ArtikelId).Distinct().Count();
 
     private static string Aantal(double n) => Math.Abs(n) < 0.0005 ? "" : n.ToString("0.###", Nl);
     private static string Getal(double n) => n.ToString("0.###", CultureInfo.InvariantCulture);
@@ -240,7 +331,7 @@ else
 
     private async Task Doe(Func<Task> werk, string foutKop, string? klaar = null)
     {
-        _bezig = true; _wegId = null; _zekerOpheffen = false; _melding = null; _fout = false;
+        _bezig = true; _wegId = null; _trekInId = null; _zekerOpheffen = false; _melding = null; _fout = false;
         try
         {
             await werk();
