@@ -27,17 +27,19 @@
                     @if (_besteld.Count > 0)
                     {
                         <table class="kiezer-tabel ib-besteldtabel">
-                            <thead><tr><th>Datum</th><th>Leverancier</th><th>Bestelnummer</th><th>Omschrijving</th><th class="ib-getal">Aantal</th><th class="ib-getal">Prijs</th><th></th></tr></thead>
+                            <thead><tr><th>PO</th><th>Datum</th><th>Leverancier</th><th>Bestelnummer</th><th>Omschrijving</th><th class="ib-getal">Aantal</th><th class="ib-getal" title="Het regeltotaal van de bestelregel gedeeld door het aantal: de prijs per bestelde eenheid, na korting">Prijs per eenheid</th><th></th></tr></thead>
                             <tbody>
                                 @foreach (var b in _besteld)
                                 {
                                     <tr>
+                                        @* de bestelling zelf, in een eigen tabblad zodat dit formulier blijft staan (wens Peter 7-12-2026) *@
+                                        <td class="of-po"><a href="@($"bestellingen?order={b.OrderId}")" target="_blank" rel="noopener" title="Bestelling PO-@b.OrderId openen in een nieuw tabblad">PO-@b.OrderId ↗</a></td>
                                         <td>@(b.Datum?.ToString("d-M-yyyy"))</td>
                                         <td>@b.Leverancier</td>
                                         <td>@b.Partnummer</td>
                                         <td>@b.Omschrijving</td>
                                         <td class="ib-getal">@b.Aantal.ToString("0.##", Nl) @b.Eenheid</td>
-                                        <td class="ib-getal">€ @b.Prijs.ToString("N2", Nl)</td>
+                                        <td class="ib-getal">€ @b.Prijs.ToString("N2", Nl)@(b.Eenheid.Length > 0 ? $" / {b.Eenheid}" : "")</td>
                                         <td><button class="klein" title="Omschrijving, leverancier, artikelnummer en prijs van deze regel in het formulier zetten" @onclick="() => NeemOver(b)">Overnemen</button></td>
                                     </tr>
                                 }
@@ -48,7 +50,15 @@
                 <div class="wn-velden een-kolom">
                     <div class="wn-veld"><label>MDE-artikelcode</label><input value="@_code" maxlength="45" @oninput="e => _code = (string?)e.Value ?? string.Empty" /></div>
                     <div class="wn-veld"><label>Omschrijving</label><input value="@_omschrijving" maxlength="250" @oninput="e => _omschrijving = (string?)e.Value ?? string.Empty" /></div>
-                    <div class="wn-veld"><label>Code fabrikant</label><input value="@_fabrikant" maxlength="45" @oninput="e => _fabrikant = (string?)e.Value ?? string.Empty" /></div>
+                    <div class="wn-veld">
+                        <label>Code fabrikant</label>
+                        <span class="po-regel">
+                            <input value="@_fabrikant" maxlength="45" @oninput="e => _fabrikant = (string?)e.Value ?? string.Empty" />
+                            @* zoals Code overnemen in de Inventor add-in: het nummer van de leverancier, anders de artikelcode (wens Peter 7-12-2026) *@
+                            <button class="klein" disabled="@(CodeBron.Length == 0)" @onclick="() => _fabrikant = CodeBron"
+                                    title="@(_levNr.Trim().Length > 0 ? "Het artikelnummer bij de leverancier overnemen als code van de fabrikant" : "De MDE-artikelcode overnemen als code van de fabrikant")">Overnemen</button>
+                        </span>
+                    </div>
                     <div class="wn-veld">
                         <label>Merk</label>
                         <MerkKiezer @bind-Waarde="_merk" />
@@ -84,7 +94,14 @@
                     </div>
                     @if (_lev is not null)
                     {
-                        <div class="wn-veld"><label>Artikelnummer bij de leverancier <small>(optioneel)</small></label><input value="@_levNr" maxlength="100" @oninput="e => _levNr = (string?)e.Value ?? string.Empty" /></div>
+                        <div class="wn-veld">
+                            <label>Artikelnummer bij de leverancier <small>(optioneel)</small></label>
+                            <span class="po-regel">
+                                <input value="@_levNr" maxlength="100" @oninput="e => _levNr = (string?)e.Value ?? string.Empty" />
+                                <button class="klein" disabled="@(LevNrBron.Length == 0)" @onclick="() => _levNr = LevNrBron"
+                                        title="@(_fabrikant.Trim().Length > 0 ? "De code van de fabrikant overnemen als artikelnummer bij de leverancier" : "De MDE-artikelcode overnemen als artikelnummer bij de leverancier")">Overnemen</button>
+                            </span>
+                        </div>
                     }
                     <div class="wn-veld">
                         <label>Inkoopprijs per stuk <small>(optioneel)</small></label>
@@ -145,6 +162,19 @@
         _besteld = new(); _besteldStatus = ""; _bezig = false; _groepKiezerOpen = false;
         _ = ZoekBesteld();                              // meteen kijken of deze code al eens besteld is
     }
+
+    /// <summary>Wat "Overnemen" bij Code fabrikant invult: het artikelnummer bij de leverancier, anders de MDE-artikelcode (hooguit 45 tekens).</summary>
+    private string CodeBron
+    {
+        get
+        {
+            var bron = _levNr.Trim().Length > 0 ? _levNr.Trim() : _code.Trim();
+            return bron.Length <= 45 ? bron : bron[..45];
+        }
+    }
+
+    /// <summary>Wat "Overnemen" bij het artikelnummer van de leverancier invult: de code van de fabrikant, anders de MDE-artikelcode.</summary>
+    private string LevNrBron => _fabrikant.Trim().Length > 0 ? _fabrikant.Trim() : _code.Trim();
 
     /// <summary>Een bedrag zoals het getypt is ("12,50", "12.50", "€ 1.250,00"); null = geen geldig bedrag of negatief.</summary>
     private static decimal? LeesPrijs(string tekst)

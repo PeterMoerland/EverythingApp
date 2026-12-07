@@ -3,7 +3,9 @@
    Waarmee vergeleken wordt hangt af van de methode van de regel: Bruto = brutoprijs van de leverancier, Vast en
    Standaard = verkoopprijs project (dat is wat een nieuw artikel op de offerte krijgt). Staat op een Standaard-regel
    precies inkoop × (1 + opslag) (berekend met €), dan telt dat als gelijk; zonder verkoopprijs project wordt daarmee
-   vergeleken. De klantkorting van de regel blijft zoals hij is. *@
+   vergeleken. De klantkorting van de regel blijft zoals hij is.
+   Bovenaan kies je welke groep je ziet: wijkt af, gelijk, zonder prijs bij het artikel, vrije regels, of alles
+   (wens Peter 7-12-2026, vooral om de artikelen zonder prijs te kunnen zien). Bijwerken kan alleen wat afwijkt. *@
 @inject IOfferteRepository Repo
 
 @if (Open)
@@ -15,23 +17,32 @@
                 <button class="klein" @onclick="() => Klaar(false)">✕</button>
             </header>
             <div class="factuurvenster-inhoud">
-                @if (_laden) { <p class="uitleg">De prijzen van @_aantalArtikel @(_aantalArtikel == 1 ? "artikel" : "artikelen") ophalen…</p> }
-                else if (_fout is not null) { <p class="melding fout">@_fout</p> }
+                @if (_laden) { <p class="uitleg">De prijzen van @_rijen.Count(r => r.Soort != Vrij) @(_rijen.Count(r => r.Soort != Vrij) == 1 ? "artikel" : "artikelen") ophalen…</p> }
                 else
                 {
-                    <p class="uitleg">
-                        @_aantalArtikel @(_aantalArtikel == 1 ? "regel" : "regels") met een artikel vergeleken:
-                        <strong>@_afwijkingen.Count @(_afwijkingen.Count == 1 ? "wijkt" : "wijken") af</strong>, @_gelijk gelijk@(_zonderPrijs > 0 ? $", {_zonderPrijs} zonder prijs bij het artikel" : "")@(_vrij > 0 ? $"; {_vrij} vrije {(_vrij == 1 ? "regel" : "regels")} zonder artikel niet vergeleken" : "").
-                    </p>
-                    @if (_afwijkingen.Count > 0)
+                    @if (_fout is not null) { <p class="melding fout">@_fout</p> }
+                    <div class="wn-tabs of-controle-filter">
+                        @FilterKnop(Afwijkt, "Wijkt af", "De prijs op de offerte is anders dan de prijs van het artikel nu")
+                        @FilterKnop(Gelijk, "Gelijk", "De prijs op de offerte is de prijs van het artikel")
+                        @FilterKnop(ZonderPrijs, "Zonder prijs", "Het artikel heeft geen prijs om mee te vergelijken")
+                        @FilterKnop(Vrij, "Vrije regels", "Regels zonder artikel; die worden niet vergeleken")
+                        @FilterKnop(Alles, "Alles", "Alle materiaalregels van de offerte")
+                    </div>
+                    @if (Zichtbaar.Count == 0)
                     {
+                        <p class="uitleg">Geen regels in deze groep.</p>
+                    }
+                    else
+                    {
+                        var kiesbaar = Bewerkbaar && Zichtbaar.Any(a => a.Soort == Afwijkt);
                         <div class="of-controle-scroll"><table class="kiezer-tabel of-controle">
                             <thead>
                                 <tr>
-                                    <th>@if (Bewerkbaar) { <input type="checkbox" checked="@(_afwijkingen.All(a => a.Kies))" @onchange="e => KiesAlles(e.Value is bool b && b)" title="Alles aan of uit" /> }</th>
+                                    <th>@if (kiesbaar) { <input type="checkbox" checked="@(Afwijkingen.All(a => a.Kies))" @onchange="e => KiesAlles(e.Value is bool b && b)" title="Alles wat afwijkt aan of uit" /> }</th>
+                                    <th class="r" title="MDE-nummer van het artikel">MDE</th>
                                     <th>Artikelnr</th><th>Omschrijving</th>
                                     <th class="r">Aantal</th>
-                                    <th title="Waarmee de prijs vergeleken is">Vergeleken met</th>
+                                    <th title="Waarmee de prijs vergeleken is, of waarom er niet vergeleken is">Vergeleken met</th>
                                     <th class="r">Op de offerte</th>
                                     <th class="r">Artikel nu</th>
                                     <th class="r">Verschil</th>
@@ -39,29 +50,42 @@
                                 </tr>
                             </thead>
                             <tbody>
-                                @foreach (var a in _afwijkingen)
+                                @foreach (var a in Zichtbaar)
                                 {
-                                    <tr @key="a.Regel.Id">
-                                        <td>@if (Bewerkbaar) { <input type="checkbox" checked="@a.Kies" @onchange="e => a.Kies = e.Value is bool b && b" /> }</td>
+                                    <tr @key="a.Regel">
+                                        <td>@if (Bewerkbaar && a.Soort == Afwijkt) { <input type="checkbox" checked="@a.Kies" @onchange="e => a.Kies = e.Value is bool b && b" /> }</td>
+                                        <td class="r">@a.Regel.ArtikelId</td>
                                         <td class="nr">@a.Regel.ArtikelNr</td>
                                         <td>@a.Regel.Omschrijving</td>
                                         <td class="r">@a.Regel.Aantal.ToString("0.##", Nl)</td>
-                                        <td>@a.Bron</td>
+                                        <td class="@(a.Soort is ZonderPrijs or Vrij ? "of-controle-geen" : "")">@a.Bron</td>
                                         <td class="r">@Geld(a.Regel.Prijs)</td>
-                                        <td class="r"><strong>@Geld(a.Nieuw)</strong></td>
-                                        <td class="r @(a.Verschil > 0 ? "of-duurder" : "of-goedkoper")">@Teken(a.Verschil)@(a.Regel.Prijs != 0 ? $" ({Teken(a.Verschil / a.Regel.Prijs * 100, "0.#")}%)" : "")</td>
-                                        <td class="r">@Teken(a.OpTotaal)</td>
+                                        @if (a.Soort == Afwijkt)
+                                        {
+                                            <td class="r"><strong>@Geld(a.Nieuw)</strong></td>
+                                            <td class="r @(a.Verschil > 0 ? "of-duurder" : "of-goedkoper")">@Teken(a.Verschil)@(a.Regel.Prijs != 0 ? $" ({Teken(a.Verschil / a.Regel.Prijs * 100, "0.#")}%)" : "")</td>
+                                            <td class="r">@Teken(a.OpTotaal)</td>
+                                        }
+                                        else
+                                        {
+                                            <td class="r">@(a.Soort == Gelijk ? Geld(a.Nieuw) : "—")</td>
+                                            <td class="r"></td>
+                                            <td class="r"></td>
+                                        }
                                     </tr>
                                 }
                             </tbody>
-                            <tfoot>
-                                <tr>
-                                    <td colspan="8">@(Bewerkbaar ? $"{Gekozen.Count} van {_afwijkingen.Count} aangevinkt" : "")</td>
-                                    <td class="r"><strong>@Teken((Bewerkbaar ? Gekozen : _afwijkingen).Sum(a => a.OpTotaal))</strong></td>
-                                </tr>
-                            </tfoot>
+                            @if (Afwijkingen.Count > 0 && Zichtbaar.Any(a => a.Soort == Afwijkt))
+                            {
+                                <tfoot>
+                                    <tr>
+                                        <td colspan="9">@(Bewerkbaar ? $"{Gekozen.Count} van {Afwijkingen.Count} aangevinkt" : "")</td>
+                                        <td class="r"><strong>@Teken((Bewerkbaar ? Gekozen : Afwijkingen).Sum(a => a.OpTotaal))</strong></td>
+                                    </tr>
+                                </tfoot>
+                            }
                         </table></div>
-                        @if (!Bewerkbaar)
+                        @if (!Bewerkbaar && Afwijkingen.Count > 0)
                         {
                             <p class="uitleg">Deze offerte kun je niet wijzigen (de status of je rechten); de prijzen kunnen hier niet bijgewerkt worden.</p>
                         }
@@ -71,7 +95,7 @@
                 <div class="btngroep-rand">
                     <span class="groei"></span>
                     <button class="klein" disabled="@_bezig" @onclick="() => Klaar(false)">Sluiten</button>
-                    @if (Bewerkbaar && !_laden && _afwijkingen.Count > 0)
+                    @if (Bewerkbaar && !_laden && Afwijkingen.Count > 0)
                     {
                         <button class="primair" disabled="@(_bezig || Gekozen.Count == 0)" @onclick="WerkBij"
                                 title="De aangevinkte regels krijgen de prijs van het artikel van nu; korting, aantal en methode blijven zoals ze zijn">
@@ -93,11 +117,17 @@
     /// <summary>Het aantal bijgewerkte regels (0 = alleen gekeken).</summary>
     [Parameter] public EventCallback<int> Sluiten { get; set; }
 
-    private sealed class Afwijking
+    // de groepen; Alles is alleen een filter
+    private const int Afwijkt = 0, Gelijk = 1, ZonderPrijs = 2, Vrij = 3, Alles = 9;
+
+    private sealed class Rij
     {
         public required OfferteMateriaalRegel Regel { get; init; }
-        public required decimal Nieuw { get; init; }
-        public required string Bron { get; init; }
+        public required int Soort { get; init; }
+        /// <summary>De prijs van het artikel nu (0 = geen).</summary>
+        public decimal Nieuw { get; init; }
+        /// <summary>Waarmee vergeleken is, of waarom niet.</summary>
+        public string Bron { get; init; } = "";
         public decimal Kostprijs { get; init; }
         public bool Kies { get; set; } = true;
         public decimal Verschil => Nieuw - Regel.Prijs;
@@ -105,12 +135,21 @@
     }
 
     private static readonly System.Globalization.CultureInfo Nl = new("nl-NL");
-    private List<Afwijking> _afwijkingen = new();
+    private List<Rij> _rijen = new();
+    private int _filter = Afwijkt;
     private bool _wasOpen, _laden, _bezig;
-    private int _aantalArtikel, _gelijk, _zonderPrijs, _vrij, _bijgewerkt;
+    private int _bijgewerkt;
     private string? _fout;
 
-    private List<Afwijking> Gekozen => _afwijkingen.Where(a => a.Kies).ToList();
+    private List<Rij> Afwijkingen => _rijen.Where(a => a.Soort == Afwijkt).ToList();
+    private List<Rij> Gekozen => _rijen.Where(a => a.Soort == Afwijkt && a.Kies).ToList();
+    private List<Rij> Zichtbaar => _filter == Alles ? _rijen : _rijen.Where(a => a.Soort == _filter).ToList();
+
+    private RenderFragment FilterKnop(int soort, string naam, string uitleg) => __builder =>
+    {
+        var aantal = soort == Alles ? _rijen.Count : _rijen.Count(r => r.Soort == soort);
+        <button class="@(_filter == soort ? "actief" : "")" title="@uitleg" @onclick="() => _filter = soort">@naam (@aantal)</button>
+    };
 
     protected override async Task OnParametersSetAsync()
     {
@@ -121,41 +160,48 @@
 
     private async Task Vergelijk()
     {
-        _laden = true; _fout = null; _bijgewerkt = 0; _afwijkingen = new(); _gelijk = _zonderPrijs = 0;
-        var metArtikel = Regels.Where(r => r.ArtikelId is not null).ToList();
-        _aantalArtikel = metArtikel.Count;
-        _vrij = Regels.Count - metArtikel.Count;
+        _laden = true; _fout = null; _bijgewerkt = 0; _filter = Afwijkt;
+        // eerst alles als vrij of "nog niet vergeleken"; de volgorde van de offerte blijft
+        _rijen = Regels.Select(r => new Rij { Regel = r, Soort = r.ArtikelId is null ? Vrij : ZonderPrijs, Bron = r.ArtikelId is null ? "vrije regel, geen artikel" : "" }).ToList();
         StateHasChanged();
         try
         {
             var opslag = await Repo.StandaardOpslagAsync();
-            var ids = metArtikel.Select(r => r.ArtikelId!.Value).Distinct().ToList();
+            var ids = Regels.Where(r => r.ArtikelId is not null).Select(r => r.ArtikelId!.Value).Distinct().ToList();
             var gelezen = await Task.WhenAll(ids.Select(id => Repo.PrijsInfoAsync(id)));
             var info = ids.Zip(gelezen).Where(x => x.Second is not null).ToDictionary(x => x.First, x => x.Second!);
-            foreach (var r in metArtikel)
-            {
-                if (!info.TryGetValue(r.ArtikelId!.Value, out var i)) { _zonderPrijs++; continue; }
-                var berekend = OffertePrijs.Prijs(OffertePrijs.Standaard, i.Inkoop, opslag, 0, 0);
-                var project = Math.Round(i.VastePrijs, 2);
-                var (nieuw, bron) = r.Methode switch
-                {
-                    OffertePrijs.Bruto => (OffertePrijs.Prijs(OffertePrijs.Bruto, 0, 0, i.Bruto, 0), "brutoprijs leverancier"),
-                    OffertePrijs.Vast => (project, "verkoopprijs project"),
-                    // Standaard: een nieuw artikel krijgt de verkoopprijs project; met € berekend is het inkoop + opslag
-                    _ when berekend != 0 && r.Prijs == berekend => (berekend, "inkoop + opslag"),
-                    _ when project != 0 => (project, "verkoopprijs project"),
-                    _ => (berekend, "inkoop + opslag"),
-                };
-                if (nieuw == 0) { _zonderPrijs++; continue; }
-                if (Math.Abs(nieuw - r.Prijs) < 0.005m) { _gelijk++; continue; }
-                _afwijkingen.Add(new Afwijking { Regel = r, Nieuw = nieuw, Bron = bron, Kostprijs = i.Kostprijs });
-            }
+            _rijen = Regels.Select(r => Beoordeel(r, info, opslag)).ToList();
         }
         catch (Exception ex) { _fout = "De prijzen ophalen mislukt: " + ex.Message; }
         finally { _laden = false; }
+        // niets wijkt af: laat dan meteen zien wat er wel is
+        if (_fout is null && Afwijkingen.Count == 0) _filter = _rijen.Any(r => r.Soort == ZonderPrijs) ? ZonderPrijs : Alles;
     }
 
-    private void KiesAlles(bool aan) { foreach (var a in _afwijkingen) a.Kies = aan; }
+    private static Rij Beoordeel(OfferteMateriaalRegel r, Dictionary<int, OffertePrijsInfo> info, decimal opslag)
+    {
+        if (r.ArtikelId is not int id) return new Rij { Regel = r, Soort = Vrij, Bron = "vrije regel, geen artikel" };
+        if (!info.TryGetValue(id, out var i)) return new Rij { Regel = r, Soort = ZonderPrijs, Bron = "artikel niet gevonden" };
+        var berekend = OffertePrijs.Prijs(OffertePrijs.Standaard, i.Inkoop, opslag, 0, 0);
+        var project = Math.Round(i.VastePrijs, 2);
+        var (nieuw, bron) = r.Methode switch
+        {
+            OffertePrijs.Bruto => (OffertePrijs.Prijs(OffertePrijs.Bruto, 0, 0, i.Bruto, 0), "brutoprijs leverancier"),
+            OffertePrijs.Vast => (project, "verkoopprijs project"),
+            // Standaard: een nieuw artikel krijgt de verkoopprijs project; met € berekend is het inkoop + opslag
+            _ when berekend != 0 && r.Prijs == berekend => (berekend, "inkoop + opslag"),
+            _ when project != 0 => (project, "verkoopprijs project"),
+            _ => (berekend, "inkoop + opslag"),
+        };
+        if (nieuw == 0)
+            return new Rij { Regel = r, Soort = ZonderPrijs, Kostprijs = i.Kostprijs,
+                             Bron = r.Methode == OffertePrijs.Bruto ? "geen brutoprijs bij de leverancier"
+                                  : r.Methode == OffertePrijs.Vast ? "geen verkoopprijs project"
+                                  : "geen verkoopprijs project en geen inkoopprijs" };
+        return new Rij { Regel = r, Soort = Math.Abs(nieuw - r.Prijs) < 0.005m ? Gelijk : Afwijkt, Nieuw = nieuw, Bron = bron, Kostprijs = i.Kostprijs };
+    }
+
+    private void KiesAlles(bool aan) { foreach (var a in Afwijkingen) a.Kies = aan; }
 
     private async Task WerkBij()
     {

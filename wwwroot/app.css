@@ -3574,6 +3574,8 @@ html[data-thema="donker"] button.actief:hover:not(:disabled) { background: #2a6c
 .of-zoeker tr.of-treffer:hover td { background: var(--selected); }
 .of-prijsvenster { width: min(40rem, 94vw); }
 .of-nieuw { width: min(60rem, 96vw); }
+.of-nieuw td.of-po { white-space: nowrap; }
+.of-nieuw .po-regel input:not(.ib-prijs) { flex: 1 1 auto; min-width: 0; }
 .of-regels td.of-mde { white-space: nowrap; }
 .of-regels .of-foto { width: 26px; padding-right: 0; }
 .of-regels .of-foto .best-mini { display: block; }
@@ -3583,6 +3585,9 @@ html[data-thema="donker"] button.actief:hover:not(:disabled) { background: #2a6c
 .of-controle th { position: sticky; top: 0; background: var(--wit, #fff); z-index: 1; white-space: nowrap; }
 .of-controle td.r { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .of-controle td.of-duurder { color: var(--rood); }
+.of-controle td.of-controle-geen { color: #8a6d1a; font-style: italic; }
+html[data-thema="donker"] .of-controle td.of-controle-geen { color: #e6c877; }
+.of-controle-filter { margin-bottom: .5rem; }
 .of-controle td.of-goedkoper { color: #1e6c2c; }
 html[data-thema="donker"] .of-controle th { background: var(--d1); }
 html[data-thema="donker"] .of-controle td.of-goedkoper { color: #9fd8a9; }
