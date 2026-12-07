@@ -212,20 +212,28 @@ public class PadplanningLicenties
     private static void LeesSleutel(ECDsa ec, string sleutelId, string tekst)
     {
         var fout = new PpFout($"De sleutel {sleutelId} in appsettings.json (Licenties:PadplanningSleutels) is niet te lezen. Verwacht: een onversleutelde ECDSA P-256-privésleutel, als PEM of als Base64 op een regel.");
+        var versleuteld = new PpFout($"De sleutel {sleutelId} in appsettings.json (Licenties:PadplanningSleutels) is nog versleuteld (met een wachtwoord). Zet daar de onversleutelde sleutel, of haal de regel weg: dan vraagt dit venster om het wachtwoord en ondertekent met het sleutelbestand.");
         try
         {
             if (tekst.Contains("-----BEGIN"))
             {
-                if (tekst.Contains("ENCRYPTED")) throw new PpFout($"De sleutel {sleutelId} in appsettings.json is nog versleuteld. Zet daar de onversleutelde sleutel, of laat de instelling weg en gebruik het sleutelbestand met het wachtwoord.");
+                if (tekst.Contains("ENCRYPTED")) throw versleuteld;
                 ec.ImportFromPem(tekst.Replace("\\n", "\n"));
                 return;
             }
             var der = Convert.FromBase64String(string.Concat(tekst.Where(c => !char.IsWhiteSpace(c))));
+            // zonder PEM-kop is een versleutelde sleutel alleen aan zijn inhoud te herkennen: het kenmerk van PBES2 of
+            // van de oudere PBE-vormen (PKCS#5 / PKCS#12) staat dan vooraan (7-12-2026: zo'n sleutel gaf "niet te lezen")
+            if (Bevat(der, Pkcs5) || Bevat(der, Pkcs12Pbe)) throw versleuteld;
             try { ec.ImportPkcs8PrivateKey(der, out _); }
             catch (CryptographicException) { ec.ImportECPrivateKey(der, out _); }
         }
         catch (Exception ex) when (ex is CryptographicException or FormatException or ArgumentException) { throw fout; }
     }
+
+    private static readonly byte[] Pkcs5 = { 0x2A, 0x86, 0x48, 0x86, 0xF7, 0x0D, 0x01, 0x05 };            // 1.2.840.113549.1.5.x
+    private static readonly byte[] Pkcs12Pbe = { 0x2A, 0x86, 0x48, 0x86, 0xF7, 0x0D, 0x01, 0x0C, 0x01 };  // 1.2.840.113549.1.12.1.x
+    private static bool Bevat(byte[] in_, byte[] stuk) => in_.AsSpan(0, Math.Min(in_.Length, 64)).IndexOf(stuk) >= 0;
 
     public bool Geheugen => _geheugen;
     private bool Live => !_geheugen && !string.IsNullOrWhiteSpace(_cs) && !_cs!.Contains("REPLACE_");

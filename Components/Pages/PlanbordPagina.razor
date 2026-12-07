@@ -71,6 +71,8 @@
             @* beide filters in één klik uit (wens gebruiker 26-11-2026) *@
             <button type="button" class="klein" disabled="@(_groepFilter is null && _wieFilter.Length == 0)" title="De filters op groep en persoon uitzetten" @onclick="FilterUit">✕ Filter</button>
             <label class="vink" title="Ook groepen tonen waar de laatste vier weken en daarna niets meer in staat"><input type="checkbox" checked="@_ookVoorbij" @onchange="e => _ookVoorbij = e.Value is true" /> ook wat voorbij is</label>
+            @* weekenden tonen (punt van Freek 7-12-2026): standaard uit, dan heeft een week vijf dagen in beeld *@
+            <label class="vink" title="Ook de zaterdag en zondag in de tijdbalk tonen. Uit: een week is maandag tot en met vrijdag; een balk die over het weekend loopt gaat op maandag verder."><input type="checkbox" checked="@_weekend" @onchange="e => _weekend = e.Value is true" /> weekenden</label>
             <button type="button" class="klein" title="Alle groepen en alles eronder openklappen" @onclick="AllesOpen">Alles open</button>
             <button type="button" class="klein" @onclick="AllesDicht">Alles dicht</button>
             <button type="button" class="klein @(_lineaal is not null ? "actief" : "")" title="Een verticale lijn die je naar een dag kunt slepen, om balken langs te leggen" @onclick="WisselLineaal">📏 Lineaal</button>
@@ -127,7 +129,7 @@
         else
         {
             var zichtbaar = Zichtbaar().ToList();
-            var dagen = _weken * 7;
+            var dagen = Kolommen;       // kolommen in beeld: 7 per week, of 5 zonder de weekenden
             @if (_afhVan is { } av)
             {
                 <div class="plb-afhkies">
@@ -143,7 +145,7 @@
                     <button type="button" class="klein" @onclick="() => _gekozen.Clear()">Selectie opheffen</button>
                 </div>
             }
-            <div class="plb-bord w@(_weken) @(_afhVan is not null ? "plb-kiest" : "")" style="@($"--plb-weken:{_weken}")" data-dagen="@dagen"
+            <div class="plb-bord w@(_weken) @(_afhVan is not null ? "plb-kiest" : "")" style="@($"--plb-weken:{_weken};--plb-dpw:{PerWeek}")" data-dagen="@dagen" data-perweek="@PerWeek"
                  ondragstart="event.dataTransfer.setData('text/plain', 'rij'); event.dataTransfer.effectAllowed = 'move';">
                 @* ----- de kop: maanden en weeknummers ----- *@
                 <div class="plb-rij plb-kop">
@@ -164,10 +166,12 @@
                             @if (_weken <= 26)
                             {
                                 <div class="plb-dagen">
-                                    @for (var d = 0; d < dagen; d++)
+                                    @for (var d = 0; d < _weken * 7; d++)
                                     {
                                         var dag = _van.AddDays(d);
-                                        <span class="@(dag.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday ? "we" : "") @(dag.Date == DateTime.Today ? "nu" : "")"
+                                        var we = dag.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday;
+                                        if (we && !_weekend) continue;
+                                        <span class="@(we ? "we" : "") @(dag.DayOfWeek == DayOfWeek.Monday ? "ma" : "") @(dag.Date == DateTime.Today ? "nu" : "")"
                                               title="@dag.ToString("dddd d MMMM yyyy", Nl)">@dag.Day</span>
                                     }
                                 </div>
@@ -268,7 +272,7 @@
                 }
                 @if (_lineaal is DateTime ln && ln >= _van && ln <= Tot)
                 {
-                    <div class="plb-lineaal" data-dag="@((ln - _van).Days)" data-van="@_van.ToString("yyyy-MM-dd")" title="Sleep de lineaal naar een andere dag"><span>@ln.ToString("dddd d MMMM", Nl)</span></div>
+                    <div class="plb-lineaal" data-dag="@((int)Kol((ln - _van).Days))" data-van="@_van.ToString("yyyy-MM-dd")" title="Sleep de lineaal naar een andere dag"><span>@ln.ToString("dddd d MMMM", Nl)</span></div>
                 }
                 <svg class="plb-lijnen" aria-hidden="true"></svg>
             </div>
@@ -510,7 +514,7 @@
 @* ----- een balk of symbool ----- *@
 @if (_itemVenster is { } iv)
 {
-    <div class="cmdk-overlay midden">
+    <div class="cmdk-overlay midden plb-itemvenster">
         <div class="factuurvenster cs-venster">
             <header class="bijlagekop"><h2>@(iv.Id == 0 ? "Nieuw" : "Wijzigen"): @(iv.Symbool ? "symbool" : "balk") op @(_opId.GetValueOrDefault(iv.RijId)?.Naam)</h2></header>
             <div class="factuurvenster-inhoud">
@@ -933,9 +937,53 @@
     private DateTime? _lineaal;
     private void WisselLineaal() => _lineaal = _lineaal is null ? _van.AddDays(_weken * 7 / 2).Date : null;
 
+    /// <summary>Uit de browser (mdePlan): Esc terwijl het venster van een balk of symbool open staat = annuleren (wens Peter 7-12-2026).</summary>
+    [JSInvokable]
+    public Task SluitItemVenster() => InvokeAsync(() => { if (!_bezig && _itemVenster is not null) { _itemVenster = null; StateHasChanged(); } });
+
+    // ---- weekenden wel of niet in beeld (punt van Freek 7-12-2026) ----
+    // Zonder weekenden heeft een week vijf kolommen. Alles wat op het scherm staat en wat de browser terugmeldt
+    // (slepen, lineaal, plek van de muis) rekent in kolommen; Kol en DagVan zetten om van en naar dagen. _van is
+    // altijd een maandag.
+    private bool _weekend;
+    private int PerWeek => _weekend ? 7 : 5;
+    private int Kolommen => _weken * PerWeek;
+
+    /// <summary>Dagen vanaf het begin van het tijdvak naar kolommen; een plek in een verborgen weekend valt op de rand voor de maandag.</summary>
+    private double Kol(double dagen)
+    {
+        if (_weekend) return dagen;
+        var w = Math.Floor(dagen / 7);
+        return w * 5 + Math.Min(dagen - w * 7, 5);
+    }
+
+    /// <summary>Een kolom in het tijdvak naar de dag (vanaf het begin van het tijdvak) die daar staat.</summary>
+    private int DagVan(double kolom)
+    {
+        var w = Math.Floor(kolom / PerWeek);
+        return (int)(w * 7 + Math.Floor(kolom - w * PerWeek));
+    }
+
+    private static readonly DateTime EenMaandag = new(2001, 1, 1);
+
+    /// <summary>
+    /// Een tijdstip zoveel kolommen opschuiven (slepen). Met weekenden in beeld zijn dat dagen; zonder zijn het
+    /// werkdagen: vrijdag + 1 = maandag. Een tijdstip in het weekend telt daarbij als de vrijdag ervoor.
+    /// </summary>
+    private DateTime Op(DateTime t, int stap)
+    {
+        if (_weekend) return t.AddDays(stap);
+        var n = (int)(t.Date - EenMaandag).TotalDays;
+        var week = (int)Math.Floor(n / 7.0);
+        var kol = week * 5 + Math.Min(n - week * 7, 4) + stap;
+        var w = (int)Math.Floor(kol / 5.0);
+        return EenMaandag.AddDays(w * 7 + (kol - w * 5)) + t.TimeOfDay;
+    }
+    private DateTime? Op(DateTime? t, int stap) => t is DateTime d ? Op(d, stap) : null;
+
     /// <summary>Uit de browser (mdePlan): de lineaal is versleept naar deze dag van het tijdvak in beeld.</summary>
     [JSInvokable]
-    public Task ZetLineaal(int dag) => InvokeAsync(() => { _lineaal = _van.AddDays(Math.Clamp(dag, 0, _weken * 7)).Date; StateHasChanged(); });
+    public Task ZetLineaal(int dag) => InvokeAsync(() => { _lineaal = _van.AddDays(DagVan(Math.Clamp(dag, 0, Kolommen))).Date; StateHasChanged(); });
     /// <summary>Alles openklappen: elke rij waar iets onder hangt (wens 28-11-2026).</summary>
     private void AllesOpen() { _menu = null; _open.UnionWith(_kinderen.Keys); }
     /// <summary>Een rij en alles wat eronder hangt openklappen.</summary>
@@ -987,7 +1035,7 @@
     private bool _voorkeurGelezen;
     private string _voorkeurBewaard = "";
     private string VoorkeurSleutel => "mde-plan-filters-" + (Ik.WerknemerId ?? 0);
-    private string Voorkeur => $"{_groepFilter}|{_weken}|{(_ookVoorbij ? 1 : 0)}|{_wieFilter}";
+    private string Voorkeur => $"{_groepFilter}|{_weken}{(_weekend ? "w" : "")}|{(_ookVoorbij ? 1 : 0)}|{_wieFilter}";
 
     private async Task<bool> LeesVoorkeur()
     {
@@ -999,7 +1047,9 @@
         if (delen.Length != 4) return false;
         // alleen wat nog bestaat: een groep die weg is of een naam die nergens meer staat wordt overgeslagen
         if (int.TryParse(delen[0], out var g) && _top.Any(t => t.Id == g)) { _groepFilter = g; OpenOnder(g); }
-        if (int.TryParse(delen[1], out var w) && w is 4 or 8 or 13 or 26 or 52 or 104 && w != _weken) { _weken = w; Vandaag(); }
+        // "w" achter het aantal weken = weekenden in beeld (7-12-2026); zonder = uit, ook bij wat al bewaard was
+        _weekend = delen[1].EndsWith('w');
+        if (int.TryParse(delen[1].TrimEnd('w'), out var w) && w is 4 or 8 or 13 or 26 or 52 or 104 && w != _weken) { _weken = w; Vandaag(); }
         _ookVoorbij = delen[2] == "1";
         if (delen[3].Length > 0 && _wieKeuzes.Any(k => k.Code == delen[3])) _wieFilter = delen[3];
         _voorkeurBewaard = Voorkeur;
@@ -1026,13 +1076,14 @@
     {
         var deel = t.Hour < 10 ? 0.0 : t.Hour < 15 ? 0.5 : 1.0;
         if (einde && deel == 0) deel = t.TimeOfDay == TimeSpan.Zero ? 1.0 : 0.0;      // een einde zonder tijd telt de hele dag mee
-        return (t.Date - _van).TotalDays + deel;
+        return Kol((t.Date - _van).TotalDays + deel);
     }
 
     private string? VandaagPct()
     {
         var p = (DateTime.Today - _van).TotalDays + 0.5;
-        return p < 0 || p > _weken * 7 ? null : Pct(p, _weken * 7);
+        if (!_weekend && DateTime.Today.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday) return null;      // vandaag staat niet in beeld
+        return p < 0 || p > _weken * 7 ? null : Pct(Kol(p), Kolommen);
     }
 
     /// <summary>De maanden in het tijdvak, elk met het aantal dagen dat ervan in beeld is.</summary>
@@ -1042,8 +1093,8 @@
         {
             var volgende = new DateTime(d.Year, d.Month, 1).AddMonths(1);
             var eind = volgende < Tot ? volgende : Tot;
-            var dagen = (eind - d).TotalDays;
-            yield return (dagen >= 12 || _weken > 60 ? d.ToString(_weken > 60 ? "MMM yy" : "MMMM yyyy", Nl) : "", dagen);
+            var dagen = Kol((eind - _van).TotalDays) - Kol((d - _van).TotalDays);
+            yield return (dagen >= 12 * PerWeek / 7.0 || _weken > 60 ? d.ToString(_weken > 60 ? "MMM yy" : "MMMM yyyy", Nl) : "", dagen);
             d = eind;
         }
     }
@@ -1060,7 +1111,7 @@
                 if (_items.TryGetValue(k.Id, out var lijst))
                     foreach (var it in lijst.Where(i => !i.Symbool && !_soortUit.Contains(i.Legenda)))
                     {
-                        double a = Math.Max(0, Pos(it.Start)), b = Math.Min(_weken * 7, Pos(it.Einde ?? it.Start, einde: true));
+                        double a = Math.Max(0, Pos(it.Start)), b = Math.Min(Kolommen, Pos(it.Einde ?? it.Start, einde: true));
                         if (b > a) stukken.Add((a, b));
                     }
                 Verzamel(k.Id, diepte + 1);
@@ -1227,7 +1278,7 @@
         var gelukt = await Doe(async () =>
         {
             foreach (var s in bron)
-                nieuw.Add(await Bord.BewaarItemAsync(s with { Id = 0, RijId = samen is null ? naar : s.RijId, Start = s.Start.AddDays(dagen), Einde = s.Einde?.AddDays(dagen) }));
+                nieuw.Add(await Bord.BewaarItemAsync(s with { Id = 0, RijId = samen is null ? naar : s.RijId, Start = Op(s.Start, dagen), Einde = Op(s.Einde, dagen) }));
         });
         if (nieuw.Count > 0)
         {
@@ -1253,7 +1304,7 @@
     public Task PlakOp(int rij, double plek) => InvokeAsync(async () =>
     {
         if (VensterOpen || !double.IsFinite(plek)) return;
-        await Plak(rij, _van.AddDays((int)(Math.Clamp(plek, 0, 0.9999) * _weken * 7)));
+        await Plak(rij, _van.AddDays(DagVan(Math.Clamp(plek, 0, 0.9999) * Kolommen)));
         StateHasChanged();
     });
 
@@ -1305,6 +1356,16 @@
         if (!await Doe(async () => id = await Bord.VoegAfhToeAsync(van.Id, naar.Id))) return;
         if (id != 0) Onthoud("nieuwe afhankelijkheid", () => Bord.VerwijderAfhAsync(id), () => Bord.ZetAfhTerugAsync(new PlanAfh(id, van.Id, naar.Id)));
     }
+
+    /// <summary>Uit de browser (mdePlan): de lijn van deze afhankelijkheid is aangeklikt en daarna is Delete gedrukt (wens Freek 7-12-2026).</summary>
+    [JSInvokable]
+    public Task WisAfhPaar(int van, int naar) => InvokeAsync(async () =>
+    {
+        if (VensterOpen || _bezig || _afh.FirstOrDefault(x => (x.Van == van && x.Naar == naar) || (x.Van == naar && x.Naar == van)) is not { } afh) return;
+        await WisAfh(afh);
+        Meld("Afhankelijkheid verwijderd (Ctrl+Z zet hem terug).");
+        StateHasChanged();
+    });
 
     private async Task WisAfh(PlanAfh afh)
     {
@@ -1412,7 +1473,7 @@
         try
         {
             var plek = await JS.InvokeAsync<double>("mdePlan.plek", e.ClientX);
-            if (plek >= 0 && plek < 1 && _menu is { } m && m.Rij == r) _menu = m with { Dag = _van.AddDays((int)(plek * _weken * 7)) };
+            if (plek >= 0 && plek < 1 && _menu is { } m && m.Rij == r) _menu = m with { Dag = _van.AddDays(DagVan(plek * Kolommen)) };
         }
         catch { }
     }
@@ -1649,7 +1710,7 @@
         try
         {
             var breedte = await JS.InvokeAsync<double>("mdeBreedte", ".plb-kop .plb-tijd");
-            if (breedte > 0) dag = _van.AddDays(Math.Clamp((int)(e.OffsetX / breedte * _weken * 7), 0, _weken * 7 - 1));
+            if (breedte > 0) dag = _van.AddDays(Math.Clamp(DagVan(e.OffsetX / breedte * Kolommen), 0, _weken * 7 - 1));
         }
         catch { }
         NieuwItem(r, false, dag);
@@ -1699,9 +1760,9 @@
             if (dagen == 0) return;
             await InvokeAsync(async () =>
             {
-                if (await Doe(async () => { foreach (var s in samen) await Bord.BewaarItemAsync(s with { Start = s.Start.AddDays(dagen), Einde = s.Einde?.AddDays(dagen) }); }))
+                if (await Doe(async () => { foreach (var s in samen) await Bord.BewaarItemAsync(s with { Start = Op(s.Start, dagen), Einde = Op(s.Einde, dagen) }); }))
                     Onthoud($"verslepen van {samen.Count} balken of symbolen", async () => { foreach (var s in samen) await Bord.BewaarItemAsync(s); },
-                            async () => { foreach (var s in samen) await Bord.BewaarItemAsync(s with { Start = s.Start.AddDays(dagen), Einde = s.Einde?.AddDays(dagen) }); });
+                            async () => { foreach (var s in samen) await Bord.BewaarItemAsync(s with { Start = Op(s.Start, dagen), Einde = Op(s.Einde, dagen) }); });
                 StateHasChanged();
             });
             return;
@@ -1710,9 +1771,9 @@
         if (dagen == 0 && naar == it.RijId) return;
         await InvokeAsync(async () =>
         {
-            if (await Doe(() => Bord.BewaarItemAsync(it with { RijId = naar, Start = it.Start.AddDays(dagen), Einde = it.Einde?.AddDays(dagen) })))
+            if (await Doe(() => Bord.BewaarItemAsync(it with { RijId = naar, Start = Op(it.Start, dagen), Einde = Op(it.Einde, dagen) })))
                 Onthoud($"verslepen van een {(it.Symbool ? "symbool" : "balk")}", () => Bord.BewaarItemAsync(it),
-                        () => Bord.BewaarItemAsync(it with { RijId = naar, Start = it.Start.AddDays(dagen), Einde = it.Einde?.AddDays(dagen) }));
+                        () => Bord.BewaarItemAsync(it with { RijId = naar, Start = Op(it.Start, dagen), Einde = Op(it.Einde, dagen) }));
             StateHasChanged();
         });
     }
@@ -1723,7 +1784,7 @@
     {
         if (Item(id) is not { } it || dagen == 0) return;
         if (it.Symbool || it.Einde is not DateTime einde) { await Versleep(id, dagen, null); return; }
-        var nieuw = links ? it with { Start = it.Start.AddDays(dagen) } : it with { Einde = einde.AddDays(dagen) };
+        var nieuw = links ? it with { Start = Op(it.Start, dagen) } : it with { Einde = Op(einde, dagen) };
         if (nieuw.Einde <= nieuw.Start) nieuw = links ? nieuw with { Start = Begin(einde, IsMiddag(einde) ? false : true) } : nieuw with { Einde = Eind(it.Start, false) };
         await InvokeAsync(async () =>
         {

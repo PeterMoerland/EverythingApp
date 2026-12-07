@@ -21,7 +21,14 @@
         @if (Regel.InventorImport) { <span title="Uit Inventor: het aantal volgt uit de import (Artikelen ▸ Inventor-boom)">@Regel.Aantal.ToString("0.##")</span> }
         else { <input class="r" value="@Regel.Aantal.ToString("0.##")" @onchange="AantalGewijzigd" /> }
     </span>
-    <span class="stuk-nummer">@Regel.ArtikelId</span>
+    <span class="stuk-nummer">
+        @* het nummer als ovaal; een klik toont het artikel (wens Peter 7-12-2026) *@
+        @if (Regel.ArtikelId > 0 && OpArtikel.HasDelegate)
+        {
+            <button class="ib-nr ib-nr-eigen" title="Artikel @Regel.ArtikelId bekijken" @onclick="() => OpArtikel.InvokeAsync(Regel.ArtikelId)">@Regel.ArtikelId</button>
+        }
+        else { @Regel.ArtikelId }
+    </span>
     <span class="stuk-code" title="@Regel.Code">@Regel.Code</span>
     <span class="stuk-oms" title="@Regel.Omschrijving">@Regel.Omschrijving</span>
     <span class="stuk-opm">
@@ -73,7 +80,7 @@
         @foreach (var kind in _onder)
         {
             <SamenstellingTak Regel="kind" Niveau="Niveau + 1" Ophalen="Ophalen"
-                              OpSlaan="OpSlaan" OpVerwijderen="Verwijderd" OpPrijs="OpPrijs"
+                              OpSlaan="OpSlaan" OpVerwijderen="Verwijderd" OpPrijs="OpPrijs" OpArtikel="OpArtikel"
                               Ouder="Regel.ArtikelId" @key="kind.Id" />
         }
     }
@@ -99,6 +106,9 @@
 
     /// <summary>Vraagt om de inkoopprijs van dit onderdeel.</summary>
     [Parameter] public EventCallback<Samenstellingregel> OpPrijs { get; set; }
+
+    /// <summary>Een klik op het artikelnummer: het artikel tonen. Zonder deze callback staat het nummer er als tekst.</summary>
+    [Parameter] public EventCallback<int> OpArtikel { get; set; }
 
     private Task Prijs() => OpPrijs.InvokeAsync(Regel);
 

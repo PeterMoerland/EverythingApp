@@ -418,6 +418,8 @@ button.zij-knop:hover { text-decoration: underline; }
 .stuk-pijl.leeg { cursor: default; }
 .stuk-aantal { text-align: right; font-variant-numeric: tabular-nums; }
 .stuk-nummer { color: #8a929c; font-variant-numeric: tabular-nums; }
+.stuk-nummer .ib-nr { min-width: 0; padding: 0 .45rem; font-size: .95em; }
+.stuk-filter { margin-bottom: .4rem; }
 .stuk-code, .stuk-oms, .stuk-opm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .stuk-opm { color: #6b7480; font-size: .9em; }
 .stuk-prijs, .stuk-totaal { text-align: right; font-variant-numeric: tabular-nums; }
@@ -673,7 +675,8 @@ button.bestandnaam:hover { text-decoration: underline; }
 /* Planning: de lineaal, een verticale lijn die je naar een dag sleept */
 .plb-lineaal { position: absolute; top: 0; bottom: auto; min-height: 100%; left: -50px; width: 9px; margin-left: -4px; z-index: 4; cursor: ew-resize; touch-action: none;
     background: linear-gradient(to right, transparent 3px, #7a3fd0 3px, #7a3fd0 5px, transparent 5px); }
-.plb-lineaal span { position: absolute; top: 2px; left: 9px; background: #7a3fd0; color: #fff; font-size: 11px; line-height: 16px; padding: 0 6px;
+/* de vlag met de dag blijft bovenaan in beeld als het bord naar beneden schuift (melding Freek 7-12-2026) */
+.plb-lineaal span { position: sticky; top: 2px; display: inline-block; margin: 2px 0 0 9px; background: #7a3fd0; color: #fff; font-size: 11px; line-height: 16px; padding: 0 6px;
     border-radius: 3px; white-space: nowrap; user-select: none; }
 /* de knop Lineaal in de kleur van de lineaal zolang hij aan staat */
 .plb-pagina button.klein.actief { background: #7a3fd0; border-color: #7a3fd0; color: #fff; font-weight: 600; }
@@ -4983,7 +4986,7 @@ html[data-thema="donker"] .plb-wie .plb-geen-wn { color: #f0a04b; }
 .plb-pagina > .plb-bord { container: plbbord / inline-size; }
 .plb-dagen { display: none; border-top: 1px solid var(--plb-lijn); font-weight: 400; color: var(--plb-zacht); font-size: 10px; line-height: 15px; }
 .plb-dagen span { flex: 1 1 0; min-width: 0; text-align: center; overflow: hidden; }
-.plb-dagen span:nth-child(7n+1) { border-left: 1px solid var(--plb-lijn); }
+.plb-dagen span.ma { border-left: 1px solid var(--plb-lijn); }
 .plb-dagen .we { opacity: .45; }
 .plb-dagen .nu { color: #d90c0d; font-weight: 700; opacity: 1; }
 @container plbbord (min-width: 810px)  { .w4 .plb-dagen  { display: flex; } .w4 .plb-rij:not(.plb-kop) > .plb-tijd  { background-image: var(--plb-raster); background-size: var(--plb-rastermaat); } }
@@ -4992,7 +4995,7 @@ html[data-thema="donker"] .plb-wie .plb-geen-wn { color: #f0a04b; }
 @container plbbord (min-width: 2550px) { .w26 .plb-dagen { display: flex; } .w26 .plb-rij:not(.plb-kop) > .plb-tijd { background-image: var(--plb-raster); background-size: var(--plb-rastermaat); } }
 /* het raster: de weeklijn zoals altijd, met daaronder een lichtere lijn per dag */
 .plb-bord { --plb-raster: linear-gradient(to right, var(--plb-weeklijn) 1.5px, transparent 1.5px), linear-gradient(to right, var(--plb-daglijn) 1px, transparent 1px);
-            --plb-rastermaat: calc(100% / var(--plb-weken)) 100%, calc(100% / (var(--plb-weken) * 7)) 100%; }
+            --plb-rastermaat: calc(100% / var(--plb-weken)) 100%, calc(100% / (var(--plb-weken) * var(--plb-dpw, 7))) 100%; }
 .plb-weken span { flex: 1 1 0; min-width: 0; text-align: center; overflow: hidden; border-left: 1px solid var(--plb-lijn); }
 .plb-weken span:first-child { border-left: none; }
 .plb-balkje { position: absolute; top: 3px; bottom: 3px; border-radius: 4px; color: #fff; font-size: 10.5px; line-height: 16px; padding: 0 4px; box-sizing: border-box;
@@ -5010,6 +5013,10 @@ html[data-thema="donker"] .plb-samen { background: #727c8a; }
 /* afhankelijkheden: de lijnen liggen over het bord (de browser tekent ze, mdePlan.lijnen) */
 .plb-bord { position: relative; }
 .plb-lijnen { position: absolute; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none; z-index: 2; }
+.plb-lijnen .plb-afhraak { stroke: transparent; stroke-width: 11; pointer-events: stroke; cursor: pointer; }
+.plb-lijnen .plb-afh:hover > :not(.plb-afhraak) { stroke-width: 2.6; }
+.plb-lijnen .plb-afh.gekozen > :not(.plb-afhraak) { stroke-width: 3.2; stroke: #c2410c; }
+.plb-lijnen .plb-afh.gekozen > .plb-afhraak { stroke: rgba(232, 119, 14, .28); }
 .plb-afhkies { background: #fff4e0; border: 1px solid #e0a43a; color: #6b4300; border-radius: 6px; padding: .35rem .6rem; margin-bottom: .4rem; display: flex; gap: .6rem; align-items: center; }
 .plb-bord.plb-kiest .plb-balkje, .plb-bord.plb-kiest .plb-symbool { cursor: crosshair; }
 .plb-rij.g-richtrij { background: color-mix(in srgb, var(--accent) 14%, transparent); }

@@ -2447,6 +2447,7 @@
         {
             await Repo.BewaarProductnaamAsync(_naamId.Value, _naamNaam, _naamOms, _naamTypeId);
             await LaadNamen();
+            await Vul("ProductNaam", ProductnamenLijstAsync);    // de keuzelijst Producttype bij een exemplaar volgt mee
             _naam = _namen.FirstOrDefault(n => n.Id == _naamId);
             Toon("Opgeslagen.", false);
         }
@@ -2482,6 +2483,7 @@
             var id = await Repo.NieuwProductnaamAsync(naam, "", _typeId);
             _zoek = "";
             await LaadNamen();
+            await Vul("ProductNaam", ProductnamenLijstAsync);    // de keuzelijst Producttype bij een exemplaar volgt mee
             var nieuw = _namen.FirstOrDefault(n => n.Id == id);
             if (nieuw is not null) await KiesNaam(nieuw);
             Toon("Producttype aangemaakt. Vul de naam en omschrijving aan.", false);
@@ -2507,6 +2509,7 @@
             await Repo.VerwijderProductnaamAsync(_naamId.Value);
             Leegmaken();
             await LaadNamen();
+            await Vul("ProductNaam", ProductnamenLijstAsync);    // de keuzelijst Producttype bij een exemplaar volgt mee
             Toon("Producttype verwijderd.", false);
         }
         catch (Exception ex) { Toon("Verwijderen mislukt: " + ex.Message, true); }

@@ -103,8 +103,17 @@
                     {
                         <p class="uitleg">
                             Een onderdeel met een pijltje is zelf een samenstelling; klik erop om
-                            de stuklijst daaronder te zien.
+                            de stuklijst daaronder te zien. Een klik op het nummer toont het artikel.
                         </p>
+
+                        @* filter op waar de regel vandaan komt (wens Peter 7-12-2026). De tabel kent alleen "uit Inventor" of niet. *@
+                        <div class="wn-tabs stuk-filter">
+                            <button class="@(_stukBron == "" ? "actief" : "")" @onclick="@(() => _stukBron = "")">Alles (@_stuklijst.Count)</button>
+                            <button class="@(_stukBron == "INV" ? "actief" : "")" @onclick="@(() => _stukBron = "INV")"
+                                    title="Regels uit een import van Inventor (Artikelen ▸ Inventor-boom)">INV (@_stuklijst.Count(r => r.InventorImport))</button>
+                            <button class="@(_stukBron == "Hand" ? "actief" : "")" @onclick="@(() => _stukBron = "Hand")"
+                                    title="Regels die niet uit Inventor komen: met de hand toegevoegd">Hand (@_stuklijst.Count(r => !r.InventorImport))</button>
+                        </div>
 
                         <div class="stuklijst">
                             <div class="stuk-regel kop">
@@ -118,17 +127,22 @@
                                 <span class="stuk-totaal">Totaal</span>
                             </div>
 
-                            @foreach (var regel in _stuklijst)
+                            @foreach (var regel in StuklijstGetoond)
                             {
                                 <SamenstellingTak Regel="regel" Niveau="0" Ophalen="Onderdelen"
                                                   Ouder="_artikel.Id" OpSlaan="BewaarRegel"
                                                   OpVerwijderen="VerwijderRegel" OpPrijs="VraagPrijs"
+                                                  OpArtikel="id => _stukBekeken = id"
                                                   @key="regel.Id" />
                             }
 
                             @if (_stuklijst.Count == 0)
                             {
                                 <div class="kiezer-info">Geen onderdelen vastgelegd.</div>
+                            }
+                            else if (StuklijstGetoond.Count == 0)
+                            {
+                                <div class="kiezer-info">Geen regels met deze bron.</div>
                             }
                             else
                             {
@@ -138,9 +152,9 @@
                                     <span class="stuk-nummer"></span>
                                     <span class="stuk-code"></span>
                                     <span class="stuk-oms"></span>
-                                    <span class="stuk-opm">Kostprijs totaal</span>
+                                    <span class="stuk-opm">@(_stukBron == "" ? "Kostprijs totaal" : $"Kostprijs {_stukBron}")</span>
                                     <span class="stuk-prijs"></span>
-                                    <span class="stuk-totaal">@BedragOf(_stuklijst.Sum(r => r.Totaal))</span>
+                                    <span class="stuk-totaal">@BedragOf(StuklijstGetoond.Sum(r => r.Totaal))</span>
                                     <span class="stuk-weg"></span>
                                 </div>
                             }
@@ -912,6 +926,9 @@
     <OrderBatchVenster Open="_batchOpen" ArtikelId="_artikel.Id" OpGesloten="() => _batchOpen = false" />
 }
 
+@* een onderdeel uit de stuklijst bekijken zonder de samenstelling te verlaten *@
+<ArtikelVenster ArtikelId="_stukBekeken" Sluiten="() => _stukBekeken = null" />
+
 @code {
     private static readonly string[] Tabs = { "Info", "Leveranciers", "Voorraad/Bestellen", "Documenten", "Groepen", "Alias", "Overigen" };
     private const int StoreTypeArtikel = 2;
@@ -1605,6 +1622,16 @@
     private static string BedragOf(decimal waarde) => waarde.ToString("C2", Nl);
 
     private void KiesSamenstelling() => _tab = "Samenstelling";
+
+    /// <summary>Filter op de bron van de regels in de stuklijst: "" = alles, "INV" = uit Inventor, "Hand" = de rest.</summary>
+    private string _stukBron = "";
+    private int? _stukBekeken;
+    private List<Samenstellingregel> StuklijstGetoond => _stukBron switch
+    {
+        "INV" => _stuklijst.Where(r => r.InventorImport).ToList(),
+        "Hand" => _stuklijst.Where(r => !r.InventorImport).ToList(),
+        _ => _stuklijst,
+    };
 
     /// <summary>Wordt door de boom gebruikt om een tak uit te klappen.</summary>
     private Task<List<Samenstellingregel>> Onderdelen(int artikelId)

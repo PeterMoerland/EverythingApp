@@ -7,6 +7,14 @@ Opbouw van een regel: `- **Onderdeel** — Nieuw/Verbeterd/Opgelost: wat er vera
 
 ## 7-12-2026
 
+- **Planning** — Opgelost: de lijnen van afhankelijkheden stonden na het naar beneden schuiven naast de balken of waren weg, en leken daardoor niet mee te bewegen. Ze staan nu op hun plek, ook lager in de lijst (melding van Freek)
+- **Planning** — Nieuw: een afhankelijkheid weghalen door op de lijn te klikken en op Delete te drukken; Ctrl+Z zet hem terug. Via het rechtermuismenu van een balk kon het al (wens van Freek)
+- **Planning** — Opgelost: de vlag met de datum van de lineaal blijft bovenaan in beeld als je naar beneden schuift (melding van Freek)
+- **Planning** — Verbeterd: de weekenden staan niet meer in de tijdbalk; een week loopt van maandag tot en met vrijdag, zodat er meer ruimte is voor de werkdagen. Met het vinkje "weekenden" bovenaan zet je ze weer aan; de keuze wordt per gebruiker onthouden. Zonder weekenden schuift een balk bij het slepen per werkdag: van vrijdag een dag verder is maandag (punt van Freek)
+- **Planning** — Verbeterd: het venster van een balk of symbool sluit ook met Esc (verzoek van Peter)
+- **Producten** — Opgelost: na het hernoemen of toevoegen van een producttype liet de keuzelijst Producttype bij een exemplaar nog de oude namen zien, en bij een exemplaar van een nieuw type bleef het vak leeg. De lijst volgt nu direct mee (melding van Peter)
+- **Licenties ▸ Padplanning** — Verbeterd: staat in de instellingen van de app nog de versleutelde sleutel, dan zegt de melding bij "Licentie ondertekenen" dat nu zo, met wat je eraan doet. Eerst stond er alleen dat de sleutel niet te lezen was (melding van Peter)
+- **Artikelen ▸ Samenstelling** — Verbeterd: het artikelnummer (MDE#) van elk onderdeel staat in een ovaal; een klik toont het artikel in een venster, ook bij de onderdelen dieper in de boom. Boven de lijst kun je filteren op de herkomst van de regels: Alles, INV (uit Inventor) of Hand (verzoek van Peter)
 - **Offertes ▸ Materiaal ▸ Prijzen controleren** — Nieuw: knop "Besteld" achter elke regel. Die zoekt het artikelnummer op in de bestellingen en toont onder de regel de laatste bestelregels met leverancier, datum en inkoopprijs; een klik op het PO-nummer opent de bestelling in een nieuw tabblad (verzoek van Peter)
 - **Artikelen ▸ Inventor-boom ▸ Nieuw artikel** — Verbeterd: net als bij de offerte staat in "Eerder besteld" het PO-nummer (een klik opent de bestelling in een nieuw tabblad) en de eenheid bij de prijs, en staan er knoppen Overnemen bij Code fabrikant en bij het artikelnummer van de leverancier (verzoek van Peter)
 - **Offertes** — Opgelost: de vensters Nieuwe offerte en Kopiëren (en Negeren in de Inventor-boom) waren sinds vanmiddag onbedoeld veel breder geworden
