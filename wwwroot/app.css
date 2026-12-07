@@ -4102,6 +4102,10 @@ html[data-thema="donker"] .plakregel td { background: #1c2a3d; border-top-color:
 .ab-kolkop { position: sticky; top: 0; z-index: 6; background: var(--ab-wit); padding: 10px 8px 9px; border-bottom: 1px solid var(--ab-rand);
              display: flex; align-items: center; gap: 8px; }
 .ab-n { color: var(--ab-muted); font-size: 12px; }
+.ab-klaarknop, .ab-ingeklapt { border: none; background: none; color: var(--ab-muted); font: inherit; font-size: 12px; cursor: pointer; padding: 2px 4px; border-radius: 4px; }
+.ab-klaarknop { margin-left: 4px; }
+.ab-ingeklapt { display: block; width: 100%; text-align: left; padding: 6px 6px; border: 1px dashed var(--ab-rand); }
+.ab-klaarknop:hover, .ab-ingeklapt:hover, .ab-klaarknop:focus-visible, .ab-ingeklapt:focus-visible { color: inherit; background: rgba(127, 127, 127, .14); }
 .ab-baankop { grid-column: 1 / -1; background: var(--ab-wit); border-top: 1px solid var(--ab-rand); padding: 10px 0 6px; z-index: 3; }
 .ab-bk { position: sticky; left: 0; display: inline-flex; align-items: center; gap: 9px; padding: 0 10px; cursor: pointer; user-select: none; border-radius: 3px; }
 .ab-bk .ab-chip { font-size: 12.5px; padding: 4px 8px; font-weight: 500; max-width: min(60vw, 640px); }

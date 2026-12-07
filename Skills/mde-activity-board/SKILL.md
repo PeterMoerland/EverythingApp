@@ -51,6 +51,8 @@ Een lijst van één element maak je met `ConvertTo-Json @( @{…} )`, niet via d
 | Aanmaken (één object of een lijst, hoogstens 50) | `POST /boards/{boardId}/activiteiten` |
 | Wijzigen (alleen wat je meegeeft) | `PATCH /activiteiten/{id}` |
 | Onderwerp of type toevoegen | `POST /boards/{boardId}/onderwerpen` of `/types` met `{ "naam": "…" }` |
+| Bijlagen van een activiteit | `GET /activiteiten/{id}/bijlagen` |
+| Een bijlage ophalen (het bestand) | `GET /bijlagen/{id}` (bij een kaart) of `GET /bijlagen/onderwerp/{id}`; gebruik het `adres` uit de lijst |
 | Punten op de afvinklijst erbij | `POST /activiteiten/{id}/checklist` met `{ "tekst": "…", "kop": "Loggen" }`, `{ "kop": "…", "punten": [ … ] }` of een lijst daarvan |
 | Punt afvinken, uitvinken, tekst aanpassen | `PATCH /checklist/{puntId}` met `{ "klaar": true }`, `{ "klaar": false }` of `{ "tekst": "…" }` |
 | Punt of kopje weghalen | `DELETE /checklist/{puntId}` |
@@ -114,6 +116,16 @@ Links alleen naar http, https of mailto. Bij een kaartje met `opmaak: false` sch
 - Ontkoppelen kan alleen met het `id` van de koppeling: lees eerst het kaartje. Ontkoppel alleen op verzoek.
 - Een fout "bestaat niet" bij `naar` betekent dat er niets is gekoppeld: zoek het juiste nummer, verzin er geen.
 - In een tekstveld met opmaak wordt `#123` een link naar kaart 123. Gebruik dat om naar een ander kaartje te verwijzen.
+
+## Bijlagen
+
+- `GET /activiteiten/{id}` geeft `bijlagen` als er iets bij de kaart zit: afbeeldingen onder een tekstveld (`bij: kaart`,
+  met `veld`, `titel`, `commentaar`) en bestanden bij de onderwerpen van de kaart (`bij: onderwerp`). Elke bijlage heeft
+  `id`, `naam`, `type`, `grootte`, `toegevoegdOp`, `toegevoegdDoor` en `adres`.
+- **Verwijst een tekstveld naar een afbeelding ("zie afbeelding", "zie screenshot"), haal hem dan op**: een `GET` op het
+  `adres` (achter het adres van de MDE-app, met dezelfde `X-Sleutel`), bewaar het bestand in een tijdelijke map en bekijk
+  het. Zeg het als er geen bijlage bij de kaart zit.
+- Toevoegen en verwijderen van bijlagen kan alleen in de app.
 
 ## Afvinklijst
 

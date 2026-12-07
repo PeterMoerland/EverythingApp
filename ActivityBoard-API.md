@@ -42,6 +42,8 @@ Invoke-RestMethod "$env:MDE_APP/api/activityboard" -Headers @{ "X-Sleutel" = $en
 | Activiteiten zoeken op titel | `GET /api/activityboard/zoek?q=kabelgoot` |
 | Personen (om toe te wijzen) | `GET /api/activityboard/personen` |
 | Eén activiteit lezen | `GET /api/activityboard/activiteiten/{id}` |
+| Bijlagen van een activiteit | `GET /api/activityboard/activiteiten/{id}/bijlagen` |
+| Een bijlage ophalen (het bestand) | `GET /api/activityboard/bijlagen/{id}` of het `adres` uit de lijst |
 | Activiteit(en) aanmaken | `POST /api/activityboard/boards/{boardId}/activiteiten` |
 | Activiteit wijzigen | `PATCH /api/activityboard/activiteiten/{id}` |
 | Onderwerp toevoegen | `POST /api/activityboard/boards/{boardId}/onderwerpen` |
@@ -172,6 +174,28 @@ de vijf namen uit de tabel, gelezen vanaf kaartje `{id}`; `naar` is het nummer v
 koppeling verdwijnt aan beide kanten. Wordt een van de twee kaartjes verwijderd, dan gaat de koppeling mee weg.
 
 **`#123` in een tekstveld** van een kaartje met opmaak wordt een link naar kaart 123 (niet in code en niet in een adres).
+
+## Bijlagen
+
+Bij een kaartje kunnen afbeeldingen staan (in de app: een afbeelding op een tekstveld of op het kaartje slepen), en bij
+een onderwerp plaatjes en bestanden (de paperclip in de lijst Onderwerpen). Via de API kun je ze lezen; toevoegen en
+verwijderen gaat in de app.
+
+- `GET /activiteiten/{id}` geeft `bijlagen` als er iets bij het kaartje zit. `GET /activiteiten/{id}/bijlagen` geeft
+  alleen die lijst (leeg als er niets is).
+- Per bijlage: `id`, `bij` (`kaart` of `onderwerp`), `naam`, `type` (bv. `image/png`), `grootte` in bytes,
+  `toegevoegdOp`, `toegevoegdDoor` en `adres`. Bij een kaartje ook `veld` (onder welk tekstveld hij hangt), `titel` en
+  `commentaar`; bij een onderwerp de naam van het `onderwerp`.
+- Het bestand zelf: een `GET` op het `adres` uit de lijst, met dezelfde `X-Sleutel`. Dat is `/bijlagen/{id}` voor een
+  afbeelding bij een kaartje en `/bijlagen/onderwerp/{id}` voor een bestand bij een onderwerp. Het antwoord heeft het
+  juiste `Content-Type`.
+
+```powershell
+$kop = @{ "X-Sleutel" = $env:MDE_SLEUTEL }
+$api = "$env:MDE_APP/api/activityboard"
+$k = Invoke-RestMethod "$api/activiteiten/215" -Headers $kop
+$k.activiteit.bijlagen | ForEach-Object { Invoke-WebRequest "$env:MDE_APP$($_.adres)" -Headers $kop -OutFile $_.naam }
+```
 
 ## Afvinklijst
 

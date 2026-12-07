@@ -7,6 +7,8 @@ Opbouw van een regel: `- **Onderdeel** — Nieuw/Verbeterd/Opgelost: wat er vera
 
 ## 7-12-2026
 
+- **Activity board (API)** — Nieuw: de afbeeldingen bij een kaartje en de bestanden bij een onderwerp zijn via de API te lezen. Bij een kaartje staat nu welke bijlagen erbij zitten, en het bestand zelf is op te halen. Zo kan Claude een afbeelding bekijken waar een kaartje naar verwijst, bijvoorbeeld een schermafdruk van een fout. Toevoegen en verwijderen blijft in de app (verzoek van Gerard)
+- **Activity board** — Verbeterd: de kolommen Opgelost, Wordt niet opgelost en Geannuleerd staan standaard ingeklapt; per onderwerp zie je daar alleen het aantal kaartjes. Zo bepalen de kaartjes die nog lopen de hoogte van een onderwerp en hoef je minder te scrollen. Met "tonen" in de kolomkop of een klik op het aantal klap je een kolom open; dat wordt per pc onthouden. Met een filter of zoektekst staan de kaartjes er altijd (voorstel van Gerard)
 - **Planning** — Opgelost: de lijnen van afhankelijkheden stonden na het naar beneden schuiven naast de balken of waren weg, en leken daardoor niet mee te bewegen. Ze staan nu op hun plek, ook lager in de lijst (melding van Freek)
 - **Planning** — Nieuw: een afhankelijkheid weghalen door op de lijn te klikken en op Delete te drukken; Ctrl+Z zet hem terug. Via het rechtermuismenu van een balk kon het al (wens van Freek)
 - **Planning** — Opgelost: de vlag met de datum van de lineaal blijft bovenaan in beeld als je naar beneden schuift (melding van Freek)

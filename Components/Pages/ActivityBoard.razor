@@ -382,7 +382,16 @@ else
                     var kolUren = lijst.Where(a => a.Status == s.Code).Sum(a => a.BenodigdeUren ?? 0m);
                     <div class="ab-kolkop"><span class="ab-spill ab-k-@s.Kleur"><i class="ab-dot-@s.Kleur"></i>@s.Naam</span>
                         <span class="ab-n">@lijst.Count(a => a.Status == s.Code)</span>
-                        @if (kolUren > 0) { <span class="ab-n ab-som" title="Benodigde tijd van de activiteiten in deze kolom">⏱ @ActTijd.Tekst(kolUren)</span> }</div>
+                        @if (kolUren > 0) { <span class="ab-n ab-som" title="Benodigde tijd van de activiteiten in deze kolom">⏱ @ActTijd.Tekst(kolUren)</span> }
+                        @* de kolommen van wat klaar is staan standaard ingeklapt (voorstel Gerard 7-12-2026): dan bepalen de kaartjes
+                           die nog lopen de hoogte van een onderwerp *@
+                        @if (s.Groep == ActStatus.GroepKlaar)
+                        {
+                            var kc = s.Code;
+                            <button type="button" class="ab-klaarknop" aria-expanded="@_klaarOpen.Contains(kc)" @onclick="() => WisselKlaar(kc)"
+                                    title="@(_klaarOpen.Contains(kc) ? "De kaartjes in deze kolom inklappen: per onderwerp blijft alleen het aantal staan" : "De kaartjes in deze kolom tonen")">@(_klaarOpen.Contains(kc) ? "▾ inklappen" : "▸ tonen")</button>
+                        }
+                    </div>
                 }
                 @foreach (var l in lanes)
                 {
@@ -411,8 +420,15 @@ else
                         foreach (var s in ActStatus.Alle)
                         {
                             var stc = s.Code;
+                            // ingeklapt: alleen het aantal; met een filter of zoektekst staan de kaartjes er wel, anders vind je ze niet
+                            var ingeklapt = s.Groep == ActStatus.GroepKlaar && !_klaarOpen.Contains(stc) && !FiltersActief;
                             <div class="ab-cel ab-st-@stc" data-status="@stc" data-lane="@l" @key="CelSleutel(l, stc)">
-                                @foreach (var a in vak[l][stc])
+                                @if (ingeklapt && vak[l][stc].Count > 0)
+                                {
+                                    <button type="button" class="ab-ingeklapt" @onclick="() => WisselKlaar(stc)"
+                                            title="De kaartjes in de kolom @s.Naam tonen">@vak[l][stc].Count @(vak[l][stc].Count == 1 ? "kaartje" : "kaartjes") ▸</button>
+                                }
+                                @foreach (var a in ingeklapt ? new List<Activiteit>() : vak[l][stc])
                                 {
                                     <div class="ab-kaart @KaartKlasse(a)" tabindex="0" role="button" data-id="@a.Id" @key="a.Id" title="@OpenTip"
                                          @onkeydown="e => KaartToets(e, a)" @oncontextmenu="e => OpenMenu(e, a)" @oncontextmenu:preventDefault>
@@ -1132,6 +1148,8 @@ else
             {
                 if (await JS.InvokeAsync<string?>("mdeOpslag.lees", "ab-weergave") == "lijst") { _boom = false; StateHasChanged(); }
                 if (await JS.InvokeAsync<string?>("mdeOpslag.lees", "ab-mijn") == "open") { _mijnDicht = false; StateHasChanged(); }
+                if (await JS.InvokeAsync<string?>("mdeOpslag.lees", "ab-klaar") is { Length: > 0 } ko)
+                { _klaarOpen.UnionWith(ko.Split(',').Where(ActStatus.IsGeldig)); StateHasChanged(); }
                 if (await JS.InvokeAsync<string?>("mdeOpslag.lees", "ab-markeer") == "ja") { _markeer = true; StateHasChanged(); }
                 if (await JS.InvokeAsync<string?>("mdeOpslag.lees", "ab-opprio") == "ja") { _opPrio = true; StateHasChanged(); }
             }
@@ -1406,6 +1424,16 @@ else
     private int? _mijnVoor;          // van wie; standaard de ingelogde gebruiker
     // standaard ingeklapt: het blok was te overheersend (Arnold 27-11-2026); wie het open zet houdt het open (mdeOpslag "ab-mijn", per pc)
     private bool _mijnDicht = true, _mijnGestart;
+
+    /// <summary>De kolommen van wat klaar is (Opgelost en verder) waarvan de kaartjes getoond worden; de rest staat ingeklapt.
+    /// Per pc onthouden (mdeOpslag "ab-klaar").</summary>
+    private readonly HashSet<string> _klaarOpen = new();
+
+    private async Task WisselKlaar(string status)
+    {
+        if (!_klaarOpen.Remove(status)) _klaarOpen.Add(status);
+        try { await JS.InvokeVoidAsync("mdeOpslag.schrijf", "ab-klaar", string.Join(",", _klaarOpen)); } catch { }
+    }
 
     private async Task WisselMijn()
     {

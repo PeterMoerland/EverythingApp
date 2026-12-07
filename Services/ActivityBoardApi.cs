@@ -162,6 +162,9 @@ public static class ActivityBoardApi
                 "GET   /api/activityboard/zoek?q=tekst&open=true&board=id&overal=true",
                 "GET   /api/activityboard/personen",
                 "GET   /api/activityboard/activiteiten/{id}",
+                "GET   /api/activityboard/activiteiten/{id}/bijlagen       (de afbeeldingen bij de kaart en de bestanden bij zijn onderwerpen)",
+                "GET   /api/activityboard/bijlagen/{id}                    (het bestand zelf van een afbeelding bij een kaart, met het juiste Content-Type)",
+                "GET   /api/activityboard/bijlagen/onderwerp/{id}          (het bestand zelf van een bijlage bij een onderwerp)",
                 "POST  /api/activityboard/boards/{boardId}/activiteiten   (één object of een lijst, hoogstens " + MaxPerKeer + ")",
                 "PATCH /api/activityboard/activiteiten/{id}                (alleen de velden die je meegeeft veranderen)",
                 "POST  /api/activityboard/activiteiten/{id}/checklist      { tekst, kop?, klaar? } of { kop, punten: [...] }, of een lijst daarvan: punten erbij op de afvinklijst",
@@ -178,6 +181,10 @@ public static class ActivityBoardApi
             koppelingen = "Een kaartje kan gekoppeld zijn aan een ander kaartje, ook op een ander board. GET /activiteiten/{id} geeft koppelingen " +
                           "(id, soort zoals je hem vanaf dit kaartje leest, en de andere activiteit met titel, status, board en link). geblokkeerd: true = " +
                           "het kaartje hangt af van een kaartje dat nog niet klaar is. In een tekstveld met opmaak wordt #123 een link naar kaart 123.",
+            bijlagen = "GET /activiteiten/{id} geeft bijlagen als er iets bij de kaart zit: de afbeeldingen onder de tekstvelden (bij: kaart, met veld, " +
+                       "titel en commentaar) en de bestanden bij de onderwerpen van de kaart (bij: onderwerp). Elke bijlage heeft id, naam, type (bv. image/png), " +
+                       "grootte in bytes, toegevoegdOp, toegevoegdDoor en adres; haal het bestand op met een GET op dat adres, met dezelfde X-Sleutel. " +
+                       "Staat er in een tekstveld 'zie afbeelding', kijk dan in bijlagen. Toevoegen en verwijderen kan alleen in de app.",
             checklist = "Bij aanmaken mag checklist mee: [ { \"kop\": \"Loggen\", \"punten\": [ { \"tekst\": \"Sampletijd 2 ms houden\", \"klaar\": false } ] } ]. " +
                         "Een punt mag ook een losse tekst zijn, en punten zonder kopje mogen los in de lijst staan. GET /activiteiten/{id} geeft de lijst " +
                         "met per punt een id; voortgang (bv. 12/35) staat bij elke activiteit met een lijst. Hooguit " + ActPunt.MaxPerActiviteit + " regels per activiteit.",
@@ -377,7 +384,38 @@ public static class ActivityBoardApi
         api.MapGet("/activiteiten/{id:int}", (HttpContext ctx, int id) => Met(ctx, async v =>
         {
             var (d, a) = await Zoek(v, id);
-            return d is null || a is null ? Fout(404, $"Activiteit {id} bestaat niet.") : Goed(new { activiteit = Uit(a, d, v, metTekst: true, metBoard: true) });
+            if (d is null || a is null) return Fout(404, $"Activiteit {id} bestaat niet.");
+            var uit = Uit(a, d, v, metTekst: true, metBoard: true);
+            // zodat de lezer ziet dat er iets bij zit (verzoek Gerard 7-12-2026); zonder bijlagen geen regel
+            var bijlagen = await Bijlagen(v, a, d);
+            if (bijlagen.Count > 0) uit["bijlagen"] = bijlagen;
+            return Goed(new { activiteit = uit });
+        }));
+
+        // Bijlagen lezen (verzoek Gerard 7-12-2026): de afbeeldingen onder de tekstvelden van een kaart (ActAfbeeldingen,
+        // filestore-soort 344) en de bestanden bij zijn onderwerpen (filestore-soort 342). Alleen lezen; toevoegen en
+        // verwijderen gaat in de app.
+        api.MapGet("/activiteiten/{id:int}/bijlagen", (HttpContext ctx, int id) => Met(ctx, async v =>
+        {
+            var (d, a) = await Zoek(v, id);
+            return d is null || a is null ? Fout(404, $"Activiteit {id} bestaat niet.") : Goed(new { bijlagen = await Bijlagen(v, a, d) });
+        }));
+
+        api.MapGet("/bijlagen/{id:int}", (HttpContext ctx, int id) => Met(ctx, async v =>
+        {
+            if (await v.Dienst<ActAfbeeldingen>().InhoudAsync(id) is not { } b) return Fout(404, $"Bijlage {id} bestaat niet.");
+            var mime = FilestoreService.MimeVoor(b.Naam);
+            if (b.Inhoud is not null) return Results.File(b.Inhoud, mime, b.Naam);
+            return File.Exists(b.Pad) ? Results.File(b.Pad!, mime, b.Naam) : Fout(404, $"Het bestand van bijlage {id} staat niet (meer) in de filestore.");
+        }));
+
+        // Alleen bestanden van soort 342 (bijlage bij een onderwerp): met dit adres is de rest van de filestore niet te lezen.
+        api.MapGet("/bijlagen/onderwerp/{id:int}", (HttpContext ctx, int id) => Met(ctx, async v =>
+        {
+            if (await v.Dienst<FilestoreService>().ZoekAsync(id) is not { } f || f.StoreType != StoreTypeOnderwerp)
+                return Fout(404, $"Bijlage {id} bij een onderwerp bestaat niet.");
+            return File.Exists(f.Pad) ? Results.File(f.Pad, FilestoreService.MimeVoor(f.Naam), f.Naam)
+                                      : Fout(404, $"Het bestand van bijlage {id} staat niet (meer) in de filestore.");
         }));
 
         api.MapPost("/boards/{boardId:int}/activiteiten", (HttpContext ctx, int boardId) => Met(ctx, async v =>
@@ -853,6 +891,59 @@ public static class ActivityBoardApi
     }
 
     // ------------------------------------------------------------------ uitvoer
+
+    /// <summary>Filestore-soort van een bijlage bij een onderwerp (zelfde getal als in Components/Pages/ActivityBoard.razor).</summary>
+    private const int StoreTypeOnderwerp = 342;
+
+    private static long? Grootte(string? pad)
+    {
+        try { return pad is not null && File.Exists(pad) ? new FileInfo(pad).Length : null; } catch { return null; }
+    }
+
+    /// <summary>Wat er bij een kaart zit: de afbeeldingen onder zijn tekstvelden, daarna de bestanden bij zijn onderwerpen.</summary>
+    private static async Task<List<Dictionary<string, object?>>> Bijlagen(Verzoek v, Activiteit a, ActBoardData d)
+    {
+        const string basis = "/api/activityboard/bijlagen/";
+        var uit = new List<Dictionary<string, object?>>();
+        var afb = v.Dienst<ActAfbeeldingen>();
+        var kaart = (await afb.VanActiviteitenAsync(new[] { a.Id }))
+            .OrderBy(x => Array.FindIndex(ActTekst.Velden, t => t.Kolom == x.Veld)).ThenBy(x => x.Id);
+        foreach (var x in kaart)
+        {
+            var inhoud = await afb.InhoudAsync(x.Id);
+            var naam = inhoud?.Naam is { Length: > 0 } n ? n : x.Titel;
+            uit.Add(new()
+            {
+                ["id"] = x.Id, ["bij"] = "kaart", ["veld"] = Klein(x.Veld), ["naam"] = naam, ["titel"] = Leeg(x.Titel), ["commentaar"] = Leeg(x.Commentaar),
+                ["type"] = FilestoreService.MimeVoor(naam), ["grootte"] = inhoud?.Inhoud?.LongLength ?? Grootte(inhoud?.Pad),
+                ["toegevoegdOp"] = x.Op.ToString("yyyy-MM-dd HH:mm"), ["toegevoegdDoor"] = x.Door is int door ? v.Naam(door) : null,
+                ["adres"] = basis + x.Id,
+            });
+        }
+
+        var store = v.Dienst<FilestoreService>();
+        var bestanden = v.Dienst<IWerknemerRepository>();
+        foreach (var p in d.Problemen.Where(p => a.Problemen.Contains(p.Id)))
+        {
+            List<Bestand> lijst;
+            try { lijst = await bestanden.GetBestandenAsync(StoreTypeOnderwerp, p.Id); } catch { continue; }
+            foreach (var b in lijst)
+            {
+                string? pad = null;
+                try { pad = (await store.ZoekAsync(b.FileStoreId))?.Pad; } catch { }
+                uit.Add(new()
+                {
+                    ["id"] = b.FileStoreId, ["bij"] = "onderwerp", ["onderwerp"] = p.Naam, ["naam"] = b.Bestandsnaam,
+                    ["type"] = FilestoreService.MimeVoor(b.Bestandsnaam), ["grootte"] = Grootte(pad),
+                    ["toegevoegdOp"] = b.Toegevoegd?.ToString("yyyy-MM-dd HH:mm"), ["toegevoegdDoor"] = Leeg(b.ToegevoegdDoor ?? ""),
+                    ["adres"] = basis + "onderwerp/" + b.FileStoreId,
+                });
+            }
+        }
+        foreach (var regel in uit)
+            foreach (var leeg in regel.Where(x => x.Value is null).Select(x => x.Key).ToList()) regel.Remove(leeg);
+        return uit;
+    }
 
     private static Dictionary<string, object?> Uit(Activiteit a, ActBoardData d, Verzoek v, bool metTekst, bool metBoard = false)
     {
