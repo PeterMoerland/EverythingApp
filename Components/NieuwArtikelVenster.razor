@@ -12,7 +12,7 @@
 @if (Open)
 {
     <div class="cmdk-overlay midden">
-        <div class="factuurvenster of-nieuw" role="dialog" aria-label="Nieuw artikel">
+        <div class="factuurvenster of-nieuw of-nieuwartikel" role="dialog" aria-label="Nieuw artikel">
             <header class="bijlagekop"><h2>Nieuw artikel</h2><button class="klein" disabled="@_bezig" @onclick="() => OpKlaar.InvokeAsync(null)">✕</button></header>
             <div class="factuurvenster-inhoud">
                 @if (Uitleg.Length > 0) { <p class="ib-nieuwuitleg">@Uitleg</p> }

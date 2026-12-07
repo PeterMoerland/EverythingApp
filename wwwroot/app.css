@@ -3573,9 +3573,10 @@ html[data-thema="donker"] button.actief:hover:not(:disabled) { background: #2a6c
 .of-zoeker tr.of-treffer { cursor: pointer; }
 .of-zoeker tr.of-treffer:hover td { background: var(--selected); }
 .of-prijsvenster { width: min(40rem, 94vw); }
-.of-nieuw { width: min(60rem, 96vw); }
-.of-nieuw td.of-po { white-space: nowrap; }
-.of-nieuw .po-regel input:not(.ib-prijs) { flex: 1 1 auto; min-width: 0; }
+/* het formulier Nieuw artikel (offerte en Inventor-boom): breder dan de andere kleine vensters met of-nieuw */
+.of-nieuwartikel { width: min(60rem, 96vw); }
+.of-nieuwartikel td.of-po { white-space: nowrap; }
+.of-nieuwartikel .po-regel input:not(.ib-prijs) { flex: 1 1 auto; min-width: 0; }
 .of-regels td.of-mde { white-space: nowrap; }
 .of-regels .of-foto { width: 26px; padding-right: 0; }
 .of-regels .of-foto .best-mini { display: block; }
@@ -3588,6 +3589,10 @@ html[data-thema="donker"] button.actief:hover:not(:disabled) { background: #2a6c
 .of-controle td.of-controle-geen { color: #8a6d1a; font-style: italic; }
 html[data-thema="donker"] .of-controle td.of-controle-geen { color: #e6c877; }
 .of-controle-filter { margin-bottom: .5rem; }
+.of-controle tr.of-controle-besteld > td { background: #f6f8fb; padding: .3rem .5rem .5rem; }
+.of-controle tr.of-controle-besteld th { position: static; background: none; }
+.of-controle td.of-po, .of-controle td > button.klein { white-space: nowrap; }
+html[data-thema="donker"] .of-controle tr.of-controle-besteld > td { background: #16202c; }
 .of-controle td.of-goedkoper { color: #1e6c2c; }
 html[data-thema="donker"] .of-controle th { background: var(--d1); }
 html[data-thema="donker"] .of-controle td.of-goedkoper { color: #9fd8a9; }

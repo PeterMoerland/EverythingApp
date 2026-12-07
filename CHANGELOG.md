@@ -7,6 +7,9 @@ Opbouw van een regel: `- **Onderdeel** — Nieuw/Verbeterd/Opgelost: wat er vera
 
 ## 7-12-2026
 
+- **Offertes ▸ Materiaal ▸ Prijzen controleren** — Nieuw: knop "Besteld" achter elke regel. Die zoekt het artikelnummer op in de bestellingen en toont onder de regel de laatste bestelregels met leverancier, datum en inkoopprijs; een klik op het PO-nummer opent de bestelling in een nieuw tabblad (verzoek van Peter)
+- **Artikelen ▸ Inventor-boom ▸ Nieuw artikel** — Verbeterd: net als bij de offerte staat in "Eerder besteld" het PO-nummer (een klik opent de bestelling in een nieuw tabblad) en de eenheid bij de prijs, en staan er knoppen Overnemen bij Code fabrikant en bij het artikelnummer van de leverancier (verzoek van Peter)
+- **Offertes** — Opgelost: de vensters Nieuwe offerte en Kopiëren (en Negeren in de Inventor-boom) waren sinds vanmiddag onbedoeld veel breder geworden
 - **Offertes ▸ Materiaal ▸ Nieuw artikel** — Verbeterd: in "Eerder besteld" staat het PO-nummer; een klik opent de bestelling in een nieuw tabblad. Bij de prijs staat de eenheid (het is de prijs per bestelde eenheid). Naast Code fabrikant staat een knop Overnemen die het artikelnummer van de leverancier invult (anders de MDE-artikelcode), en naast het artikelnummer bij de leverancier een knop die de code van de fabrikant invult (anders de MDE-artikelcode) (verzoek van Peter)
 - **Offertes ▸ Materiaal ▸ Prijzen controleren** — Verbeterd: bovenaan kies je welke regels je ziet: wijkt af, gelijk, zonder prijs, vrije regels of alles, elk met het aantal. Bij "zonder prijs" staat waarom er niet vergeleken kon worden (bv. geen verkoopprijs project), en het MDE-nummer staat in de lijst (verzoek van Peter)
 - **Offertes ▸ Materiaal** — Nieuw: voor elk artikel staat een miniatuur van de artikelfoto; wijs hem aan en je ziet de foto groot (verzoek van Peter)

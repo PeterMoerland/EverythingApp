@@ -7,6 +7,7 @@
    Bovenaan kies je welke groep je ziet: wijkt af, gelijk, zonder prijs bij het artikel, vrije regels, of alles
    (wens Peter 7-12-2026, vooral om de artikelen zonder prijs te kunnen zien). Bijwerken kan alleen wat afwijkt. *@
 @inject IOfferteRepository Repo
+@inject InventorBoom Boom
 
 @if (Open)
 {
@@ -47,6 +48,7 @@
                                     <th class="r">Artikel nu</th>
                                     <th class="r">Verschil</th>
                                     <th class="r" title="Wat het offertetotaal verandert als deze prijs wordt bijgewerkt (aantal × verschil, na de klantkorting van de regel)">Op het totaal</th>
+                                    <th></th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -72,7 +74,42 @@
                                             <td class="r"></td>
                                             <td class="r"></td>
                                         }
+                                        @* per regel in de bestellingen zoeken op het artikelnummer (wens Peter 7-12-2026) *@
+                                        <td><button class="klein" disabled="@(a.Regel.ArtikelNr.Trim().Length < 2)" @onclick="() => ZoekBesteld(a)"
+                                                    title="@(_besteldVoor == a ? "De bestellingen weer verbergen" : $"In de bestellingen zoeken naar {a.Regel.ArtikelNr}")">@(_besteldVoor == a ? "▾" : "▸") Besteld</button></td>
                                     </tr>
+                                    @if (_besteldVoor == a)
+                                    {
+                                        <tr class="of-controle-besteld">
+                                            <td></td>
+                                            <td colspan="10">
+                                                @if (_besteldBezig) { <span class="uitleg">Zoeken in de bestellingen…</span> }
+                                                else if (_besteld.Count == 0) { <span class="uitleg">@_besteldStatus</span> }
+                                                else
+                                                {
+                                                    <table class="kiezer-tabel ib-besteldtabel">
+                                                        <thead><tr><th>PO</th><th>Datum</th><th>Leverancier</th><th>Bestelnummer</th><th>Omschrijving</th><th class="r">Aantal</th>
+                                                            <th class="r" title="Het regeltotaal van de bestelregel gedeeld door het aantal: de inkoopprijs per bestelde eenheid, na korting">Inkoop per eenheid</th></tr></thead>
+                                                        <tbody>
+                                                            @foreach (var b in _besteld)
+                                                            {
+                                                                <tr>
+                                                                    <td class="of-po"><a href="@($"bestellingen?order={b.OrderId}")" target="_blank" rel="noopener" title="Bestelling PO-@b.OrderId openen in een nieuw tabblad">PO-@b.OrderId ↗</a></td>
+                                                                    <td>@(b.Datum?.ToString("d-M-yyyy"))</td>
+                                                                    <td>@b.Leverancier</td>
+                                                                    <td>@b.Partnummer</td>
+                                                                    <td>@b.Omschrijving</td>
+                                                                    <td class="r">@b.Aantal.ToString("0.##", Nl) @b.Eenheid</td>
+                                                                    <td class="r">@Geld(b.Prijs)@(b.Eenheid.Length > 0 ? $" / {b.Eenheid}" : "")</td>
+                                                                </tr>
+                                                            }
+                                                        </tbody>
+                                                    </table>
+                                                    @if (_besteld.Count >= 8) { <span class="uitleg">De laatste 8 bestelregels.</span> }
+                                                }
+                                            </td>
+                                        </tr>
+                                    }
                                 }
                             </tbody>
                             @if (Afwijkingen.Count > 0 && Zichtbaar.Any(a => a.Soort == Afwijkt))
@@ -81,6 +118,7 @@
                                     <tr>
                                         <td colspan="9">@(Bewerkbaar ? $"{Gekozen.Count} van {Afwijkingen.Count} aangevinkt" : "")</td>
                                         <td class="r"><strong>@Teken((Bewerkbaar ? Gekozen : Afwijkingen).Sum(a => a.OpTotaal))</strong></td>
+                                        <td></td>
                                     </tr>
                                 </tfoot>
                             }
@@ -160,7 +198,7 @@
 
     private async Task Vergelijk()
     {
-        _laden = true; _fout = null; _bijgewerkt = 0; _filter = Afwijkt;
+        _laden = true; _fout = null; _bijgewerkt = 0; _filter = Afwijkt; _besteldVoor = null;
         // eerst alles als vrij of "nog niet vergeleken"; de volgorde van de offerte blijft
         _rijen = Regels.Select(r => new Rij { Regel = r, Soort = r.ArtikelId is null ? Vrij : ZonderPrijs, Bron = r.ArtikelId is null ? "vrije regel, geen artikel" : "" }).ToList();
         StateHasChanged();
@@ -199,6 +237,30 @@
                                   : r.Methode == OffertePrijs.Vast ? "geen verkoopprijs project"
                                   : "geen verkoopprijs project en geen inkoopprijs" };
         return new Rij { Regel = r, Soort = Math.Abs(nieuw - r.Prijs) < 0.005m ? Gelijk : Afwijkt, Nieuw = nieuw, Bron = bron, Kostprijs = i.Kostprijs };
+    }
+
+    // ---- per regel: eerdere bestellingen van dit artikelnummer ----
+    private Rij? _besteldVoor;
+    private List<EerderBesteld> _besteld = new();
+    private bool _besteldBezig;
+    private string _besteldStatus = "";
+
+    /// <summary>De bestelregels met dit artikelnummer onder de regel tonen; nog een klik verbergt ze weer. Alleen lezen.</summary>
+    private async Task ZoekBesteld(Rij a)
+    {
+        if (_besteldVoor == a) { _besteldVoor = null; return; }
+        var zoek = a.Regel.ArtikelNr.Trim();
+        _besteldVoor = a; _besteld = new(); _besteldStatus = ""; _besteldBezig = true;
+        StateHasChanged();
+        try
+        {
+            var gevonden = await Boom.EerderBesteldAsync(zoek);
+            if (_besteldVoor != a) return;              // intussen een andere regel gekozen
+            _besteld = gevonden;
+            if (gevonden.Count == 0) _besteldStatus = $"Niets gevonden in de bestellingen bij \"{zoek}\".";
+        }
+        catch (Exception ex) { if (_besteldVoor == a) _besteldStatus = "Zoeken mislukt: " + ex.GetBaseException().Message; }
+        finally { if (_besteldVoor == a) _besteldBezig = false; }
     }
 
     private void KiesAlles(bool aan) { foreach (var a in Afwijkingen) a.Kies = aan; }
