@@ -3,6 +3,7 @@
    ouder de totalen (Gewijzigd). Artikel zoeken en de prijsdialoog volgen in fase 3. *@
 @inject IOfferteRepository Repo
 @inject IJSRuntime JS
+@inject HuidigeGebruiker Ik
 
 @if (_melding is not null)
 {
@@ -66,8 +67,10 @@ else if (Tab == "Materiaal")
             <tr>
                 <th style="width:10rem">Categorie</th>
                 <th class="r" style="width:5rem">Aantal</th>
+                <th class="of-foto"></th>
                 <th class="r" style="width:4.5rem" title="MDE-nummer van het gekoppelde artikel (leeg = vrije regel)">MDE</th>
-                <th style="width:9rem">Artikelnr</th>
+                @* breder, zodat de omschrijving smaller wordt en het artikelnummer helemaal te lezen is (wens Peter 7-12-2026) *@
+                <th style="width:16rem">Artikelnr</th>
                 <th>Omschrijving</th>
                 <th class="r" style="width:7rem">Prijs</th>
                 <th class="r" style="width:4.5rem">Korting %</th>
@@ -88,8 +91,30 @@ else if (Tab == "Materiaal")
                 <tr @key="mat">
                     <td>@CategorieKeuze(mat.CategorieId, id => { mat.CategorieId = id; return BewaarMateriaal(mat); })</td>
                     <td><input class="r" value="@Getal(mat.Aantal)" disabled="@(!Bewerkbaar)" @onchange="e => GetalGewijzigd(e, v => mat.Aantal = v, () => BewaarMateriaal(mat))" /></td>
+                    <td class="of-foto">
+                        @* miniatuur van het artikel, groot bij aanwijzen (zoals in Bestellingen; wens Peter 7-12-2026); geen foto = leeg *@
+                        @if (mat.ArtikelId is int fotoNr)
+                        {
+                            <img class="best-mini" src="@($"artikelfoto/{fotoNr}")" alt="" loading="lazy"
+                                 onerror="this.style.visibility='hidden'"
+                                 @onmouseenter="e => _fotoGroot = (fotoNr, (int)e.ClientX, (int)e.ClientY)" @onmouseleave="() => _fotoGroot = null" />
+                        }
+                    </td>
                     <td class="r of-mde">
-                        @mat.ArtikelId
+                        @* ovalen zoals in de Inventor-boom (wens Peter 7-12-2026): groen = artikel (klik = bekijken),
+                           vraagteken = nog geen artikel (klik of dubbelklik = koppelen of nieuw aanmaken) *@
+                        @if (mat.ArtikelId is int artId)
+                        {
+                            <button class="ib-nr ib-nr-eigen" title="Artikel @artId bekijken" @onclick="() => _bekijkArtikel = artId">@artId</button>
+                        }
+                        else if (Bewerkbaar)
+                        {
+                            <button class="ib-nr ib-nr-vraag" title="Nog geen artikel: koppelen aan een bestaand artikel of een nieuw artikel aanmaken" @onclick="() => KoppelVoor(mat)">?</button>
+                        }
+                        else
+                        {
+                            <span class="ib-nr ib-nr-vraag ib-nr-via" title="Vrije regel: nog geen artikel">?</span>
+                        }
                         @if (Bewerkbaar)
                         {
                             <button class="of-mini" title="@(mat.ArtikelId is null ? "Artikel kiezen" : "Ander artikel kiezen")" @onclick="() => ZoekVoor(mat)">🔍</button>
@@ -120,12 +145,15 @@ else if (Tab == "Materiaal")
         </tbody>
         <tfoot>
             <tr>
-                <td colspan="3">
+                <td colspan="4">
                     @if (Bewerkbaar)
                     {
                         <button class="klein" disabled="@_bezig" @onclick="() => ZoekVoor(null)">＋ Artikel</button>
                         <button class="klein" disabled="@_bezig" @onclick="NieuwMateriaal">＋ Vrije regel</button>
                     }
+                    @* de prijzen naast die van de artikelen leggen (wens Peter 7-12-2026) *@
+                    <button class="klein" disabled="@(_bezig || !_r.Materiaal.Any(x => x.ArtikelId is not null))" @onclick="() => _controleOpen = true"
+                            title="De prijzen van de regels met een artikel vergelijken met de prijzen van nu in Artikelen, en ze desgewenst bijwerken">Prijzen controleren…</button>
                 </td>
                 <td colspan="5">
                     <label class="of-vink"><input type="checkbox" checked="@_winst" @onchange="e => _winst = e.Value is bool wv && wv" /> Winst tonen (intern)</label>
@@ -143,6 +171,21 @@ else if (Tab == "Materiaal")
 
     <OfferteArtikelZoeker Open="_zoekOpen" Titel="@(_zoekRegel is null ? "Artikel toevoegen" : "Ander artikel kiezen")" Gekozen="ArtikelGekozen" />
     <OffertePrijsVenster Regel="_prijsRegel" KlantId="KlantId" Sluiten="PrijsGesloten" />
+    @if (_fotoGroot is { } fg)
+    {
+        <div class="opbd-groot" @key="fg.ArtikelId" style="@($"left:clamp(8px, {fg.X + 30}px, calc(100vw - 440px));top:clamp(8px, {fg.Y - 210}px, calc(100vh - 440px))")">
+            <img src="@($"artikelfoto/{fg.ArtikelId}")" alt="" onerror="this.parentElement.style.display='none'" />
+        </div>
+    }
+    <ArtikelVenster ArtikelId="_bekijkArtikel" Sluiten="() => _bekijkArtikel = null" />
+    <ArtikelZoekVenster Open="@(_koppelRegel is not null && !_nieuwOpen)" Zoek="@(_koppelRegel?.ArtikelNr ?? "")" Alle="true"
+                        Titel="@($"Koppelen aan een artikel: {_koppelRegel?.ArtikelNr} {_koppelRegel?.Omschrijving}".Trim())"
+                        OpGekozen="KoppelGekozen" OpGesloten="() => _koppelRegel = null"
+                        OpNieuw="@(MagArtikelMaken ? EventCallback.Factory.Create(this, () => _nieuwOpen = true) : default)" />
+    <NieuwArtikelVenster Open="@(_koppelRegel is not null && _nieuwOpen)" Code="@(_koppelRegel?.ArtikelNr ?? "")" Omschrijving="@(_koppelRegel?.Omschrijving ?? "")"
+                         Prijs="_koppelRegel?.InkoopNonMde" Uitleg="Het nieuwe artikel wordt aan deze offerteregel gekoppeld; de aangeboden prijs blijft zoals hij is."
+                         OpKlaar="NieuwArtikelKlaar" />
+    <OffertePrijsControle Open="_controleOpen" OfferteId="OfferteId" Regels="_r.Materiaal" Bewerkbaar="Bewerkbaar" Sluiten="ControleGesloten" />
 }
 else if (Tab == "Overigen")
 {
@@ -380,6 +423,55 @@ else if (Tab == "Tarieven")
             if (_zoekRegel is null) _r.Materiaal.Add(regel);
         });
         if (keuze.Verkoop == 0) Toon($"{keuze.Code} heeft geen verkoopprijs project; bereken de prijs met €.", true);
+    }
+
+    // ---- een vrije regel alsnog aan een artikel hangen (ovaal met vraagteken) ----
+    private int? _bekijkArtikel;
+    /// <summary>Het artikel waarvan de foto groot getoond wordt (muis op de miniatuur) en waar de muis staat.</summary>
+    private (int ArtikelId, int X, int Y)? _fotoGroot;
+    private OfferteMateriaalRegel? _koppelRegel;
+    private bool _nieuwOpen;
+    private bool MagArtikelMaken => Ik.Mag("Artikelbeheer") || Ik.Mag("Directie");
+
+    private void KoppelVoor(OfferteMateriaalRegel regel) { _nieuwOpen = false; _koppelRegel = regel; }
+
+    private Task KoppelGekozen(int artikelId) => Koppel(artikelId, null);
+
+    private async Task NieuwArtikelKlaar(NieuwArtikelVenster.Uitkomst? u)
+    {
+        _nieuwOpen = false;
+        if (u is null) return;                          // terug naar het zoekvenster
+        await Koppel(u.ArtikelId, u);
+    }
+
+    /// <summary>Alleen de koppeling: artikelnr, omschrijving, prijs, korting en methode van de regel blijven wat er aangeboden is.</summary>
+    private async Task Koppel(int artikelId, NieuwArtikelVenster.Uitkomst? nieuw)
+    {
+        var regel = _koppelRegel;
+        _koppelRegel = null;
+        if (regel is null) return;
+        regel.ArtikelId = artikelId;
+        var gelukt = false;
+        await Bewaar(async () => { await Repo.BewaarMateriaalAsync(OfferteId, regel); gelukt = true; });
+        if (!gelukt)
+        {
+            regel.ArtikelId = null;
+            if (nieuw is not null) Toon(nieuw.Melding + " De offerteregel koppelen lukte niet; kies het artikel met het vraagteken.", true);
+            return;
+        }
+        try { if (await Repo.PrijsInfoAsync(artikelId) is { } info && info.Kostprijs != 0) regel.Kostprijs = info.Kostprijs; } catch { }
+        Toon(nieuw is not null ? nieuw.Melding + " Gekoppeld aan de offerteregel."
+                               : $"Regel gekoppeld aan artikel {artikelId}; de aangeboden prijs is niet veranderd (zie Prijzen controleren…).", nieuw?.Waarschuwing ?? false);
+    }
+
+    private bool _controleOpen;
+
+    private async Task ControleGesloten(int bijgewerkt)
+    {
+        _controleOpen = false;
+        if (bijgewerkt == 0) return;
+        await Gewijzigd.InvokeAsync();
+        Toon($"{bijgewerkt} {(bijgewerkt == 1 ? "prijs" : "prijzen")} bijgewerkt naar de prijs van het artikel.", false);
     }
 
     private async Task PrijsGesloten(bool aangepast)

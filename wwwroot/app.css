@@ -3573,6 +3573,19 @@ html[data-thema="donker"] button.actief:hover:not(:disabled) { background: #2a6c
 .of-zoeker tr.of-treffer { cursor: pointer; }
 .of-zoeker tr.of-treffer:hover td { background: var(--selected); }
 .of-prijsvenster { width: min(40rem, 94vw); }
+.of-nieuw { width: min(60rem, 96vw); }
+.of-regels td.of-mde { white-space: nowrap; }
+.of-regels .of-foto { width: 26px; padding-right: 0; }
+.of-regels .of-foto .best-mini { display: block; }
+/* materiaalprijzen vergelijken met de artikelen */
+.of-controlevenster { width: min(72rem, 96vw); }
+.of-controle-scroll { max-height: 60vh; overflow: auto; margin-bottom: .6rem; }
+.of-controle th { position: sticky; top: 0; background: var(--wit, #fff); z-index: 1; white-space: nowrap; }
+.of-controle td.r { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.of-controle td.of-duurder { color: var(--rood); }
+.of-controle td.of-goedkoper { color: #1e6c2c; }
+html[data-thema="donker"] .of-controle th { background: var(--d1); }
+html[data-thema="donker"] .of-controle td.of-goedkoper { color: #9fd8a9; }
 .of-methodes { display: flex; gap: 1rem; margin: .4rem 0 .6rem; }
 .of-methodes .of-gekozen { font-weight: 700; color: var(--accent); }
 .of-prijstabel td:first-child { color: #555; }

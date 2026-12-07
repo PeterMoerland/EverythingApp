@@ -5,6 +5,13 @@ app staat hij meestal dezelfde of de volgende werkdag. Ideeën of fouten? Gebrui
 
 Opbouw van een regel: `- **Onderdeel** — Nieuw/Verbeterd/Opgelost: wat er veranderd is (verzoek van …)`.
 
+## 7-12-2026
+
+- **Offertes ▸ Materiaal** — Nieuw: voor elk artikel staat een miniatuur van de artikelfoto; wijs hem aan en je ziet de foto groot (verzoek van Peter)
+- **Offertes ▸ Materiaal** — Nieuw: het artikel staat in een ovaal, zoals in de Inventor-boom. Groen met het nummer = gekoppeld aan een artikel (klik om het te bekijken); een rood vraagteken = nog geen artikel. Klik op het vraagteken om de regel aan een bestaand artikel te koppelen of een nieuw artikel aan te maken; daarbij worden eerdere bestellingen opgezocht die je kunt overnemen (leverancier, artikelnummer, prijs). De aangeboden prijs en tekst van de regel blijven staan (verzoek van Peter)
+- **Offertes ▸ Materiaal** — Nieuw: knop "Prijzen controleren…" onder de materiaalregels. Je krijgt een lijst met de regels waarvan de prijs afwijkt van de prijs van het artikel van nu, met het verschil per stuk en op het offertetotaal. Vink aan wat je wilt overnemen en kies "Prijzen bijwerken"; korting, aantal en methode blijven zoals ze zijn (verzoek van Peter)
+- **Offertes** — Verbeterd: de knop Kopiëren… staat nu links onder de lijst met offertes, naast ＋ Nieuwe offerte, in plaats van boven de offerte (verzoek van Peter)
+
 ## 5-12-2026
 
 - **Projecten ▸ Materiaal** — Nieuw: kostenoverzicht van het materiaal. Op de materiaallijst van een werkorder staat per artikel naast Begroot nu wat er besteld is (in euro's), wat het materiaal naar verwachting gaat kosten en het verschil met de begroting. Op het project staat een tabel met dezelfde bedragen per werkorder en het projecttotaal. Samen bestelde regels worden naar rato over de werkorders verdeeld; wat buiten de lijst besteld is staat apart (verzoek van Peter)

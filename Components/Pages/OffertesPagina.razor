@@ -76,6 +76,9 @@
                         </div>
                         <div class="btngroup">
                             <button class="klein" disabled="@(!MagMaken)" @onclick="OpenNieuw">＋ Nieuwe offerte</button>
+                            @* stond boven de offerte; hoort bij "nieuwe offerte" (wens Peter 7-12-2026) *@
+                            <button class="klein" disabled="@(!MagMaken || _o is null)" @onclick="OpenKopie"
+                                    title="@(_o is null ? "Kies eerst de offerte die je wilt kopiëren" : $"Kopie van {_o.OfferteNr} maken, eventueel in een ander project")">Kopiëren…</button>
                         </div>
                     }
                 }
@@ -138,7 +141,6 @@
                         }
                         @if (MagMaken)
                         {
-                            <button class="klein" title="Kopie van deze offerte maken, eventueel in een ander project" @onclick="OpenKopie">Kopiëren…</button>
                             <button class="klein" title="De offerte als PDF bekijken en als Gmail-concept klaarzetten" @onclick="OpenVersturen">📄 PDF en versturen…</button>
                         }
                         @* een verkoopfactuur voor deze offerte: het gewone factuurvenster, al ingevuld (verzoek Edwin 27-11-2026) *@
