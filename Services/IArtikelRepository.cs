@@ -140,8 +140,14 @@ public class ArtikelLeverancier
 
 /// <summary>Eén bestelling van een artikel (Access: rapport ArtikelBestelHistorie).</summary>
 /// <see cref="Prijs"/> = wat er per bestelde eenheid betaald is, na korting (regeltotaal / aantal, anders de brutoprijs).
+/// <see cref="Geleverd"/> = wat er van deze regel binnen is (OrderItemsDelivered), <see cref="VeId"/> = de eenheid van de regel.
 public record ArtikelBestelling(DateTime? Datum, decimal Aantal, string Eenheid, int OrderId, string Werkorder, string Project,
-                                string Klant, string BesteldDoor, string Leverancier, int LeverancierId = 0, decimal Prijs = 0);
+                                string Klant, string BesteldDoor, string Leverancier, int LeverancierId = 0, decimal Prijs = 0,
+                                decimal Geleverd = 0, int? VeId = null)
+{
+    /// <summary>Het aantal dat telt voor de prijs: wat geleverd is, anders wat besteld is (wens Peter 8-12-2026).</summary>
+    public decimal Telt => Geleverd > 0 ? Geleverd : Aantal;
+}
 
 /// <summary>De laatste bestelling van een artikel (view @LaatstBesteldeArtikelen).</summary>
 public record ArtikelLaatstBesteld(decimal Aantal, string Leverancier, DateTime? Op, string Door, int? OrderId, string Voor);
@@ -1210,7 +1216,8 @@ public class MySqlArtikelRepository : IArtikelRepository
             "SELECT o.`Ordered date`, COALESCE(i.`Quantity ordered`, 0), COALESCE(ve.`Units`, ''), o.`Order-id`, " +
             "       COALESCE(v.`Werkordernummer`, ''), COALESCE(v.`FullProjectName`, ''), COALESCE(v.`Klant`, ''), " +
             "       COALESCE(w.`NaamVoluit`, ''), COALESCE(r.`name`, ''), COALESCE(o.`Supplier`, 0), " +
-            "       COALESCE(i.`Grossprice per VE`, 0), COALESCE(i.`Totalprice`, 0) " +
+            "       COALESCE(i.`Grossprice per VE`, 0), COALESCE(i.`Totalprice`, 0), " +
+            "       COALESCE((SELECT SUM(d.`Quantity delivered`) FROM `OrderItemsDelivered` d WHERE d.`OrderItem-id` = i.`Orderitem-id`), 0), i.`VE-id` " +
             "  FROM `Orderitems` i " +
             "  JOIN `Orders` o ON o.`Order-id` = i.`Order-id` " +
             "  LEFT JOIN `@VW_Full_OrderData` v ON v.`Werkbon-id` = o.`Workorder-id` " +
@@ -1230,7 +1237,8 @@ public class MySqlArtikelRepository : IArtikelRepository
                 Convert.ToString(r.GetValue(2)) ?? "", Convert.ToInt32(r.GetValue(3)), Convert.ToString(r.GetValue(4)) ?? "",
                 Convert.ToString(r.GetValue(5)) ?? "", Convert.ToString(r.GetValue(6)) ?? "", Convert.ToString(r.GetValue(7)) ?? "",
                 Convert.ToString(r.GetValue(8)) ?? "", Convert.ToInt32(r.GetValue(9)),
-                aantal > 0 && totaal > 0 ? Math.Round(totaal / aantal, 4) : bruto));
+                aantal > 0 && totaal > 0 ? Math.Round(totaal / aantal, 4) : bruto,
+                Convert.ToDecimal(r.GetValue(12)), r.IsDBNull(13) ? null : Convert.ToInt32(r.GetValue(13))));
         }
         return lijst;
     }

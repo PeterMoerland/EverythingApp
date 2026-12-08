@@ -692,29 +692,31 @@
                                         @foreach (var b in _betaald)
                                         {
                                             var lev = _leveranciers.FirstOrDefault(x => x.LeverancierId == b.LeverancierId);
-                                            var nieuw = lev is null ? 0 : PrijsPerVeUit(lev, b);
+                                            var gelijk = lev is not null && IsGelijk(lev, b);
                                             <tr>
                                                 <td>@b.Datum?.ToString("d-M-yyyy")</td>
                                                 <td><a href="bestellingen?order=@b.OrderId" target="_blank" rel="noopener">PO-@b.OrderId</a></td>
                                                 <td>@b.Leverancier</td>
-                                                <td class="r">@AlGetal(b.Aantal) @b.Eenheid</td>
+                                                <td class="r" title="@(b.Geleverd > 0 && b.Geleverd != b.Aantal ? $"Besteld {AlGetal(b.Aantal)}, geleverd {AlGetal(b.Geleverd)}" : b.Geleverd > 0 ? "Geleverd" : "Besteld, nog niets geleverd")">
+                                                    @AlGetal(b.Telt) @b.Eenheid@(b.Geleverd > 0 && b.Geleverd != b.Aantal ? $" (van {AlGetal(b.Aantal)})" : "")@(b.Geleverd == 0 ? " besteld" : "")
+                                                </td>
                                                 <td class="r"><b>@b.Prijs.ToString("€ 0.00##", AlNl)</b></td>
                                                 <td class="r">@(lev is null ? "" : lev.PrijsPerStuk.ToString("C2", AlNl))</td>
                                                 <td>
                                                     @if (lev is null) { <span class="uitleg" title="Deze leverancier staat niet (meer) bij het artikel">niet in de lijst</span> }
-                                                    else if (MagBewerken && (Math.Abs(lev.PrijsPerVe - nieuw) >= 0.005m || lev.Korting != 0))
+                                                    else if (gelijk) { <span class="uitleg">gelijk</span> }
+                                                    else if (MagBewerken)
                                                     {
                                                         <button class="klein" disabled="@_levBezig"
-                                                                title="@OvernemenTip(lev, nieuw)"
-                                                                @onclick="() => NeemPrijsOver(lev, b)">Zet @nieuw.ToString("€ 0.00##", AlNl) per VE</button>
+                                                                title="@OvernemenTip(lev, b)"
+                                                                @onclick="() => NeemPrijsOver(lev, b)">Overnemen: @AlGetal(b.Telt) × @b.Prijs.ToString("€ 0.00##", AlNl)</button>
                                                     }
-                                                    else if (Math.Abs(lev.PrijsPerVe - nieuw) < 0.005m && lev.Korting == 0) { <span class="uitleg">gelijk</span> }
                                                 </td>
                                             </tr>
                                         }
                                     </tbody>
                                 </table>
-                                <p class="uitleg">De laatste bestellingen met een prijs, de nieuwste eerst. De knop zet de prijs per VE bij die leverancier op het bedrag dat erop staat en de korting op 0; de kostprijs van het artikel werk je daarna bij met de knop hierboven.</p>
+                                <p class="uitleg">De laatste bestellingen met een prijs, de nieuwste eerst. Aantal = wat er geleverd is (anders besteld). Overnemen zet bij die leverancier het aantal per VE op dat aantal, de prijs per VE op betaald per stuk × aantal, de VE op die van de PO en de korting op 0, zodat de prijs bij die hoeveelheid hoort; de kostprijs van het artikel werk je daarna bij met de knop hierboven.</p>
                             </div>
                         }
                     }
@@ -1327,25 +1329,27 @@
     /// <summary>De laatste bestellingen met een prijs (tab Leveranciers, blok Eerder betaald).</summary>
     private List<ArtikelBestelling> _betaald = new();
 
-    /// <summary>
-    /// De prijs per VE die bij een betaalde prijs hoort. Is er in de VE van de leverancier besteld (bv. per doos), dan is
-    /// de betaalde prijs al per VE; anders is hij per stuk en gaat hij maal het aantal per VE.
-    /// </summary>
-    private decimal PrijsPerVeUit(ArtikelLeverancier l, ArtikelBestelling b)
-    {
-        var ve = _verpakkingen.FirstOrDefault(v => v.Id == l.VeId)?.Naam ?? "";
-        var perVe = ve.Length > 0 && string.Equals(ve, b.Eenheid, StringComparison.OrdinalIgnoreCase);
-        return Math.Round(perVe || l.StuksPerVe == 0 ? b.Prijs : b.Prijs * l.StuksPerVe, 4);
-    }
+    // Overnemen uit een PO (wens Peter 8-12-2026): de leverancier krijgt het aantal en de prijs van die bestelling, zodat de
+    // prijs bij die hoeveelheid hoort (2 stuks € 119,50 per stuk, 36 stuks € 51,50 per stuk). Aantal/VE = wat geleverd
+    // is (anders besteld), Prijs/VE = betaald per stuk × dat aantal, VE = de eenheid van de orderregel, korting 0 (de
+    // betaalde prijs is al na korting).
+    private static decimal PrijsPerVeUit(ArtikelBestelling b) => Math.Round(b.Prijs * b.Telt, 2);
 
-    private string OvernemenTip(ArtikelLeverancier l, decimal nieuw)
-        => $"Zet bij {l.Leverancier} de prijs per VE op {nieuw.ToString("C2", AlNl)} en de korting op 0 (de betaalde prijs is al na korting)";
+    private static bool IsGelijk(ArtikelLeverancier l, ArtikelBestelling b)
+        => l.Korting == 0 && l.StuksPerVe == b.Telt && Math.Abs(l.PrijsPerVe - PrijsPerVeUit(b)) < 0.005m;
+
+    private string OvernemenTip(ArtikelLeverancier l, ArtikelBestelling b)
+        => $"Zet bij {l.Leverancier}: aantal/VE {AlGetal(b.Telt)}{(b.Eenheid.Length > 0 ? " (VE " + b.Eenheid + ")" : "")}, " +
+           $"prijs/VE {PrijsPerVeUit(b).ToString("C2", AlNl)} en korting 0 — per stuk {b.Prijs.ToString("€ 0.00##", AlNl)}, zoals op PO-{b.OrderId}";
 
     private Task NeemPrijsOver(ArtikelLeverancier l, ArtikelBestelling b)
-    {
-        var nieuw = PrijsPerVeUit(l, b);
-        return ZetLeverancier(l, x => { x.PrijsPerVe = nieuw; x.Korting = 0; });
-    }
+        => ZetLeverancier(l, x =>
+        {
+            x.StuksPerVe = b.Telt;
+            x.PrijsPerVe = PrijsPerVeUit(b);
+            x.Korting = 0;
+            if (b.VeId is int ve && _verpakkingen.Any(v => v.Id == ve)) x.VeId = ve;
+        });
     private string _levZoek = "";
     private List<Keuze> _levTreffers = new();
     private CancellationTokenSource? _levPauze;
