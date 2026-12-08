@@ -313,8 +313,11 @@
     }
 
     /// <summary>Onze leveranciersregels naast de lijst leggen: wat geen Mavis-nummer uit de lijst heeft komt in beeld. Leest alleen.</summary>
-    private async Task Vergelijk()
+    private async Task Vergelijk(bool houdKeuzes = false)
     {
+        // na het omnummeren (houdKeuzes): de tellers opnieuw uit de database, met de tab en wat je zelf al gekozen had
+        var vorige = houdKeuzes ? _rijen.ToDictionary(r => r.A.Id) : new();
+        var tab = _toon;
         _rijen = new(); _inGebruik = new(StringComparer.OrdinalIgnoreCase); _alGoed = 0; _toon = "oud";
         if (_lev is null || _regels.Count == 0) return;
         List<LeverancierArtikel> onze;
@@ -334,6 +337,17 @@
             _rijen.Add(rij);
         }
         _rijen = _rijen.OrderBy(r => r.A.Code, StringComparer.OrdinalIgnoreCase).ToList();
+        if (houdKeuzes)
+        {
+            foreach (var r in _rijen)
+            {
+                if (!vorige.TryGetValue(r.A.Id, out var v) || v.Klaar) continue;
+                if (!r.Herkend) r.Nieuw = v.Nieuw;
+                r.Aan = v.Aan && r.Nieuw is not null && v.Fout is null; r.Fout = v.Fout;
+            }
+            _toon = tab == "gekozen" && !_rijen.Any(r => r.Aan) ? (_rijen.Any(r => r.Herkend) ? "oud" : "zoek") : tab;
+            return;
+        }
         if (onze.Count == 0) Meld($"We hebben nog geen artikelen bij {_lev.Naam}.");
         else if (_rijen.Count == 0) Meld($"Alle {_alGoed} artikelen bij {_lev.Naam} hebben al een Mavis-nummer uit de lijst.");
         else if (!_rijen.Any(r => r.Herkend)) _toon = "zoek";
@@ -392,7 +406,7 @@
         if (!MagOmnummeren || _bezig || _lev is not { } lev) return;
         var werk = Gekozen.Where(r => Dubbel(r) is null).ToList();
         _bevestig = false;
-        _bezig = true; _stop = false; _gedaan = 0; _totaal = werk.Count; _toon = "gekozen";
+        _bezig = true; _stop = false; _gedaan = 0; _totaal = werk.Count;
         int goed = 0, fout = 0;
         try
         {
@@ -416,8 +430,9 @@
         }
         finally { _bezig = false; }
         var rest = werk.Count - goed - fout;
+        await Vergelijk(houdKeuzes: true);      // de tellers bijwerken: wat is omgenummerd heeft nu een Mavis-nummer en valt uit de lijst
         Meld($"{goed} bestelnummer{(goed == 1 ? "" : "s")} omgenummerd bij {lev.Naam}"
              + (fout > 0 ? $", {fout} niet (zie de regel)" : "")
-             + (_stop && rest > 0 ? $", gestopt: {rest} niet meer gedaan" : "") + ".", fout > 0);
+             + (_stop && rest > 0 ? $", gestopt: {rest} niet meer gedaan" : "") + (goed > 0 ? ". Ze hebben nu een Mavis-nummer en staan niet meer in de lijst." : "."), fout > 0);
     }
 }

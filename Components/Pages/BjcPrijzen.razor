@@ -296,8 +296,11 @@
     }
 
     /// <summary>Onze leveranciersregels naast de lijst leggen. Leest alleen.</summary>
-    private async Task Vergelijk()
+    private async Task Vergelijk(bool houdKeuzes = false)
     {
+        // na het bijwerken (houdKeuzes): de tellers opnieuw uit de database, met de tab, de vinkjes en de fouten zoals ze waren
+        var vorige = houdKeuzes ? _rijen.ToDictionary(r => r.A.Id) : new();
+        var tab = _toon;
         _rijen = new(); _toon = "anders";
         if (_lev is null || _regels.Count == 0) return;
         List<LeverancierArtikel> onze;
@@ -329,6 +332,13 @@
             _rijen.Add(rij);
         }
         _rijen = _rijen.OrderByDescending(r => Math.Abs(r.Verschil ?? 0)).ThenBy(r => r.A.Code).ToList();
+        if (houdKeuzes)
+        {
+            foreach (var r in _rijen.Where(r => KanVinken(r.Soort)))
+                if (vorige.TryGetValue(r.A.Id, out var v)) { r.Aan = v.Aan && !v.Klaar && v.Fout is null; r.Fout = v.Fout; }
+            _toon = tab;
+            return;
+        }
         if (_rijen.Count == 0) Meld($"We hebben nog geen artikelen bij {_lev.Naam}.");
         else if (!_rijen.Any(r => r.Soort == "anders")) _toon = _rijen.Any(r => r.Soort == "groot") ? "groot" : "gelijk";
     }
@@ -365,8 +375,9 @@
         }
         finally { _bezig = false; }
         var rest = werk.Count - goed - fout;
+        await Vergelijk(houdKeuzes: true);      // de tellers bijwerken: wat is bijgewerkt staat nu bij Gelijk
         Meld($"{goed} prij{(goed == 1 ? "s" : "zen")} bijgewerkt bij {lev.Naam}"
              + (fout > 0 ? $", {fout} niet (zie de regel)" : "")
-             + (_stop && rest > 0 ? $", gestopt: {rest} niet meer gedaan" : "") + ".", fout > 0);
+             + (_stop && rest > 0 ? $", gestopt: {rest} niet meer gedaan" : "") + (goed > 0 ? ". Ze staan nu bij Gelijk." : "."), fout > 0);
     }
 }
