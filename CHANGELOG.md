@@ -7,6 +7,8 @@ Opbouw van een regel: `- **Onderdeel** — Nieuw/Verbeterd/Opgelost: wat er vera
 
 ## 8-12-2026
 
+- **Samenstellingen** — Verbeterd: het MDE-nummer staat in een groen ovaal, zoals in de Inventor-boom; dubbelklik erop toont het artikel. Op elke regel een miniatuur van de artikelfoto, groot als de muis erop staat (uit te zetten met het vinkje Miniaturen) (verzoek van Peter).
+- **Samenstellingen** — Verbeterd: de zoektekst en de geopende samenstelling worden onthouden; kom je terug op het scherm, dan staan ze er weer (verzoek van Peter).
 - **Samenstellingen** — Verbeterd: Open artikel in het paneel rechts opent het artikel in een nieuw tabblad, zodat de samenstelling blijft staan (verzoek van Peter).
 - **Inventor-boom** — Nieuw: een alias kan bij een materiaal horen. Een bout als DIN 912 - M4x16 kwam in staal en in RVS op hetzelfde (RVS-)artikel uit, omdat alleen de naam telde. Staat er in Inventor staal en is het gekoppelde artikel RVS (of andersom), dan staat er een ⚠ achter het materiaal: klik om voor dat materiaal een ander artikel te koppelen of aan te maken. Bij gewoon koppelen staat er een vinkje Alleen voor materiaal. Op het tabblad Alias van een artikel staat het materiaal erbij. Vraagt het script AliasMateriaal_MariaDB.sql; zonder werkt alles zoals voorheen (verzoek van Peter).
 - **Bestellingen** — Opgelost: in Uit andere bestelling sprong de cursor terug naar het eerste zoekveld zodra je in het veld Onderdeel typte of met Tab verder wilde. De twee zoekvelden staan nu onder elkaar met Leverancier en Onderdeel ervoor (melding van Peter).

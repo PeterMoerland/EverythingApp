@@ -69,6 +69,10 @@
                                 <input placeholder="Zoek in de boom…" value="@_boomZoek" @onchange="BoomZoekGewijzigd" />
                                 <button class="klein" @onclick="AllesOpen">Alles open</button>
                                 <button class="klein" @onclick="AllesDicht">Alles dicht</button>
+                                @* de artikelfoto op elke regel, groot als de muis erop staat (wens Peter 8-12-2026) *@
+                                <label class="ib-vink" title="Op elke regel de foto van het artikel; muis erop = groot">
+                                    <input type="checkbox" checked="@_mini" @onchange="WisselMini" /> Miniaturen
+                                </label>
                                 @if (_treffers > 0) { <span class="uitleg">@_treffers gevonden</span> }
                             </div>
 
@@ -176,6 +180,17 @@
     <GroepenKiezer Open="_groepKiezerOpen" Titel="Groep van de nieuwe samenstelling" OpKeuze="GroepGekozen" OpSluiten="() => _groepKiezerOpen = false" />
 }
 
+@* de foto groot, bij de muis naast de miniatuur; geen foto = niets (wens Peter 8-12-2026) *@
+@if (_foto is { } f)
+{
+    <div class="ib-plaatje" @key="f.Id" style="@($"left:min({f.X + 26}px, calc(100vw - 290px));top:clamp(8px, {f.Y - 135}px, calc(100vh - 290px))")">
+        <img src="@($"artikelfoto/{f.Id}")" alt="" onerror="this.parentElement.style.display='none'" />
+    </div>
+}
+
+@* dubbelklik op het groene ovaal: het artikel bekijken, zoals in de Inventor-boom (wens Peter 8-12-2026) *@
+<ArtikelVenster ArtikelId="_bekeken" Sluiten="() => _bekeken = null" />
+
 @code {
     [Parameter] public int? Id { get; set; }
 
@@ -208,13 +223,67 @@
         if (Id is int id) await Open(id);
     }
 
+    // De zoektekst en de geopende samenstelling van de vorige keer, per browser (wens Peter 8-12-2026).
+    // Vorm: "<artikel-id>|<zoektekst>"; leeg id = geen samenstelling open.
+    private const string SleutelStand = "mde-samenstellingen-stand";
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        // localStorage kan pas na de eerste tekenbeurt; een adres met een nummer gaat voor
+        if (!firstRender) return;
+        try
+        {
+            if (await JS.InvokeAsync<string?>("localStorage.getItem", SleutelMini) == "nee") { _mini = false; StateHasChanged(); }
+        }
+        catch { }
+        if (Id is not null || !Repo.Beschikbaar) return;
+        string? bewaard;
+        try { bewaard = await JS.InvokeAsync<string?>("localStorage.getItem", SleutelStand); }
+        catch { return; }
+        if (string.IsNullOrEmpty(bewaard)) return;
+        var deel = bewaard.Split('|', 2);
+        var zoek = deel.Length > 1 ? deel[1] : "";
+        if (zoek != _zoek) { _zoek = zoek; await LaadLijst(); }
+        if (_boom is null && int.TryParse(deel[0], out var id) && id > 0) await Open(id);
+        StateHasChanged();
+    }
+
+    // ---- miniaturen en het artikelvenster (wens Peter 8-12-2026) ----
+    private const string SleutelMini = "mde-samenstellingen-mini";
+    private bool _mini = true;
+    private (int Id, int X, int Y)? _foto;
+    private int? _bekeken;
+
+    private async Task WisselMini(ChangeEventArgs e)
+    {
+        _mini = e.Value is true;
+        _foto = null;
+        try { await JS.InvokeVoidAsync("localStorage.setItem", SleutelMini, _mini ? "ja" : "nee"); } catch { }
+    }
+
+    private void ToonFoto(MouseEventArgs e, int id) => _foto = (id, (int)e.ClientX, (int)e.ClientY);
+    private void VerbergFoto(int id) { if (_foto?.Id == id) _foto = null; }
+
+    private async Task OnthoudStand()
+    {
+        try { await JS.InvokeVoidAsync("localStorage.setItem", SleutelStand, $"{_boom?.ArtikelId}|{_zoek}"); } catch { }
+    }
+
+    // Het laden bij het openen en het laden met de bewaarde zoektekst lopen tegelijk: alleen de laatste vraag telt.
+    private int _lijstVraag;
+
     private async Task LaadLijst()
     {
-        try { _lijst = await Repo.LijstAsync(_zoek, 500); }
+        var vraag = ++_lijstVraag;
+        try
+        {
+            var lijst = await Repo.LijstAsync(_zoek, 500);
+            if (vraag == _lijstVraag) _lijst = lijst;
+        }
         catch (Exception ex) { Toon("Ophalen mislukt: " + ex.Message, true); }
     }
 
-    private async Task ZoekGewijzigd(ChangeEventArgs e) { _zoek = ((string?)e.Value ?? "").Trim(); await LaadLijst(); }
+    private async Task ZoekGewijzigd(ChangeEventArgs e) { _zoek = ((string?)e.Value ?? "").Trim(); await LaadLijst(); await OnthoudStand(); }
 
     private async Task Open(int artikelId)
     {
@@ -225,6 +294,7 @@
             _open.Add("w");                            // de wortel open
             _gekozen = null; _gekozenSleutel = null; _boomZoek = ""; _treffers = 0;
             if (_boom is not null) await Kies(_boom, "w");
+            await OnthoudStand();
         }
         catch (Exception ex) { Toon("Samenstelling ophalen mislukt: " + ex.Message, true); }
     }
@@ -271,8 +341,17 @@
                 }
                 else if (k.RegelId != 0) { @k.Aantal.ToString("0.##") }
             </span>
-            <span class="stuk-nummer">@k.ArtikelId</span>
-            <span class="stuk-code" title="@k.Code">@k.Code</span>
+            @* het MDE-nummer in een groen ovaal, zoals in de Inventor-boom en de offerteregels (wens Peter 8-12-2026);
+               een klik op de regel kiest hem, het ovaal doet niets extra *@
+            <span class="stuk-nummer"><span class="ib-nr ib-nr-eigen" title="Dubbelklik: het artikel bekijken" @ondblclick="() => _bekeken = k.ArtikelId" @ondblclick:stopPropagation>@k.ArtikelId</span></span>
+            <span class="stuk-code" title="@k.Code">
+                @if (_mini)
+                {
+                    var id = k.ArtikelId;
+                    <span class="ib-mini" @onmouseenter="e => ToonFoto(e, id)" @onmouseleave="() => VerbergFoto(id)"><img src="@($"artikelfoto/{id}")" alt="" loading="lazy" onerror="this.style.visibility='hidden'" /></span>
+                }
+                @k.Code
+            </span>
             <span class="stuk-oms" title="@k.Omschrijving">@k.Omschrijving@(k.Kringloop ? " ⟲" : "")</span>
             <span class="stuk-opm">
                 @if (k.RegelId != 0 && MagBewerken)
