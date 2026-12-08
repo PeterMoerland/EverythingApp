@@ -337,7 +337,7 @@
                 @* een regel uit Inventor: aantal en verwijderen alleen via een nieuwe import (30-11-2026) *@
                 @if (k.RegelId != 0 && MagBewerken && !k.InventorImport)
                 {
-                    <input class="r" value="@k.Aantal.ToString("0.##")" @onclick:stopPropagation @onchange="e => AantalGewijzigd(k, e)" />
+                    <input value="@k.Aantal.ToString("0.##")" @onclick:stopPropagation @onchange="e => AantalGewijzigd(k, e)" />
                 }
                 else if (k.RegelId != 0) { @k.Aantal.ToString("0.##") }
             </span>

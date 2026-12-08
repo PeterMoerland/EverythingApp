@@ -419,7 +419,9 @@ button.zij-knop:hover { text-decoration: underline; }
 .stuk-pijl { border: none; background: none; padding: 0; color: var(--accent);
              cursor: pointer; font-size: .9em; }
 .stuk-pijl.leeg { cursor: default; }
-.stuk-aantal { text-align: right; font-variant-numeric: tabular-nums; }
+/* Aantal gecentreerd, ook het invoervak (wens Peter 8-12-2026) */
+.stuk-aantal { text-align: center; font-variant-numeric: tabular-nums; }
+.stuk-aantal input { text-align: center; }
 .stuk-nummer { color: #8a929c; font-variant-numeric: tabular-nums; }
 .stuk-nummer .ib-nr { min-width: 0; padding: 0 .45rem; font-size: .95em; }
 .stuk-filter { margin-bottom: .4rem; }

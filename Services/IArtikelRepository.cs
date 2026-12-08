@@ -1227,7 +1227,14 @@ public class MySqlArtikelRepository : IArtikelRepository
             "  LEFT JOIN `VE` ve ON ve.`VE-ID` = i.`VE-id` " +
             "  LEFT JOIN `Werknemers` w ON w.`Werknemer-id` = o.`Ordered by` " +
             "  LEFT JOIN `Relations` r ON r.`id_supplier` = o.`Supplier` " +
-            " WHERE i.`MDE_ID` = @a AND o.`Ordered date` IS NOT NULL " +
+            // Ook orderregels die nooit aan het artikel gekoppeld zijn (MDE_ID leeg; 24.822 van de 76.074 op 8-12-2026), als
+            // het partnummer op de regel de artikelcode is, of het artikelnummer van een leverancier van dit artikel bij
+            // een order van die leverancier (wens Peter 8-12-2026, artikel 56112 / EVS-NET-E).
+            " WHERE o.`Ordered date` IS NOT NULL AND (i.`MDE_ID` = @a " +
+            "    OR (i.`MDE_ID` IS NULL AND i.`Partnumber` <> '' AND ( " +
+            "          i.`Partnumber` = (SELECT a.`ArtikelCodeMDE` FROM `Artikelen` a WHERE a.`ArtikelID` = @a) " +
+            "       OR EXISTS (SELECT 1 FROM `ArtikelSupplier` s WHERE s.`ArtikelID` = @a AND s.`SupplierID` = o.`Supplier` " +
+            "                     AND s.`ArtikelNummerSupplier` = i.`Partnumber`)))) " +
             " ORDER BY o.`Ordered date` DESC, o.`Order-id` DESC LIMIT 500", cn);
         cmd.Parameters.AddWithValue("@a", artikelId);
         await using var r = await cmd.ExecuteReaderAsync();
