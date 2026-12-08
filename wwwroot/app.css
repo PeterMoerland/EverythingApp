@@ -1750,6 +1750,16 @@ html[data-thema="donker"] .fp-tabel .fp-goedkoper { color: #7fd493; }
 /* Bestellingen > Importeren > Uit andere bestelling: terug naar de zoekresultaten, en de net bekeken bestelling */
 .ib-terug { margin: 0 0 .4rem; }
 .ib-klik.ib-bekeken td { background: #fff5d6; }
+/* Uit andere bestelling: gekozen regel in de lijst en het voorbeeld eronder */
+.ib-klik.ib-gekozen td { background: var(--selected); font-weight: 600; }
+.pk-tabelvak.ib-lijst { max-height: 30vh; flex: none; }
+.ib-voorbeeld { border: 1px solid #e2e6ea; border-radius: 6px; padding: .5rem .6rem; display: flex; flex-direction: column; gap: .4rem; min-height: 0; }
+.ib-voorbeeld-kop { display: flex; align-items: center; gap: .4rem; }
+.pk-tabelvak.ib-voorbeeld-tabel { max-height: 30vh; }
+.ib-treffer td { background: #fff5d6; }
+html[data-thema="donker"] .ib-klik.ib-gekozen td { background: var(--d3); }
+html[data-thema="donker"] .ib-voorbeeld { border-color: #2b4a73; }
+html[data-thema="donker"] .ib-treffer td { background: #4a3f1c; }
 html[data-thema="donker"] .ib-klik.ib-bekeken td { background: #4a3f1c; }
 /* Uitgaande facturen: knopjes Factuur en Bijlage onder het blok Documenten */
 .factuur-voorbeeldknoppen { margin: .5rem 0 0; align-items: center; }

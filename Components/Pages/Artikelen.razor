@@ -678,6 +678,45 @@
                                 <p class="uitleg">Dit artikel is nog niet besteld.</p>
                             }
                         </div>
+
+                        @* wat er eerder betaald is, om de leveranciersprijs bij te werken (wens Peter 8-12-2026) *@
+                        @if (_betaald.Count > 0)
+                        {
+                            <div class="al-besteld">
+                                <h3 class="wn-kop">Eerder betaald</h3>
+                                <table class="kiezer-tabel">
+                                    <thead><tr><th style="width:6rem">Datum</th><th style="width:5.5rem">PO</th><th>Leverancier</th><th class="r" style="width:5.5rem">Aantal</th>
+                                        <th class="r" style="width:6.5rem" title="Betaald per bestelde eenheid, na korting">Betaald</th>
+                                        <th class="r" style="width:6.5rem" title="Wat er nu bij deze leverancier per stuk staat">Nu per stuk</th><th style="width:10rem"></th></tr></thead>
+                                    <tbody>
+                                        @foreach (var b in _betaald)
+                                        {
+                                            var lev = _leveranciers.FirstOrDefault(x => x.LeverancierId == b.LeverancierId);
+                                            var nieuw = lev is null ? 0 : PrijsPerVeUit(lev, b);
+                                            <tr>
+                                                <td>@b.Datum?.ToString("d-M-yyyy")</td>
+                                                <td><a href="bestellingen?order=@b.OrderId" target="_blank" rel="noopener">PO-@b.OrderId</a></td>
+                                                <td>@b.Leverancier</td>
+                                                <td class="r">@AlGetal(b.Aantal) @b.Eenheid</td>
+                                                <td class="r"><b>@b.Prijs.ToString("€ 0.00##", AlNl)</b></td>
+                                                <td class="r">@(lev is null ? "" : lev.PrijsPerStuk.ToString("C2", AlNl))</td>
+                                                <td>
+                                                    @if (lev is null) { <span class="uitleg" title="Deze leverancier staat niet (meer) bij het artikel">niet in de lijst</span> }
+                                                    else if (MagBewerken && (Math.Abs(lev.PrijsPerVe - nieuw) >= 0.005m || lev.Korting != 0))
+                                                    {
+                                                        <button class="klein" disabled="@_levBezig"
+                                                                title="@OvernemenTip(lev, nieuw)"
+                                                                @onclick="() => NeemPrijsOver(lev, b)">Zet @nieuw.ToString("€ 0.00##", AlNl) per VE</button>
+                                                    }
+                                                    else if (Math.Abs(lev.PrijsPerVe - nieuw) < 0.005m && lev.Korting == 0) { <span class="uitleg">gelijk</span> }
+                                                </td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </table>
+                                <p class="uitleg">De laatste bestellingen met een prijs, de nieuwste eerst. De knop zet de prijs per VE bij die leverancier op het bedrag dat erop staat en de korting op 0; de kostprijs van het artikel werk je daarna bij met de knop hierboven.</p>
+                            </div>
+                        }
                     }
 
                     @if (_tab == "Voorraad/Bestellen")
@@ -728,13 +767,14 @@
                         {
                             <h3 class="wn-kop">Bestelhistorie</h3>
                             <table class="kiezer-tabel vb-bestel">
-                                <thead><tr><th style="width:6rem">Datum</th><th class="r" style="width:5.5rem">Aantal</th><th style="width:5.5rem">PO</th><th>Werkorder</th><th>Klant</th><th>Besteld door</th><th>Leverancier</th></tr></thead>
+                                <thead><tr><th style="width:6rem">Datum</th><th class="r" style="width:5.5rem">Aantal</th><th class="r" style="width:6rem" title="Betaald per bestelde eenheid, na korting">Prijs</th><th style="width:5.5rem">PO</th><th>Werkorder</th><th>Klant</th><th>Besteld door</th><th>Leverancier</th></tr></thead>
                                 <tbody>
                                     @foreach (var b in _bestellingen)
                                     {
                                         <tr>
                                             <td>@b.Datum?.ToString("d-M-yyyy")</td>
                                             <td class="r">@AlGetal(b.Aantal) @b.Eenheid</td>
+                                            <td class="r">@(b.Prijs > 0 ? b.Prijs.ToString("C2", AlNl) : "")</td>
                                             <td><a href="bestellingen?order=@b.OrderId">PO-@b.OrderId</a></td>
                                             <td title="@b.Project">@b.Werkorder</td>
                                             <td>@b.Klant</td>
@@ -742,11 +782,11 @@
                                             <td>@b.Leverancier</td>
                                         </tr>
                                     }
-                                    @if (_bestellingen.Count == 0) { <tr><td colspan="7" class="uitleg">Nog nooit besteld.</td></tr> }
+                                    @if (_bestellingen.Count == 0) { <tr><td colspan="8" class="uitleg">Nog nooit besteld.</td></tr> }
                                 </tbody>
                                 @if (_bestellingen.Count > 0)
                                 {
-                                    <tfoot><tr><td class="r"><b>Totaal</b></td><td class="r"><b>@AlGetal(_bestellingen.Sum(b => b.Aantal))</b></td><td colspan="5"></td></tr></tfoot>
+                                    <tfoot><tr><td class="r"><b>Totaal</b></td><td class="r"><b>@AlGetal(_bestellingen.Sum(b => b.Aantal))</b></td><td colspan="6"></td></tr></tfoot>
                                 }
                             </table>
                         }
@@ -1214,6 +1254,7 @@
         _documenten = new();
         _leveranciers = new();
         _laatstBesteld = null;
+        _betaald = new();
         _mutaties = null;
         _bestellingen = null;
         _actueel = _besteld = 0;
@@ -1283,6 +1324,28 @@
     private List<ArtikelLeverancier> _leveranciers = new();
     private List<Keuze> _verpakkingen = new();
     private ArtikelLaatstBesteld? _laatstBesteld;
+    /// <summary>De laatste bestellingen met een prijs (tab Leveranciers, blok Eerder betaald).</summary>
+    private List<ArtikelBestelling> _betaald = new();
+
+    /// <summary>
+    /// De prijs per VE die bij een betaalde prijs hoort. Is er in de VE van de leverancier besteld (bv. per doos), dan is
+    /// de betaalde prijs al per VE; anders is hij per stuk en gaat hij maal het aantal per VE.
+    /// </summary>
+    private decimal PrijsPerVeUit(ArtikelLeverancier l, ArtikelBestelling b)
+    {
+        var ve = _verpakkingen.FirstOrDefault(v => v.Id == l.VeId)?.Naam ?? "";
+        var perVe = ve.Length > 0 && string.Equals(ve, b.Eenheid, StringComparison.OrdinalIgnoreCase);
+        return Math.Round(perVe || l.StuksPerVe == 0 ? b.Prijs : b.Prijs * l.StuksPerVe, 4);
+    }
+
+    private string OvernemenTip(ArtikelLeverancier l, decimal nieuw)
+        => $"Zet bij {l.Leverancier} de prijs per VE op {nieuw.ToString("C2", AlNl)} en de korting op 0 (de betaalde prijs is al na korting)";
+
+    private Task NeemPrijsOver(ArtikelLeverancier l, ArtikelBestelling b)
+    {
+        var nieuw = PrijsPerVeUit(l, b);
+        return ZetLeverancier(l, x => { x.PrijsPerVe = nieuw; x.Korting = 0; });
+    }
     private string _levZoek = "";
     private List<Keuze> _levTreffers = new();
     private CancellationTokenSource? _levPauze;
@@ -1303,6 +1366,7 @@
     {
         try { _leveranciers = await Repo.LeveranciersAsync(artikelId); } catch { _leveranciers = new(); }
         try { _laatstBesteld = await Repo.LaatstBesteldAsync(artikelId); } catch { _laatstBesteld = null; }
+        try { _betaald = (await Repo.BestelHistorieAsync(artikelId)).Where(b => b.Prijs > 0).Take(8).ToList(); } catch { _betaald = new(); }
         if (_verpakkingen.Count == 0)
             try { _verpakkingen = await Repo.VerpakkingseenhedenAsync(); } catch { }
         _levZoek = "";

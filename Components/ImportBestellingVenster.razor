@@ -12,8 +12,9 @@
 
 @if (Open)
 {
-    <div class="cmdk-overlay midden" @onclick="Sluit">
-        <div class="kiezer pk-venster" @onclick:stopPropagation role="dialog" aria-modal="true" aria-label="Uit andere bestelling">
+    @* buiten het venster klikken sluit niet (wens Peter 8-12-2026): alleen ✕, Esc of Annuleren *@
+    <div class="cmdk-overlay midden">
+        <div class="kiezer pk-venster" role="dialog" aria-modal="true" aria-label="Uit andere bestelling">
             <div class="kiezer-kop">
                 <b>📦 Uit andere bestelling</b>
                 @if (_bron is not null)
@@ -32,28 +33,63 @@
                     <div class="ib-zoek">
                         <input @ref="_zoekVak" placeholder="PO-nummer, leverancier, besteller of omschrijving, bv. Jansen Leon (Enter)" value="@_zoek"
                                @oninput="e => _zoek = (string?)e.Value ?? string.Empty" @onkeydown="ZoekToets" />
+                        <input placeholder="Onderdeel: artikelcode, omschrijving of MDE-nummer (Enter)" value="@_onderdeel"
+                               title="Alleen bestellingen met een regel waarin al deze woorden voorkomen"
+                               @oninput="e => _onderdeel = (string?)e.Value ?? string.Empty" @onkeydown="ZoekToets" />
                         <button class="klein" disabled="@_bezig" @onclick="Zoek">Zoeken</button>
                     </div>
                     @if (_bezig) { <p class="uitleg">Zoeken…</p> }
                     else if (_orders.Count == 0) { <p class="uitleg">Niets gevonden.</p> }
                     else
                     {
-                        <p class="uitleg">@(_zoek.Trim().Length == 0 ? "De recentste bestellingen; zoek hierboven op een andere." : $"{_orders.Count} gevonden.") Klik op een bestelling.</p>
-                        <div class="pk-tabelvak">
+                        <p class="uitleg">@(_zoek.Trim().Length == 0 && _onderdeel.Trim().Length == 0 ? "De recentste bestellingen; zoek hierboven op een andere." : $"{_orders.Count} gevonden.") Klik op een bestelling om hem te bekijken; dubbelklik of Selecteren om verder te gaan.</p>
+                        <div class="pk-tabelvak ib-lijst">
                             <table class="kiezer-tabel">
-                                <thead><tr><th style="width:6.5rem">PO</th><th>Leverancier</th><th>Besteller</th><th>Omschrijving</th><th style="width:8rem">Status</th><th style="width:6.5rem">Datum</th><th style="width:7rem" class="r">Totaal</th></tr></thead>
+                                <thead><tr><th style="width:6.5rem">PO</th><th>Leverancier</th><th>Besteller</th><th style="width:8rem">Status</th><th style="width:6.5rem">Datum</th><th style="width:7rem" class="r">Totaal</th></tr></thead>
                                 <tbody>
                                     @foreach (var o in _orders)
                                     {
-                                        <tr class="ib-klik @(o.Id == _laatstBekeken ? "ib-bekeken" : "")" @onclick="() => Kies(o)"
-                                            title="@(o.Id == _laatstBekeken ? "Deze had je net bekeken" : "")">
-                                            <td>@o.Nummer</td><td>@o.Leverancier</td><td>@o.Besteller</td><td>@o.Omschrijving</td><td>@o.StatusNaam</td>
+                                        <tr class="ib-klik @(o.Id == _laatstBekeken ? "ib-bekeken" : "") @(o.Id == _voorbeeld?.Id ? "ib-gekozen" : "")"
+                                            @onclick="() => Bekijk(o)" @ondblclick="() => Kies(o)"
+                                            title="@(o.Id == _laatstBekeken ? "Deze had je net geopend" : "")">
+                                            <td>@o.Nummer</td><td>@o.Leverancier</td><td>@o.Besteller</td><td>@o.StatusNaam</td>
                                             <td>@(o.Aangemaakt?.ToString("dd-MM-yyyy") ?? "")</td><td class="r">@o.Totaal.ToString("C2", Nl)</td>
                                         </tr>
                                     }
                                 </tbody>
                             </table>
                         </div>
+
+                        @* voorbeeld van de aangeklikte bestelling (wens Peter 8-12-2026) *@
+                        @if (_voorbeeld is { } vb)
+                        {
+                            <div class="ib-voorbeeld">
+                                <div class="ib-voorbeeld-kop">
+                                    <b>@vb.Nummer</b> · @vb.Leverancier · @vb.StatusNaam · @(vb.Aangemaakt?.ToString("dd-MM-yyyy") ?? "")@(vb.Omschrijving.Length > 0 ? " · " + vb.Omschrijving : "")
+                                    <span style="flex:1"></span>
+                                    <button class="primair" disabled="@_bezig" @onclick="() => Kies(vb)">Selecteren</button>
+                                </div>
+                                @if (_voorbeeldRegels is null) { <p class="uitleg">Regels ophalen…</p> }
+                                else if (_voorbeeldRegels.Count == 0) { <p class="uitleg">Deze bestelling heeft geen regels.</p> }
+                                else
+                                {
+                                    <div class="pk-tabelvak ib-voorbeeld-tabel">
+                                        <table class="kiezer-tabel">
+                                            <thead><tr><th class="r" style="width:4.5rem">Aantal</th><th style="width:11rem">Artikelcode</th><th>Omschrijving</th><th style="width:5.5rem">MDE</th><th class="r" style="width:6.5rem">Prijs</th></tr></thead>
+                                            <tbody>
+                                                @foreach (var r in _voorbeeldRegels)
+                                                {
+                                                    <tr class="@(Treft(r) ? "ib-treffer" : "")">
+                                                        <td class="r">@r.Aantal.ToString("0.##", Nl)</td><td>@r.Artikelcode</td><td>@r.Omschrijving</td><td>@r.MdeCode</td>
+                                                        <td class="r">@((r.Prijs ?? r.Schatprijs) is { } p ? p.ToString("C2", Nl) : "")</td>
+                                                    </tr>
+                                                }
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                }
+                            </div>
+                        }
                     }
                 }
                 else
@@ -179,11 +215,35 @@
                   .Select(g => (g.Key, g.Count())).ToList();
 
     private bool _wasOpen, _bezig, _klaar;
-    private string _zoek = "", _voor = "";
+    private string _zoek = "", _voor = "", _onderdeel = "";
     private string? _fout, _melding;
     private bool _zonderPrijs = true, _herkomst = true;
     private List<BestelRegel> _orders = new();
     private BestelRegel? _bron;
+    /// <summary>De bestelling die in de lijst is aangeklikt, met zijn regels als voorbeeld (null = nog aan het ophalen).</summary>
+    private BestelRegel? _voorbeeld;
+    private List<Orderregel>? _voorbeeldRegels;
+
+    private async Task Bekijk(BestelRegel o)
+    {
+        if (_voorbeeld?.Id == o.Id) return;
+        _voorbeeld = o; _voorbeeldRegels = null;
+        try
+        {
+            var regels = await Repo.GetRegelsAsync(o.Id);
+            if (_voorbeeld?.Id == o.Id) _voorbeeldRegels = regels;      // intussen kan er een andere aangeklikt zijn
+        }
+        catch (Exception ex) { if (_voorbeeld?.Id == o.Id) { _voorbeeldRegels = new(); _fout = "Regels ophalen mislukt: " + ex.Message; } }
+    }
+
+    /// <summary>Een regel in het voorbeeld die bij het zoekveld Onderdeel past: zo zie je waarom de bestelling gevonden is.</summary>
+    private bool Treft(Orderregel r)
+    {
+        var woorden = _onderdeel.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        return woorden.Length > 0 && woorden.All(w => (r.Artikelcode ?? "").Contains(w, StringComparison.OrdinalIgnoreCase)
+                             || (r.Omschrijving ?? "").Contains(w, StringComparison.OrdinalIgnoreCase)
+                             || string.Equals((r.MdeCode ?? "").Trim(), w, StringComparison.OrdinalIgnoreCase));
+    }
     private List<Rij> _regels = new();
     private ElementReference _zoekVak;
 
@@ -193,6 +253,7 @@
         {
             // de laatste zoekopdracht blijft staan (ook na Annuleren): opnieuw openen geeft dezelfde lijst
             _bron = null; _regels = new(); _fout = null; _melding = null; _klaar = false; _voor = "";
+            _voorbeeld = null; _voorbeeldRegels = null;
             _zonderPrijs = true; _herkomst = true;
             await Zoek();
         }
@@ -212,11 +273,11 @@
 
     private async Task Zoek()
     {
-        _bezig = true; _fout = null;
+        _bezig = true; _fout = null; _voorbeeld = null; _voorbeeldRegels = null;
         try
         {
             var z = _zoek.Trim();
-            _orders = (await Repo.ZoekVoorImportAsync(z, 40)).Where(o => o.Id != OrderId).ToList();
+            _orders = (await Repo.ZoekVoorImportAsync(z, 40, _onderdeel.Trim())).Where(o => o.Id != OrderId).ToList();
         }
         catch (Exception ex) { _orders = new(); _fout = "Zoeken mislukt: " + ex.Message; }
         finally { _bezig = false; }

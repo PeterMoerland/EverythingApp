@@ -139,8 +139,9 @@ public class ArtikelLeverancier
 }
 
 /// <summary>Eén bestelling van een artikel (Access: rapport ArtikelBestelHistorie).</summary>
+/// <see cref="Prijs"/> = wat er per bestelde eenheid betaald is, na korting (regeltotaal / aantal, anders de brutoprijs).
 public record ArtikelBestelling(DateTime? Datum, decimal Aantal, string Eenheid, int OrderId, string Werkorder, string Project,
-                                string Klant, string BesteldDoor, string Leverancier);
+                                string Klant, string BesteldDoor, string Leverancier, int LeverancierId = 0, decimal Prijs = 0);
 
 /// <summary>De laatste bestelling van een artikel (view @LaatstBesteldeArtikelen).</summary>
 public record ArtikelLaatstBesteld(decimal Aantal, string Leverancier, DateTime? Op, string Door, int? OrderId, string Voor);
@@ -1208,7 +1209,8 @@ public class MySqlArtikelRepository : IArtikelRepository
         await using var cmd = new MySqlCommand(
             "SELECT o.`Ordered date`, COALESCE(i.`Quantity ordered`, 0), COALESCE(ve.`Units`, ''), o.`Order-id`, " +
             "       COALESCE(v.`Werkordernummer`, ''), COALESCE(v.`FullProjectName`, ''), COALESCE(v.`Klant`, ''), " +
-            "       COALESCE(w.`NaamVoluit`, ''), COALESCE(r.`name`, '') " +
+            "       COALESCE(w.`NaamVoluit`, ''), COALESCE(r.`name`, ''), COALESCE(o.`Supplier`, 0), " +
+            "       COALESCE(i.`Grossprice per VE`, 0), COALESCE(i.`Totalprice`, 0) " +
             "  FROM `Orderitems` i " +
             "  JOIN `Orders` o ON o.`Order-id` = i.`Order-id` " +
             "  LEFT JOIN `@VW_Full_OrderData` v ON v.`Werkbon-id` = o.`Workorder-id` " +
@@ -1220,10 +1222,16 @@ public class MySqlArtikelRepository : IArtikelRepository
         cmd.Parameters.AddWithValue("@a", artikelId);
         await using var r = await cmd.ExecuteReaderAsync();
         while (await r.ReadAsync())
-            lijst.Add(new ArtikelBestelling(r.IsDBNull(0) ? null : r.GetDateTime(0), Convert.ToDecimal(r.GetValue(1)),
+        {
+            var aantal = Convert.ToDecimal(r.GetValue(1));
+            var bruto = Convert.ToDecimal(r.GetValue(10));
+            var totaal = Convert.ToDecimal(r.GetValue(11));
+            lijst.Add(new ArtikelBestelling(r.IsDBNull(0) ? null : r.GetDateTime(0), aantal,
                 Convert.ToString(r.GetValue(2)) ?? "", Convert.ToInt32(r.GetValue(3)), Convert.ToString(r.GetValue(4)) ?? "",
                 Convert.ToString(r.GetValue(5)) ?? "", Convert.ToString(r.GetValue(6)) ?? "", Convert.ToString(r.GetValue(7)) ?? "",
-                Convert.ToString(r.GetValue(8)) ?? ""));
+                Convert.ToString(r.GetValue(8)) ?? "", Convert.ToInt32(r.GetValue(9)),
+                aantal > 0 && totaal > 0 ? Math.Round(totaal / aantal, 4) : bruto));
+        }
         return lijst;
     }
 

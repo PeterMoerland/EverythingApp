@@ -174,13 +174,16 @@
         <div class="factuurvenster km-venster" style="width:min(48rem,96vw)" role="dialog" aria-label="Inkooporders aanmaken">
             <header class="bijlagekop"><h2>Inkooporders aanmaken</h2><button class="klein" @onclick="() => _plan = null">✕</button></header>
             <div class="factuurvenster-inhoud">
-                <p><b>@plan.Groepen.Count inkooporder@(plan.Groepen.Count == 1 ? "" : "s")</b> met samen <b>@plan.Regels regel@(plan.Regels == 1 ? "" : "s")</b>, één per leverancier:</p>
+                <p><b>@PlanGekozen.Count inkooporder@(PlanGekozen.Count == 1 ? "" : "s")</b> met samen <b>@PlanGekozen.Sum(g => g.Regels.Count) regel@(PlanGekozen.Sum(g => g.Regels.Count) == 1 ? "" : "s")</b>, één per leverancier. Haal het vinkje weg bij een leverancier die je nu niet wilt bestellen; die regels blijven in de batch.</p>
                 <table class="kiezer-tabel">
-                    <thead><tr><th>Leverancier</th><th class="r" style="width:5rem">Regels</th><th style="width:12rem">Werkorder (kop)</th><th class="r" style="width:8rem">Indicatie</th></tr></thead>
+                    <thead><tr><th style="width:2rem"><input type="checkbox" checked="@(_planUit.Count == 0)" title="Alle leveranciers aan of uit" aria-label="Alle leveranciers aan of uit"
+                                                          @onchange="e => { _planUit.Clear(); if (e.Value is not true) foreach (var g in plan.Groepen) _planUit.Add((g.LeverancierId, g.Bv)); }" /></th><th>Leverancier</th><th class="r" style="width:5rem">Regels</th><th style="width:12rem">Werkorder (kop)</th><th class="r" style="width:8rem">Indicatie</th></tr></thead>
                     <tbody>
                         @foreach (var g in plan.Groepen)
                         {
-                            <tr>
+                            <tr @key="(g.LeverancierId, g.Bv)" style="@(_planUit.Contains((g.LeverancierId, g.Bv)) ? "opacity:.5" : "")">
+                                <td><input type="checkbox" checked="@(!_planUit.Contains((g.LeverancierId, g.Bv)))" aria-label="@g.Leverancier bestellen"
+                                           @onchange="e => { if (e.Value is true) _planUit.Remove((g.LeverancierId, g.Bv)); else _planUit.Add((g.LeverancierId, g.Bv)); }" /></td>
                                 <td>@g.Leverancier</td>
                                 <td class="r">@g.Regels.Count</td>
                                 <td>@Werkorder(g.KopWerkorder)@(g.Werkorders > 1 ? $" (+{g.Werkorders - 1} andere op de regels)" : "")</td>
@@ -204,7 +207,7 @@
                     </ul>
                 }
                 <div class="btngroep-rand">
-                    <button class="primair" disabled="@(plan.Groepen.Count == 0)" @onclick="MaakOrders">@plan.Groepen.Count inkooporder@(plan.Groepen.Count == 1 ? "" : "s") aanmaken</button>
+                    <button class="primair" disabled="@(PlanGekozen.Count == 0)" @onclick="MaakOrders">@PlanGekozen.Count inkooporder@(PlanGekozen.Count == 1 ? "" : "s") aanmaken</button>
                     <button class="klein" @onclick="() => _plan = null">Terug</button>
                 </div>
             </div>
@@ -433,6 +436,10 @@
     /// <summary>Regels waarvan het vinkje uit staat; alles wat hier niet in zit gaat mee.</summary>
     private readonly HashSet<int> _uit = new();
     private OrderBatchBestellen.Plan? _plan;
+    /// <summary>Leveranciers (met BV) waarvan het vinkje in het venster uit staat (wens Peter 8-12-2026: bv. alleen Farnell bestellen).</summary>
+    private readonly HashSet<(int, int)> _planUit = new();
+    private List<OrderBatchBestellen.Groep> PlanGekozen
+        => _plan is null ? new() : _plan.Groepen.Where(g => !_planUit.Contains((g.LeverancierId, g.Bv))).ToList();
     private List<OrderBatchBestellen.Gemaakt> _gemaakt = new();
     private bool _maakBezig;
 
@@ -453,6 +460,7 @@
             await Laad();       // een collega of de scanner kan de batch intussen gewijzigd hebben
             var gekozen = Gekozen;
             if (gekozen.Count == 0) { Toon("Er staat geen regel aangevinkt.", true); return; }
+            _planUit.Clear();
             _plan = await Bestellen.PlanAsync(gekozen);
         }
         catch (Exception ex) { Toon("Controleren mislukt: " + ex.GetBaseException().Message, true); }
@@ -460,12 +468,14 @@
 
     private async Task MaakOrders()
     {
-        if (_plan is not { } plan || _maakBezig) return;
+        if (_plan is null || _maakBezig) return;
+        var groepen = PlanGekozen;
+        if (groepen.Count == 0) return;
         _plan = null; _maakBezig = true; _gemaakt = new();
         var fouten = new List<string>();
         try
         {
-            foreach (var groep in plan.Groepen)
+            foreach (var groep in groepen)
             {
                 try { _gemaakt.Add(await Bestellen.MaakAsync(groep, Ik.WerknemerId)); }
                 catch (Exception ex) { fouten.Add($"{groep.Leverancier}: {ex.GetBaseException().Message}"); }

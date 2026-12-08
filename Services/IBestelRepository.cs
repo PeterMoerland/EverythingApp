@@ -85,9 +85,11 @@ public interface IBestelRepository
     Task<List<Orderregel>> GetRegelsAsync(int orderId);
     /// <summary>
     /// Bestellingen om regels uit over te nemen (Importeren ▸ Uit andere bestelling): elk woord moet passen bij het PO-nummer,
-    /// de leverancier, de omschrijving of de besteller ("Jansen Leon"), geannuleerde niet; nieuwste eerst.
+    /// de leverancier, de omschrijving of de besteller ("Jansen Leon"), geannuleerde niet; nieuwste eerst. Met
+    /// <paramref name="onderdeel"/> alleen bestellingen met een regel waarin elk van die woorden voorkomt (artikelcode,
+    /// omschrijving of MDE-nummer; wens Peter 8-12-2026).
     /// </summary>
-    Task<List<BestelRegel>> ZoekVoorImportAsync(string? zoek, int max);
+    Task<List<BestelRegel>> ZoekVoorImportAsync(string? zoek, int max, string? onderdeel = null);
     Task<int> BewaarRegelAsync(Orderregel regel);
     /// <summary>
     /// Prijzen van bestelregels bijwerken uit een factuur (Bestellingen ▸ tab Facturen ▸ Prijzen bijwerken): per regel
@@ -165,7 +167,7 @@ public class GeenBestelRepository : IBestelRepository
     public Task ZetAanhefAsync(int contactId, string aanhef) => Task.CompletedTask;
     public Task MailVerstuurdAsync(int orderId, int? door, string logtekst) => Task.CompletedTask;
     public Task<List<Orderregel>> GetRegelsAsync(int orderId) => Task.FromResult(new List<Orderregel>());
-    public Task<List<BestelRegel>> ZoekVoorImportAsync(string? zoek, int max) => Task.FromResult(new List<BestelRegel>());
+    public Task<List<BestelRegel>> ZoekVoorImportAsync(string? zoek, int max, string? onderdeel = null) => Task.FromResult(new List<BestelRegel>());
     public Task<int> BewaarRegelAsync(Orderregel regel) => Task.FromResult(0);
     public Task<int> PrijzenBijwerkenAsync(int orderId, IReadOnlyList<(int RegelId, decimal Prijs, decimal? Korting)> regels, int? door, string factuur)
         => Task.FromResult(0);
@@ -303,7 +305,7 @@ public class MySqlBestelRepository : IBestelRepository
         return lijst;
     }
 
-    public async Task<List<BestelRegel>> ZoekVoorImportAsync(string? zoek, int max)
+    public async Task<List<BestelRegel>> ZoekVoorImportAsync(string? zoek, int max, string? onderdeel = null)
     {
         var woorden = (zoek ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Take(6).ToList();
         var delen = new List<string> { $"COALESCE(o.`Status`, 0) <> {BestelVelden.StatusGeannuleerd}" };
@@ -316,6 +318,20 @@ public class MySqlBestelRepository : IBestelRepository
             delen.Add($"(CAST(o.`Order-id` AS CHAR) LIKE @w{i} OR o.`Description` LIKE @w{i} OR r.`name` LIKE @w{i} " +
                       $" OR wn.`NaamVoluit` LIKE @w{i} OR wn.`Afkorting` LIKE @w{i})");
             cmd.Parameters.AddWithValue("@w" + i, "%" + w + "%");
+        }
+        // onderdeel: één regel van de bestelling waarin alle woorden voorkomen
+        var stukken = (onderdeel ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Take(6).ToList();
+        if (stukken.Count > 0)
+        {
+            var per = new List<string>();
+            for (var i = 0; i < stukken.Count; i++)
+            {
+                per.Add($"(zi.`Partnumber` LIKE @o{i} OR zi.`Description` LIKE @o{i} OR CAST(zi.`MDE_ID` AS CHAR) = @x{i})");
+                cmd.Parameters.AddWithValue("@o" + i, "%" + stukken[i] + "%");
+                cmd.Parameters.AddWithValue("@x" + i, stukken[i]);
+            }
+            delen.Add("EXISTS (SELECT 1 FROM `Orderitems` zi WHERE zi.`Order-id` = o.`Order-id` AND COALESCE(zi.`ToBeDeleted`, 0) = 0 AND " +
+                      string.Join(" AND ", per) + ")");
         }
         cmd.CommandText =
             "SELECT o.`Order-id`, COALESCE(r.`name`, ''), COALESCE(o.`Description`, ''), COALESCE(o.`Status`, 0), " +
