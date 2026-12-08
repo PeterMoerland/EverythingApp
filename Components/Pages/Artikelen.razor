@@ -724,7 +724,7 @@
                                         }
                                     </tbody>
                                 </table>
-                                <p class="uitleg">De laatste bestellingen met een prijs, de nieuwste eerst. Aantal = wat er geleverd is (anders besteld). Overnemen zet bij die leverancier het aantal per VE op dat aantal, de prijs per VE op betaald per stuk × aantal, de VE op die van de PO en de korting op 0, zodat de prijs bij die hoeveelheid hoort; de kostprijs van het artikel werk je daarna bij met de knop hierboven.</p>
+                                <p class="uitleg">De laatste bestellingen met een prijs, de nieuwste eerst. Aantal = wat er geleverd is (anders besteld). Overnemen zet bij die leverancier het aantal per VE op dat aantal, de prijs per VE op betaald per stuk × aantal, de VE op die van de PO en de korting op 0, zodat de prijs bij die hoeveelheid hoort; daarna worden kostprijs en verkoopprijs meteen bijgewerkt (kostprijs = de hoogste leveranciersprijs).</p>
                             </div>
                         }
                     }
@@ -1369,6 +1369,7 @@
     {
         if (_artikel is null || !MagBewerken || b.LeverancierId <= 0) return;
         if (_leveranciers.Any(l => l.LeverancierId == b.LeverancierId)) return;   // intussen al toegevoegd
+        string? gelukt = null;
         await _levSlot.WaitAsync();
         _levBezig = true;
         try
@@ -1384,20 +1385,42 @@
             };
             await Repo.BewaarLeverancierAsync(nieuw);
             _leveranciers.Add(nieuw);
-            Toon($"{b.Leverancier} toegevoegd met {AlGetal(b.Telt)} × {b.Prijs.ToString("€ 0.00##", AlNl)} uit PO-{b.OrderId}.", false);
+            gelukt = $"{b.Leverancier} toegevoegd met {AlGetal(b.Telt)} × {b.Prijs.ToString("€ 0.00##", AlNl)} uit PO-{b.OrderId}.";
+            Toon(gelukt, false);
         }
         catch (Exception ex) { Toon("Toevoegen mislukt: " + ex.Message, true); }
         finally { _levBezig = false; _levSlot.Release(); }
+        if (gelukt is not null) await KostprijsNaOvernemen(gelukt, b);
     }
 
-    private Task NeemPrijsOver(ArtikelLeverancier l, ArtikelBestelling b)
-        => ZetLeverancier(l, x =>
+    private async Task NeemPrijsOver(ArtikelLeverancier l, ArtikelBestelling b)
+    {
+        var gelukt = await ZetLeverancier(l, x =>
         {
             x.StuksPerVe = b.Telt;
             x.PrijsPerVe = PrijsPerVeUit(b);
             x.Korting = 0;
             if (b.VeId is int ve && _verpakkingen.Any(v => v.Id == ve)) x.VeId = ve;
         });
+        if (gelukt)
+            await KostprijsNaOvernemen($"{l.Leverancier}: {AlGetal(b.Telt)} × {b.Prijs.ToString("€ 0.00##", AlNl)} uit PO-{b.OrderId} overgenomen.", b);
+    }
+
+    /// <summary>
+    /// Na overnemen of toevoegen uit een PO meteen de kostprijs en verkoopprijs bijwerken (wens Peter 8-12-2026), met
+    /// dezelfde regel als de knop: kostprijs = de hoogste leveranciersprijs. Is een andere leverancier duurder, dan
+    /// blijft die de kostprijs bepalen; de melding zegt dat.
+    /// </summary>
+    private async Task KostprijsNaOvernemen(string gedaan, ArtikelBestelling b)
+    {
+        if (_artikel is null || HoogsteInkoop() is not { } h) { Toon(gedaan, false); return; }
+        if (Math.Abs((_artikel.Kostprijs ?? 0) - h.Prijs) < 0.0005m)
+        {
+            Toon(gedaan + " Kostprijs was al " + h.Prijs.ToString("C2", AlNl) + ".", false);
+            return;
+        }
+        await KostprijsBijwerken(gedaan, $"PO-{b.OrderId}");
+    }
     private string _levZoek = "";
     private List<Keuze> _levTreffers = new();
     private CancellationTokenSource? _levPauze;
@@ -1425,16 +1448,17 @@
         _levTreffers = new();
     }
 
-    private async Task ZetLeverancier(ArtikelLeverancier l, Action<ArtikelLeverancier> zet)
+    private async Task<bool> ZetLeverancier(ArtikelLeverancier l, Action<ArtikelLeverancier> zet)
     {
-        if (!MagBewerken) return;
+        if (!MagBewerken) return false;
         await _levSlot.WaitAsync();
         try
         {
             zet(l);
             await Repo.BewaarLeverancierAsync(l);
+            return true;
         }
-        catch (Exception ex) { Toon("Opslaan mislukt: " + ex.Message, true); }
+        catch (Exception ex) { Toon("Opslaan mislukt: " + ex.Message, true); return false; }
         finally { _levSlot.Release(); }
     }
 
@@ -1499,7 +1523,11 @@
     }
 
     /// <summary>Access: "Wil je de algemene prijzen updaten?" (UpdatePartVerkoopPrijs), met de regels in ArtikelPrijsHistory.</summary>
-    private async Task KostprijsBijwerken()
+    private Task KostprijsBijwerken() => KostprijsBijwerken("", null);
+
+    /// <param name="voor">tekst voor de melding (wat er net gedaan is)</param>
+    /// <param name="bron">waar de prijs vandaan kwam (PO-nummer), voor de prijshistorie; null = met de knop</param>
+    private async Task KostprijsBijwerken(string voor, string? bron)
     {
         if (_artikel is null || HoogsteInkoop() is not { } h) return;
         if (h.Prijs <= 0) { Toon("De hoogste leveranciersprijs is € 0; er is niets bijgewerkt.", true); return; }
@@ -1514,10 +1542,12 @@
             }
             var verkoop = Math.Round(h.Prijs * (1 + toeslag / 100m), 2);
             await Repo.ZetKostprijsAsync(_artikel.Id, h.Prijs, toeslag);
-            await Repo.LogPrijsAsync(_artikel.Id, h.Prijs, $"Manueel door max ({h.Naam})", 0, Ik.WerknemerId);
-            await Repo.LogPrijsAsync(_artikel.Id, verkoop, $"Manueel Inkoop + toeslag ({h.Naam})", 1, Ik.WerknemerId);
+            var uit = bron is null ? h.Naam : $"{h.Naam}, {bron}";
+            await Repo.LogPrijsAsync(_artikel.Id, h.Prijs, $"Manueel door max ({uit})", 0, Ik.WerknemerId);
+            await Repo.LogPrijsAsync(_artikel.Id, verkoop, $"Manueel Inkoop + toeslag ({uit})", 1, Ik.WerknemerId);
             _artikel = await Repo.GetAsync(_artikel.Id) ?? _artikel;
-            Toon($"Kostprijs {h.Prijs.ToString("C2", AlNl)}, verkoopprijs {verkoop.ToString("C2", AlNl)} ({toeslag:0.##} % toeslag).", false);
+            var andere = bron is not null && _leveranciers.Count(l => l.LeverancierId != 0) > 1 ? $" (hoogste leverancier: {h.Naam})" : "";
+            Toon($"{voor}{(voor.Length > 0 ? " " : "")}Kostprijs {h.Prijs.ToString("C2", AlNl)}{andere}, verkoopprijs {verkoop.ToString("C2", AlNl)} ({toeslag:0.##} % toeslag).", false);
         }
         catch (Exception ex) { Toon("Bijwerken mislukt: " + ex.Message, true); }
         finally { _levBezig = false; }
