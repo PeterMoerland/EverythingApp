@@ -108,7 +108,7 @@
                                     @if (g.RegelId != 0) { <tr><td>In samenstelling</td><td>@(g.Aantal.ToString("0.##")) × in #@g.OuderArtikelId</td></tr> }
                                     @if (_gebruiktIn > 1) { <tr><td>Gebruikt in</td><td>@_gebruiktIn samenstellingen</td></tr> }
                                 </table>
-                                <p><a class="knopje" href="@($"artikelen?nr={g.ArtikelId}")">Open artikel</a>
+                                <p><a class="knopje" target="_blank" rel="noopener" title="Het artikel openen in een nieuw tabblad; de samenstelling blijft hier staan" href="@($"artikelen?nr={g.ArtikelId}")">Open artikel ↗</a>
                                    @if (g.IsSamenstelling && g.RegelId != 0) { <button class="klein" @onclick="() => Open(g.ArtikelId)">Als samenstelling openen</button> }</p>
 
                                 <h4>Documenten <label class="of-vink as-pdf"><input type="checkbox" checked="@_alleenPdf" @onchange="e => _alleenPdf = e.Value is bool p && p" /> alleen PDF</label></h4>

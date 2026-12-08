@@ -27,6 +27,7 @@ exit /b
 :verhoogd
 setlocal EnableDelayedExpansion
 set SERVICE=MDEApp
+set SERVICEACCOUNT=MDEapp
 set DISPLAY=MDE App
 set EXE=%~dp0publish\EverythingApp.exe
 cd /d "%~dp0"
@@ -147,6 +148,12 @@ REM ------------------------------------------------------------
 REM  3. Registreren, alleen als de service nog niet bestond
 REM ------------------------------------------------------------
 :registreren
+REM  Het account van de service moet in de programmamap kunnen schrijven: de
+REM  PLC-bibliotheek (libplctag) pakt bij het eerste gebruik plctag.dll uit naast
+REM  de exe. De map publish wordt bij elke uitrol opnieuw gemaakt, dus de rechten
+REM  ook (8-12-2026: zonder dit gaf Verlichting "Geen contact met de PLC").
+icacls "%~dp0publish" /grant "%SERVICEACCOUNT%:(OI)(CI)M" >nul 2>&1
+if errorlevel 1 echo Let op: rechten voor %SERVICEACCOUNT% op de map publish zetten is niet gelukt.
 if "%NIEUW%"=="0" goto :starten
 
 echo.

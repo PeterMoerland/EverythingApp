@@ -1445,11 +1445,21 @@ public class MySqlArtikelRepository : IArtikelRepository
     {
         var lijst = new List<(string, string)>();
         await using var cn = await OpenAsync();
+        // een alias die alleen voor een materiaal geldt (AliasMateriaal_MariaDB.sql, 8-12-2026): het materiaal staat achter de bron
+        bool metMateriaal;
+        await using (var k = new MySqlCommand(
+            "SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'MDEalias' AND COLUMN_NAME = 'Materiaal'", cn))
+            metMateriaal = Convert.ToInt32(await k.ExecuteScalarAsync()) > 0;
         await using var cmd = new MySqlCommand(
-            "SELECT `Alias`, COALESCE(`BronToevoeging`, '') FROM `MDEalias` WHERE `MDE_ID` = @id ORDER BY `MDETranslatorID` DESC", cn);
+            "SELECT `Alias`, COALESCE(`BronToevoeging`, ''), " + (metMateriaal ? "COALESCE(`Materiaal`, '')" : "''") +
+            " FROM `MDEalias` WHERE `MDE_ID` = @id ORDER BY `MDETranslatorID` DESC", cn);
         cmd.Parameters.AddWithValue("@id", artikelId);
         await using var r = await cmd.ExecuteReaderAsync();
-        while (await r.ReadAsync()) lijst.Add((r.GetString(0), r.GetString(1)));
+        while (await r.ReadAsync())
+        {
+            var materiaal = r.GetString(2).Trim();
+            lijst.Add((r.GetString(0), materiaal.Length == 0 ? r.GetString(1) : (r.GetString(1) + " · alleen " + materiaal).TrimStart(' ', '·')));
+        }
         return lijst;
     }
 

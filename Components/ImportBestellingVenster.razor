@@ -30,13 +30,17 @@
 
                 @if (_bron is null)
                 {
-                    <div class="ib-zoek">
-                        <input @ref="_zoekVak" placeholder="PO-nummer, leverancier, besteller of omschrijving, bv. Jansen Leon (Enter)" value="@_zoek"
+                    @* twee zoekvelden onder elkaar, met de naam ervoor (wens Peter 8-12-2026) *@
+                    <div class="ib-zoekvelden">
+                        <label for="ib-zoek-lev">Leverancier</label>
+                        <input id="ib-zoek-lev" @ref="_zoekVak" placeholder="Leverancier, PO-nummer of besteller, bv. Jansen Leon (Enter)" value="@_zoek"
                                @oninput="e => _zoek = (string?)e.Value ?? string.Empty" @onkeydown="ZoekToets" />
-                        <input placeholder="Onderdeel: artikelcode, omschrijving of MDE-nummer (Enter)" value="@_onderdeel"
+                        <label for="ib-zoek-ond">Onderdeel</label>
+                        <input id="ib-zoek-ond" placeholder="Artikelcode, omschrijving of MDE-nummer (Enter)" value="@_onderdeel"
                                title="Alleen bestellingen met een regel waarin al deze woorden voorkomen"
                                @oninput="e => _onderdeel = (string?)e.Value ?? string.Empty" @onkeydown="ZoekToets" />
-                        <button class="klein" disabled="@_bezig" @onclick="Zoek">Zoeken</button>
+                        @* de knop staat na de velden, zodat Tab van Leverancier meteen naar Onderdeel gaat *@
+                        <button class="klein" style="grid-column: 3; grid-row: 1 / span 2" disabled="@_bezig" @onclick="Zoek">Zoeken</button>
                     </div>
                     @if (_bezig) { <p class="uitleg">Zoeken…</p> }
                     else if (_orders.Count == 0) { <p class="uitleg">Niets gevonden.</p> }
@@ -246,6 +250,8 @@
     }
     private List<Rij> _regels = new();
     private ElementReference _zoekVak;
+    /// <summary>De cursor moet bij de volgende tekenbeurt in het eerste zoekveld komen (eenmalig).</summary>
+    private bool _focus;
 
     protected override async Task OnParametersSetAsync()
     {
@@ -255,6 +261,7 @@
             _bron = null; _regels = new(); _fout = null; _melding = null; _klaar = false; _voor = "";
             _voorbeeld = null; _voorbeeldRegels = null;
             _zonderPrijs = true; _herkomst = true;
+            _focus = true;
             await Zoek();
         }
         _wasOpen = Open;
@@ -262,7 +269,9 @@
 
     protected override async Task OnAfterRenderAsync(bool eerste)
     {
-        if (Open && _bron is null && !_bezig) { try { await _zoekVak.FocusAsync(); } catch { } }
+        // alleen bij het openen en bij terugkomen in de lijst; bij elke tekenbeurt sprong de cursor terug naar het
+        // eerste veld zodra je in het tweede typte (melding Peter 8-12-2026)
+        if (Open && _bron is null && !_bezig && _focus) { _focus = false; try { await _zoekVak.FocusAsync(); } catch { } }
     }
 
     private async Task ZoekToets(KeyboardEventArgs e)
@@ -306,7 +315,7 @@
     }
 
     /// <summary>Terug naar de lijst: zoektekst en resultaten blijven staan; de bestelling die je net bekeek is gemarkeerd.</summary>
-    private void AndereBestelling() { _laatstBekeken = _bron?.Id; _bron = null; _regels = new(); _klaar = false; _melding = null; }
+    private void AndereBestelling() { _focus = true; _laatstBekeken = _bron?.Id; _bron = null; _regels = new(); _klaar = false; _melding = null; }
 
     /// <summary>De bestelling die als laatste geopend was, om hem in de lijst te markeren.</summary>
     private int? _laatstBekeken;

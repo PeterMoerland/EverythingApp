@@ -1750,6 +1750,10 @@ html[data-thema="donker"] .fp-tabel .fp-goedkoper { color: #7fd493; }
 /* Bestellingen > Importeren > Uit andere bestelling: terug naar de zoekresultaten, en de net bekeken bestelling */
 .ib-terug { margin: 0 0 .4rem; }
 .ib-klik.ib-bekeken td { background: #fff5d6; }
+/* Uit andere bestelling: de twee zoekvelden onder elkaar met hun naam ervoor */
+.ib-zoekvelden { display: grid; grid-template-columns: max-content 1fr max-content; gap: .35rem .5rem; align-items: center; margin-bottom: .4rem; }
+.ib-zoekvelden label { font-weight: 600; }
+.ib-zoekvelden button { align-self: stretch; }
 /* Uit andere bestelling: gekozen regel in de lijst en het voorbeeld eronder */
 .ib-klik.ib-gekozen td { background: var(--selected); font-weight: 600; }
 .pk-tabelvak.ib-lijst { max-height: 30vh; flex: none; }
@@ -5140,6 +5144,10 @@ html[data-thema="donker"] .ib-impchip.anders { color: #f0b860; }
 .ib-nr { display: inline-block; min-width: 3.4rem; padding: 0 .55rem; border: 1px solid #222; border-radius: 999px; font: inherit; line-height: 1.35; color: #111; text-align: center; cursor: pointer; }
 .ib-nr-eigen { background: #d5ecd4; }
 .ib-nr-alias { background: #fbd5ae; }
+/* Inventor-boom: het materiaal uit Inventor past niet bij het gekoppelde artikel */
+.ib-matbotst { border: 0; background: none; padding: 0 2px; cursor: pointer; color: #b45309; font-size: 13px; line-height: 1; }
+.ib-matbotst:hover { color: #7c2d12; }
+html[data-thema="donker"] .ib-matbotst { color: #fbbf24; }
 /* geen artikel: wit ovaal met een vraagteken op de rode regel; klik = koppelen (wens gebruiker 30-11-2026) */
 .ib-nr-vraag { background: #fff; border-color: #b3261e; color: #b3261e; font-weight: 700; }
 html[data-thema="donker"] .ib-nr.ib-nr-vraag { background: #2a1615; border-color: #ffb4ae; color: #ffb4ae; }

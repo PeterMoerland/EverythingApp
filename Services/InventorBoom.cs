@@ -18,6 +18,10 @@ public record InventorRegel(int Volgnummer, int? Ouder, int Niveau, int Aantal, 
     /// <summary>Het artikel komt niet uit de export zelf maar uit de aliaslijst (MDEalias): de naam van het part is een alias van dat artikel.</summary>
     public bool ViaAlias { get; init; }
 
+    /// <summary>De alias hoort bij dit materiaal (MDEalias.Materiaal, 8-12-2026): naam én materiaal uit Inventor passen.
+    /// Zo'n alias gaat voor op het artikel uit de export en op een alias zonder materiaal.</summary>
+    public bool AliasMateriaal { get; init; }
+
     /// <summary>Het bestand in Inventor: GUID + bestandsnaam (kolom InventorReference, sinds 30-11-2026). Leeg bij een
     /// virtuele component, een bestand dat niet te lezen was, of een oudere export.</summary>
     public string Referentie { get; init; } = "";
@@ -132,17 +136,28 @@ public class InventorBoom
         await cn.OpenAsync();
         // het bestand uit Inventor (kolom 17), als de kolom er is: daarop wordt een onderdeel genegeerd
         var referentie = await KolomReferentieAsync(cn) ? "COALESCE(t.`InventorReference`, '')" : "''";
+        // Een alias per materiaal (AliasMateriaal_MariaDB.sql, 8-12-2026): "am" = de alias met dezelfde naam en hetzelfde
+        // materiaal. Die gaat voor op het ArtikelID in de export (de add-in zocht dat op de naam alleen op) en op de
+        // alias zonder materiaal ("al"). Zonder de kolom werkt het zoals voorheen.
+        var metMateriaal = await KolomAliasMateriaalAsync(cn);
+        var am = metMateriaal
+            ? "  LEFT JOIN `MDEalias` am ON COALESCE(t.`Partnumber`, '') <> '' AND COALESCE(t.`Material`, '') <> '' AND am.`MDETranslatorID` = " +
+              "       (SELECT MAX(m2.`MDETranslatorID`) FROM `MDEalias` m2 WHERE m2.`Alias` = t.`Partnumber` AND m2.`Materiaal` = t.`Material`) "
+            : "";
+        var amId = metMateriaal ? "am.`MDE_ID`, " : "";
+        var zonderMateriaal = metMateriaal ? " AND COALESCE(m.`Materiaal`, '') = ''" : "";
         await using (var cmd = new MySqlCommand(
             // Een regel zonder ArtikelID waarvan de naam (Partnumber) als alias bij een artikel staat, telt als dat artikel
             // (kolom 16 = via de alias). De export zelf wordt daarvoor niet gewijzigd.
-            "SELECT t.`Volgnummer`, t.`ParentVolgnummer`, COALESCE(t.`Level`, 0), COALESCE(t.`Quantity`, 0), COALESCE(t.`ArtikelID`, al.`MDE_ID`), COALESCE(t.`isAssy`, 0), " +
+            "SELECT t.`Volgnummer`, t.`ParentVolgnummer`, COALESCE(t.`Level`, 0), COALESCE(t.`Quantity`, 0), COALESCE(" + amId + "t.`ArtikelID`, al.`MDE_ID`), COALESCE(t.`isAssy`, 0), " +
             "       COALESCE(t.`Partnumber`, ''), COALESCE(t.`Description`, ''), COALESCE(t.`Material`, ''), t.`inInVault`, t.`VaultVersion`, " +
             "       COALESCE(a.`ArtikelCodeMDE`, ''), COALESCE(a.`OmschrijvingNL`, ''), t.`InventorAssemblyTreeID`, t.`CreatedAt`, t.`last_updated`, " +
-            "       (t.`ArtikelID` IS NULL AND al.`MDE_ID` IS NOT NULL), " + referentie +
-            "  FROM `InventorAssemblyTree` t " +
+            "       (" + (metMateriaal ? "am.`MDE_ID` IS NOT NULL OR " : "") + "(t.`ArtikelID` IS NULL AND al.`MDE_ID` IS NOT NULL)), " + referentie + ", " +
+            (metMateriaal ? "(am.`MDE_ID` IS NOT NULL)" : "0") +
+            "  FROM `InventorAssemblyTree` t " + am +
             "  LEFT JOIN `MDEalias` al ON t.`ArtikelID` IS NULL AND COALESCE(t.`Partnumber`, '') <> '' AND al.`MDETranslatorID` = " +
-            "       (SELECT MAX(m.`MDETranslatorID`) FROM `MDEalias` m WHERE m.`Alias` = t.`Partnumber`) " +
-            "  LEFT JOIN `Artikelen` a ON a.`ArtikelID` = COALESCE(t.`ArtikelID`, al.`MDE_ID`) " +
+            "       (SELECT MAX(m.`MDETranslatorID`) FROM `MDEalias` m WHERE m.`Alias` = t.`Partnumber`" + zonderMateriaal + ") " +
+            "  LEFT JOIN `Artikelen` a ON a.`ArtikelID` = COALESCE(" + amId + "t.`ArtikelID`, al.`MDE_ID`) " +
             " WHERE t.`InventorAssemblyExportID` = @e ORDER BY t.`Volgnummer`, t.`InventorAssemblyTreeID`", cn))
         {
             cmd.Parameters.AddWithValue("@e", exportId);
@@ -153,7 +168,8 @@ public class InventorBoom
                     r.IsDBNull(4) ? null : r.GetInt32(4), Convert.ToInt32(r.GetValue(5)) != 0, r.GetString(6), r.GetString(7), r.GetString(8),
                     r.IsDBNull(9) ? null : Convert.ToInt32(r.GetValue(9)) != 0, r.IsDBNull(10) ? null : r.GetInt32(10), r.GetString(11), r.GetString(12),
                     r.GetInt32(13), r.IsDBNull(14) ? null : r.GetDateTime(14), r.IsDBNull(15) ? null : r.GetDateTime(15))
-                    { ViaAlias = Convert.ToInt32(r.GetValue(16)) != 0, Referentie = r.GetString(17).Trim() });
+                    { ViaAlias = Convert.ToInt32(r.GetValue(16)) != 0, Referentie = r.GetString(17).Trim(),
+                      AliasMateriaal = Convert.ToInt32(r.GetValue(18)) != 0 });
         }
         // wat genegeerd is (dummy): zelf, of doordat de regel onder een genegeerde samenstelling hangt
         return InventorNegeren.Bepaal(lijst, await NegeerLijstAsync(cn));
@@ -170,6 +186,27 @@ public class InventorBoom
         await using var cmd = new MySqlCommand(
             "SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'InventorAssemblyTree' AND COLUMN_NAME = 'InventorReference'", cn);
         return _referentie = Convert.ToInt32(await cmd.ExecuteScalarAsync()) > 0;      // "nee" niet onthouden: het script kan nog gedraaid worden
+    }
+
+    private bool _aliasMateriaal;
+
+    /// <summary>Heeft MDEalias de kolom Materiaal (AliasMateriaal_MariaDB.sql, 8-12-2026)?</summary>
+    private async Task<bool> KolomAliasMateriaalAsync(MySqlConnection cn)
+    {
+        if (_aliasMateriaal) return true;
+        await using var cmd = new MySqlCommand(
+            "SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'MDEalias' AND COLUMN_NAME = 'Materiaal'", cn);
+        return _aliasMateriaal = Convert.ToInt32(await cmd.ExecuteScalarAsync()) > 0;      // "nee" niet onthouden: het script kan nog gedraaid worden
+    }
+
+    /// <summary>Kan een alias bij een materiaal horen? Zonder het script kan koppelen per materiaal niet.</summary>
+    public async Task<bool> AliasMateriaalAanwezigAsync()
+    {
+        if (!Beschikbaar) return false;
+        if (_aliasMateriaal) return true;
+        await using var cn = new MySqlConnection(_cs);
+        await cn.OpenAsync();
+        return await KolomAliasMateriaalAsync(cn);
     }
 
     private async Task<bool> NegeerTabelAsync(MySqlConnection cn)
@@ -359,10 +396,15 @@ public class InventorBoom
     /// De naam van een part uit Inventor als alias bij een artikel zetten (tabel MDEalias, BronToevoeging 'INV', zoals
     /// de oude koppeling in Access). Staat de alias al bij dit artikel, dan gebeurt er niets; staat hij bij een ander
     /// artikel, dan een fout (een alias hoort bij één artikel). Geeft de melding voor de gebruiker.
+    /// Met <paramref name="materiaal"/> geldt de alias alleen voor dat materiaal uit Inventor (8-12-2026); dezelfde naam
+    /// mag dan per materiaal bij een ander artikel staan (DIN 912 - M4x16: staal en RVS).
     /// </summary>
-    public async Task<string> AliasToevoegenAsync(int artikelId, string alias, int? door)
+    public async Task<string> AliasToevoegenAsync(int artikelId, string alias, int? door, string? materiaal = null)
     {
         alias = (alias ?? "").Trim();
+        materiaal = string.IsNullOrWhiteSpace(materiaal) ? null : materiaal.Trim();
+        if (materiaal is { Length: > 100 }) throw new InvalidOperationException("Het materiaal is langer dan 100 tekens en past niet in de aliaslijst.");
+        var voor = materiaal is null ? "" : $" voor materiaal {materiaal}";
         if (alias.Length == 0) throw new InvalidOperationException("Deze regel heeft geen naam om als alias te gebruiken.");
         if (alias.Length > 100) throw new InvalidOperationException("De naam is langer dan 100 tekens en past niet in de aliaslijst.");
         if (!Beschikbaar) throw new InvalidOperationException("Er is geen database.");
@@ -373,24 +415,32 @@ public class InventorBoom
             bestaat.Parameters.AddWithValue("@a", artikelId);
             if (Convert.ToInt32(await bestaat.ExecuteScalarAsync()) == 0) throw new InvalidOperationException($"Artikel {artikelId} bestaat niet.");
         }
-        await using (var al = new MySqlCommand("SELECT `MDE_ID` FROM `MDEalias` WHERE `Alias` = @x ORDER BY (`MDE_ID` = @a) DESC LIMIT 1", cn))
+        var kolom = await KolomAliasMateriaalAsync(cn);
+        if (materiaal is not null && !kolom)
+            throw new InvalidOperationException("Een alias per materiaal kan nog niet: draai eerst het script AliasMateriaal_MariaDB.sql op de database.");
+        // dezelfde naam mag er per materiaal één keer staan; een alias zonder materiaal vergelijkt alleen met die zonder
+        var zelfde = !kolom ? "" : materiaal is null ? " AND COALESCE(`Materiaal`, '') = ''" : " AND `Materiaal` = @m";
+        await using (var al = new MySqlCommand("SELECT `MDE_ID` FROM `MDEalias` WHERE `Alias` = @x" + zelfde + " ORDER BY (`MDE_ID` = @a) DESC LIMIT 1", cn))
         {
             al.Parameters.AddWithValue("@x", alias);
             al.Parameters.AddWithValue("@a", artikelId);
+            if (materiaal is not null) al.Parameters.AddWithValue("@m", materiaal);
             var gevonden = await al.ExecuteScalarAsync();
             if (gevonden is not null and not DBNull)
             {
                 var bij = Convert.ToInt32(gevonden);
-                if (bij == artikelId) return $"\"{alias}\" stond al als alias bij dit artikel.";
-                throw new InvalidOperationException($"\"{alias}\" staat al als alias bij artikel {bij}. Haal die eerst weg als hij daar niet hoort.");
+                if (bij == artikelId) return $"\"{alias}\" stond al als alias{voor} bij dit artikel.";
+                throw new InvalidOperationException($"\"{alias}\" staat al als alias{voor} bij artikel {bij}. Haal die eerst weg als hij daar niet hoort.");
             }
         }
-        await using var cmd = new MySqlCommand(
-            "INSERT INTO `MDEalias` (`MDE_ID`, `Alias`, `ToegevoegdDoor`, `ToegevoegdOp`, `BronToevoeging`) VALUES (@a, @x, @d, NOW(), 'INV')", cn);
+        await using var cmd = new MySqlCommand(materiaal is null
+            ? "INSERT INTO `MDEalias` (`MDE_ID`, `Alias`, `ToegevoegdDoor`, `ToegevoegdOp`, `BronToevoeging`) VALUES (@a, @x, @d, NOW(), 'INV')"
+            : "INSERT INTO `MDEalias` (`MDE_ID`, `Alias`, `Materiaal`, `ToegevoegdDoor`, `ToegevoegdOp`, `BronToevoeging`) VALUES (@a, @x, @m, @d, NOW(), 'INV')", cn);
         cmd.Parameters.AddWithValue("@a", artikelId);
         cmd.Parameters.AddWithValue("@x", alias);
+        if (materiaal is not null) cmd.Parameters.AddWithValue("@m", materiaal);
         cmd.Parameters.AddWithValue("@d", (object?)door ?? DBNull.Value);
         await cmd.ExecuteNonQueryAsync();
-        return $"\"{alias}\" is als alias toegevoegd.";
+        return $"\"{alias}\" is als alias{voor} toegevoegd.";
     }
 }

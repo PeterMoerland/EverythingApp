@@ -126,7 +126,16 @@
                                         </td>
                                         <td>@r.Partnummer</td>
                                         <td>@r.Omschrijving</td>
-                                        <td>@r.Materiaal</td>
+                                        <td>
+                                            @r.Materiaal
+                                            @* het materiaal uit Inventor past niet bij het gekoppelde artikel (staal tegenover RVS): klik om voor
+                                               dit materiaal een ander artikel te koppelen (wens Peter 8-12-2026) *@
+                                            @if (MateriaalBotst(r))
+                                            {
+                                                <button type="button" class="ib-matbotst" @onclick="() => OpenKoppelenMateriaal(r)" @ondblclick:stopPropagation
+                                                        title="@($"In Inventor is dit {r.Materiaal}, het gekoppelde artikel is {r.ArtikelCode}. Klik om voor {r.Materiaal} een ander artikel te koppelen")">⚠</button>
+                                            }
+                                        </td>
                                         <td>
                                             @* het nummer in een ovaal kader, zoals de kolom MDE nr in Collect Parts van de Inventor-add-in:
                                                groen = de regel is zelf dit artikel, oranje = via een alias (wens gebruiker 30-11-2026).
@@ -140,7 +149,7 @@
                                             else if (r.ArtikelId is int bekijk)
                                             {
                                                 <button type="button" class="ib-nr @(r.ViaAlias ? "ib-nr-alias" : "ib-nr-eigen")" @onclick="() => _bekeken = bekijk"
-                                                        title="@(r.ViaAlias ? "Bekend via een alias: de naam van dit part is een alias van dit artikel. Klik om het artikel te bekijken" : "Dit onderdeel is zelf dit artikel. Klik om het artikel te bekijken")">@bekijk</button>
+                                                        title="@(r.AliasMateriaal ? $"Bekend via een alias voor materiaal {r.Materiaal}: naam en materiaal van dit part horen bij dit artikel. Klik om het artikel te bekijken" : r.ViaAlias ? "Bekend via een alias: de naam van dit part is een alias van dit artikel. Klik om het artikel te bekijken" : "Dit onderdeel is zelf dit artikel. Klik om het artikel te bekijken")">@bekijk</button>
                                             }
                                             else if (r.DummyVia is { } via)
                                             {
@@ -523,6 +532,39 @@
     </div>
 }
 
+@* koppelen bevestigen, met de keuze of de alias alleen voor dit materiaal geldt (wens Peter 8-12-2026) *@
+@if (Open && _koppelVraag is { } kv)
+{
+    <div class="cmdk-overlay midden laag2">
+        <div class="factuurvenster" style="width:min(34rem,94vw)" role="dialog" aria-label="Alias toevoegen"
+             @onkeydown='e => { if (e.Key == "Escape") _koppelVraag = null; }'>
+            <header class="bijlagekop"><h2>Alias toevoegen</h2><button type="button" class="klein" title="Sluiten (Esc)" @onclick="() => _koppelVraag = null">✕</button></header>
+            <div class="factuurvenster-inhoud">
+                <p>"@kv.Regel.Partnummer" als alias toevoegen aan artikel <b>@kv.ArtikelId</b>?</p>
+                @if (kv.Regel.Materiaal.Length > 0 && _aliasMateriaal)
+                {
+                    <label class="vink">
+                        <input type="checkbox" checked="@_koppelMateriaal" disabled="@_zoekMetMateriaal" @onchange="e => _koppelMateriaal = e.Value is true" />
+                        Alleen voor materiaal <b>@kv.Regel.Materiaal</b>
+                    </label>
+                    <p class="uitleg">
+                        @if (_koppelMateriaal) { <text>Alleen regels met deze naam én materiaal @kv.Regel.Materiaal tellen daarna als dit artikel, ook in volgende exports. Andere materialen houden hun eigen koppeling.</text> }
+                        else { <text>Alle regels met deze naam tellen daarna als dit artikel, welk materiaal er in Inventor ook staat.</text> }
+                    </p>
+                }
+                else
+                {
+                    <p class="uitleg">Alle regels met deze naam tellen daarna als dat artikel, ook in volgende exports.</p>
+                }
+                <div class="btngroep-rand">
+                    <button type="button" class="primair" disabled="@_bezig" @onclick="KoppelBevestigd">Toevoegen</button>
+                    <button type="button" class="klein" @onclick="() => _koppelVraag = null">Annuleren</button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
 @* het artikel van een regel bekijken: het gewone artikelvenster (ook in Bestellingen) *@
 <ArtikelVenster ArtikelId="@(Open ? _bekeken : null)" Sluiten="() => _bekeken = null" />
 
@@ -778,6 +820,53 @@
             return;
         }
         _plaatje = null;
+        _zoekMetMateriaal = false;
+        _zoekVoor = r;
+    }
+
+    // ---- een alias per materiaal (AliasMateriaal_MariaDB.sql, wens Peter 8-12-2026) ----
+    /// <summary>MDEalias heeft de kolom Materiaal: koppelen per materiaal kan.</summary>
+    private bool _aliasMateriaal;
+    /// <summary>Het zoekscherm staat open voor een regel die al een artikel heeft: de nieuwe alias geldt dan altijd alleen voor het materiaal van de regel.</summary>
+    private bool _zoekMetMateriaal;
+    /// <summary>De vraag voor het toevoegen van een alias, met het vinkje "alleen voor dit materiaal".</summary>
+    private (InventorRegel Regel, int ArtikelId)? _koppelVraag;
+    private bool _koppelMateriaal;
+
+    /// <summary>"RVS" of "Staal" als dat uit de tekst blijkt, anders leeg.</summary>
+    private static string Materiaalsoort(string tekst)
+    {
+        var t = " " + tekst.ToLowerInvariant() + " ";
+        if (t.Contains("rvs") || t.Contains("stainless") || t.Contains("roestvast") || t.Contains("inox") || t.Contains(" a2 ") || t.Contains(" a4 ")) return "RVS";
+        if (t.Contains("staal") || t.Contains("steel") || t.Contains("verzinkt") || t.Contains("8.8") || t.Contains("10.9") || t.Contains("12.9")) return "Staal";
+        return "";
+    }
+
+    /// <summary>
+    /// Het materiaal uit Inventor is staal en het gekoppelde artikel RVS, of andersom. Alleen bij een onderdeel dat via
+    /// zijn naam gekoppeld is (niet bij een maakdeel met zijn eigen nummer) en nog niet per materiaal gekoppeld.
+    /// </summary>
+    private bool MateriaalBotst(InventorRegel r)
+    {
+        if (r.ArtikelId is not int a || r.Dummy || r.AliasMateriaal || r.Samenstelling || r.Materiaal.Length == 0) return false;
+        if (r.Partnummer.Length == 0 || r.Partnummer == a.ToString()) return false;
+        var inventor = Materiaalsoort(r.Materiaal);
+        var artikel = Materiaalsoort(r.ArtikelCode + " " + r.ArtikelOmschrijving);
+        return inventor.Length > 0 && artikel.Length > 0 && inventor != artikel;
+    }
+
+    /// <summary>Voor het materiaal van deze regel een ander artikel koppelen: het zoekscherm, de alias krijgt het materiaal.</summary>
+    private void OpenKoppelenMateriaal(InventorRegel r)
+    {
+        if (_bezig) return;
+        if (!MagKoppelen) { _melding = "Koppelen aan een artikel mag alleen wie Artikelbeheer of Directie heeft."; _meldingFout = false; return; }
+        if (!_aliasMateriaal)
+        {
+            _melding = "Koppelen per materiaal kan nog niet: draai eerst het script AliasMateriaal_MariaDB.sql op de database."; _meldingFout = true;
+            return;
+        }
+        _plaatje = null;
+        _zoekMetMateriaal = true;
         _zoekVoor = r;
     }
 
@@ -919,8 +1008,10 @@
         _nieuwVoor = null;
         try
         {
-            await Boom.AliasToevoegenAsync(id, regel.Partnummer, Ik.WerknemerId);
-            _melding = $"Artikel {id} ({_nieuwCode.Trim()}) aangemaakt en gekoppeld aan \"{regel.Partnummer}\".";
+            // kwam het formulier uit "ander artikel voor dit materiaal", dan geldt de alias alleen voor dat materiaal
+            var alleenVoor = _zoekMetMateriaal && regel.Materiaal.Length > 0 ? regel.Materiaal : null;
+            await Boom.AliasToevoegenAsync(id, regel.Partnummer, Ik.WerknemerId, alleenVoor);
+            _melding = $"Artikel {id} ({_nieuwCode.Trim()}) aangemaakt en gekoppeld aan \"{regel.Partnummer}\"{(alleenVoor is null ? "" : $" voor materiaal {alleenVoor}")}.";
             _meldingFout = false;
         }
         catch (Exception ex)
@@ -968,23 +1059,27 @@
     /// <summary>Aliassen toevoegen mag wie artikelen mag bewerken (Artikelbeheer of Directie), zoals in Artikelen.</summary>
     private bool MagKoppelen => Ik.Mag("Artikelbeheer") || Ik.Mag("Directie");
 
-    /// <summary>Een artikel gekozen in het zoekvenster: na een vraag de naam van het part als alias bij dat artikel zetten.</summary>
-    private async Task KoppelAlias(int artikelId)
+    /// <summary>Een artikel gekozen in het zoekvenster: eerst de vraag, met het vinkje "alleen voor dit materiaal".</summary>
+    private void KoppelAlias(int artikelId)
     {
         var regel = _zoekVoor;
         _zoekVoor = null;
         if (regel is null || !MagKoppelen || _bezig) return;
-        try
-        {
-            if (!await JS.InvokeAsync<bool>("mdeBevestig",
-                    $"\"{regel.Partnummer}\" als alias toevoegen aan artikel {artikelId}? Alle regels met deze naam tellen daarna als dat artikel, ook in volgende exports.",
-                    new { kop = "Alias toevoegen", ja = "Toevoegen" })) return;
-        }
-        catch { return; }
+        _koppelMateriaal = _zoekMetMateriaal;
+        _koppelVraag = (regel, artikelId);
+    }
+
+    /// <summary>Toevoegen in het vraagvenster: de naam van het part als alias bij het artikel, zo nodig alleen voor het materiaal.</summary>
+    private async Task KoppelBevestigd()
+    {
+        if (_koppelVraag is not { } vraag || !MagKoppelen || _bezig) return;
+        var (regel, artikelId) = vraag;
+        _koppelVraag = null;
         _bezig = true;
         try
         {
-            _melding = await Boom.AliasToevoegenAsync(artikelId, regel.Partnummer, Ik.WerknemerId);
+            var alleenVoor = _koppelMateriaal && _aliasMateriaal && regel.Materiaal.Length > 0 ? regel.Materiaal : null;
+            _melding = await Boom.AliasToevoegenAsync(artikelId, regel.Partnummer, Ik.WerknemerId, alleenVoor);
             _meldingFout = false;
             var open = _open.ToList();
             await Laad();
@@ -1111,6 +1206,7 @@
 
     private async Task Laad()
     {
+        try { _aliasMateriaal = await Boom.AliasMateriaalAanwezigAsync(); } catch { _aliasMateriaal = false; }
         _regels = await Boom.RegelsAsync(_gekozen);
         _plaatjes.Clear(); _plaatje = null; _heeftPlaatjes = false;
         if (_mini) await LaadMiniaturen();
