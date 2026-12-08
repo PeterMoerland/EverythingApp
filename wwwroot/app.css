@@ -5144,6 +5144,40 @@ html[data-thema="donker"] .ib-impchip.anders { color: #f0b860; }
 .ib-nr { display: inline-block; min-width: 3.4rem; padding: 0 .55rem; border: 1px solid #222; border-radius: 999px; font: inherit; line-height: 1.35; color: #111; text-align: center; cursor: pointer; }
 .ib-nr-eigen { background: #d5ecd4; }
 .ib-nr-alias { background: #fbd5ae; }
+/* Beheer ▸ Prijzen bijwerken (8-12-2026) */
+.pb-tellers { display: flex; flex-wrap: wrap; gap: .5rem; margin: .6rem 0; }
+.pb-teller { display: flex; flex-direction: column; align-items: flex-start; min-width: 7rem; padding: .4rem .7rem; border: 1px solid #c9d1d9; border-left-width: 4px; border-radius: 6px; background: #fff; color: inherit; cursor: pointer; text-align: left; }
+.pb-teller b { font-size: 1.35rem; line-height: 1.1; }
+.pb-teller span { font-size: .85em; color: #5b6570; }
+.pb-teller.actief { background: var(--selected); border-color: var(--accent); }
+.pb-teller.pb-stil { cursor: default; opacity: .75; }
+.pb-teller.pb-hoger { border-left-color: #1a5fb4; }
+.pb-teller.pb-nieuw { border-left-color: #2e7d32; }
+.pb-teller.pb-lager { border-left-color: #8c8c8c; }
+.pb-teller.pb-opvallend { border-left-color: #c77700; }
+.pb-balk { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-bottom: .3rem; }
+.pb-balk input[type=search] { flex: 1; min-width: 16rem; }
+.pb-gekozen { margin-left: auto; color: #5b6570; }
+.pb-schuif { overflow-x: auto; }
+.pb-tabel { width: 100%; }
+.pb-tabel th { cursor: pointer; white-space: nowrap; user-select: none; }
+.pb-tabel th.pb-vink { cursor: default; }
+.pb-tabel .r { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pb-tabel .pb-tekst { max-width: 26rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pb-tabel .pb-tekst small { color: #6b7480; }
+.pb-tabel .pb-ve { color: #5b6570; font-size: .92em; }
+.pb-tabel td.pb-hoger { color: #1a5fb4; }
+.pb-tabel td.pb-lager { color: #6b7480; }
+.pb-tabel td.pb-nieuw { color: #2e7d32; }
+.pb-tabel td.pb-opvallend { color: #b35c00; font-weight: 600; }
+.pb-tabel tr.pb-rij-opvallend { background: #fff6e8; }
+html[data-thema="donker"] .pb-teller { background: var(--d1); border-color: var(--d3); }
+html[data-thema="donker"] .pb-teller.actief { background: var(--selected); border-color: var(--accent); }
+html[data-thema="donker"] .pb-teller span, html[data-thema="donker"] .pb-gekozen, html[data-thema="donker"] .pb-tabel .pb-ve, html[data-thema="donker"] .pb-tabel .pb-tekst small { color: var(--dt2); }
+html[data-thema="donker"] .pb-tabel td.pb-hoger { color: var(--accent); }
+html[data-thema="donker"] .pb-tabel td.pb-nieuw { color: #7fd08a; }
+html[data-thema="donker"] .pb-tabel td.pb-opvallend { color: #f0b45a; }
+html[data-thema="donker"] .pb-tabel tr.pb-rij-opvallend { background: #33280f; }
 /* Inventor-boom: het materiaal uit Inventor past niet bij het gekoppelde artikel */
 .ib-matbotst { border: 0; background: none; padding: 0 2px; cursor: pointer; color: #b45309; font-size: 13px; line-height: 1; }
 .ib-matbotst:hover { color: #7c2d12; }

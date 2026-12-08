@@ -106,7 +106,9 @@
                         {
                             <div class="av-blok av-breed">
                                 <h4>Groepen</h4>
-                                @foreach (var g in _groepen)
+                                @* een artikel kan twee keer in dezelfde groep staan (ArtikelGroepenLink, 2.323 keer op 8-12-2026);
+                                   dubbele @key liet het venster vastlopen *@
+                                @foreach (var g in _groepen.DistinctBy(g => g.Id))
                                 {
                                     <div class="av-groep" @key="g.Id">@g.Volledig</div>
                                 }

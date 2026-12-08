@@ -320,6 +320,8 @@ public static class Menu
                 new MenuItem("Tariefsoorten", Icoon: "euro")),   // staat voorlopig vast
             new MenuGroep("Instellingen",
                 new MenuItem("Algemene instellingen", "/beheer/instellingen", Icoon: "settings"),
+                // alle kostprijzen naar de hoogste leveranciersprijs, met overzicht (wens Peter 8-12-2026)
+                new MenuItem("Prijzen bijwerken", "/beheer/prijzen", "Directie", Icoon: "euro"),
                 new MenuItem("Labelprinter (deze pc)", "/beheer/labelprinter", Icoon: "printer"),
                 // gesproken meldingen op de Sonos-speakers: nu (PA) en op vaste tijden (wens gebruiker 13-11-2026)
                 new MenuItem("Omroep (Sonos)", "/beheer/omroep", Icoon: "bell-ring")),

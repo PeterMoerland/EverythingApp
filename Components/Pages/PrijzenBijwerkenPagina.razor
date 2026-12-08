@@ -1,0 +1,234 @@
+@page "/beheer/prijzen"
+@inject PrijzenBijwerken Prijzen
+@inject HuidigeGebruiker Ik
+@inject IJSRuntime JS
+
+@* Onderhoud: alle kostprijzen gelijkzetten met de hoogste leveranciersprijs, met een overzicht vooraf
+   (wens Peter 8-12-2026, alleen Directie). Rekenwerk en schrijven: Services/PrijzenBijwerken.cs *@
+
+<div class="page">
+    <header class="topbar">
+        <h1>Prijzen bijwerken</h1>
+        <span class="weeklabel">kostprijs = hoogste leveranciersprijs per stuk, verkoopprijs = kostprijs + @(_overzicht?.Toeslag.ToString("0.##") ?? "…") % toeslag</span>
+    </header>
+
+    @if (!Prijzen.Beschikbaar)
+    {
+        <section class="module-placeholder"><p>Dit scherm werkt alleen met de live database.</p></section>
+    }
+    else if (!Ik.Mag("Directie"))
+    {
+        <section class="module-placeholder"><p>Prijzen bijwerken is alleen voor de directie.</p></section>
+    }
+    else
+    {
+        @if (_melding is not null)
+        {
+            <div class="melding @(_fout ? "fout" : "ok")" @onclick="() => _melding = null">@_melding</div>
+        }
+
+        @if (_overzicht is null)
+        {
+            <p class="uitleg">@(_laden ? "Prijzen vergelijken…" : "")</p>
+        }
+        else
+        {
+            var o = _overzicht;
+            <div class="pb-tellers">
+                <button class="pb-teller @(_filter is null ? "actief" : "")" @onclick="() => Filter(null)">
+                    <b>@o.Regels.Count</b><span>verandert</span>
+                </button>
+                @foreach (var s in Soorten)
+                {
+                    var n = o.Regels.Count(r => r.Soort == s.Soort);
+                    <button class="pb-teller pb-@s.Css @(_filter == s.Soort ? "actief" : "")" title="@s.Uitleg" @onclick="() => Filter(s.Soort)">
+                        <b>@n</b><span>@s.Naam</span>
+                    </button>
+                }
+                <span class="pb-teller pb-stil" title="Kostprijs is al gelijk aan de hoogste leveranciersprijs"><b>@o.Ongewijzigd</b><span>klopt al</span></span>
+                @if (o.ZonderPrijs > 0)
+                {
+                    <span class="pb-teller pb-stil" title="Leverancier zonder prijs (€ 0): blijft zoals het is"><b>@o.ZonderPrijs</b><span>leverancier € 0</span></span>
+                }
+            </div>
+
+            <div class="pb-balk">
+                <input type="search" placeholder="Zoek op code, omschrijving of leverancier" value="@_zoek"
+                       @oninput='e => { _zoek = (string?)e.Value ?? ""; _toon = Stap; }' />
+                <button class="klein" @onclick="() => ZetZichtbaar(true)">Zichtbare aanvinken</button>
+                <button class="klein" @onclick="() => ZetZichtbaar(false)">Zichtbare uitvinken</button>
+                <button class="klein" disabled="@_bezig" @onclick="Laad">Opnieuw vergelijken</button>
+                <span class="pb-gekozen">@_gekozen.Count gekozen</span>
+                <button class="primair" disabled="@(_bezig || _gekozen.Count == 0)" @onclick="Bijwerken">
+                    @(_bezig ? $"Bezig… {_voortgang} van {_teDoen}" : $"Bijwerken ({_gekozen.Count})")
+                </button>
+            </div>
+            <p class="uitleg">
+                Standaard staan hoger en nieuw aangevinkt. Lager en opvallend (meer dan @PrijzenBijwerken.OpvallendFactor.ToString("0")× hoger of lager,
+                meestal een fout in de verpakkingseenheid) vink je zelf aan na controle. Klik op een artikel om het te bekijken.
+                Samenstellingen en artikelen zonder leverancier doen niet mee.
+            </p>
+
+            var lijst = Zichtbaar().ToList();
+            <div class="pb-schuif">
+                <table class="kiezer-tabel pb-tabel">
+                    <thead><tr>
+                        <th class="pb-vink"><input type="checkbox" title="Alle zichtbare aan of uit" checked="@(lijst.Count > 0 && lijst.All(r => _gekozen.Contains(r.ArtikelId)))"
+                                                   @onchange="e => ZetZichtbaar(e.Value is true)" /></th>
+                        @foreach (var k in Kolommen)
+                        {
+                            <th class="@k.Css" @onclick="() => Sorteer(k.Sleutel)" title="Sorteren">@k.Naam@(_sort == k.Sleutel ? (_oplopend ? " ▲" : " ▼") : "")</th>
+                        }
+                    </tr></thead>
+                    <tbody>
+                        @foreach (var r in lijst.Take(_toon))
+                        {
+                            var id = r.ArtikelId;
+                            <tr @key="id" class="pb-rij-@Css(r.Soort)">
+                                <td class="pb-vink"><input type="checkbox" checked="@_gekozen.Contains(id)" @onchange="e => Zet(id, e.Value is true)" /></td>
+                                <td><span class="ib-nr ib-nr-eigen" title="Het artikel bekijken" @onclick="() => _bekeken = id">@id</span></td>
+                                <td class="pb-tekst" title="@r.Omschrijving"><b>@r.Code</b> <small>@r.Omschrijving</small></td>
+                                <td class="r">@Geld(r.Nu)</td>
+                                <td class="r"><b>@Geld(r.Nieuw)</b></td>
+                                <td class="r pb-@Css(r.Soort)">@(r.Procent is decimal p ? (p > 0 ? "+" : "") + p.ToString("0.#") + " %" : "nieuw")</td>
+                                <td class="pb-tekst" title="@($"{r.Leveranciers} leverancier(s); de duurste telt")">@r.Leverancier@(r.Leveranciers > 1 ? $" (+{r.Leveranciers - 1})" : "")</td>
+                                <td class="r pb-ve" title="Prijs per verpakkingseenheid, stuks per VE en korting bij deze leverancier">
+                                    @Geld(r.PrijsPerVe) / @(r.StuksPerVe == 0 ? "1" : r.StuksPerVe.ToString("0.###"))@(r.VerpakkingsEenheid.Length > 0 ? " " + r.VerpakkingsEenheid : "")@(r.Korting > 0 ? $" −{r.Korting * 100:0.#}%" : "")
+                                </td>
+                                <td>@(r.LaatstGewijzigd?.ToString("d-M-yyyy") ?? "—")</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+                @if (lijst.Count == 0) { <p class="kiezer-info">Niets te tonen.</p> }
+                @if (lijst.Count > _toon)
+                {
+                    <p><button class="klein" @onclick="() => _toon += Stap">Meer tonen (@(lijst.Count - _toon) over)</button></p>
+                }
+            </div>
+        }
+    }
+</div>
+
+<ArtikelVenster ArtikelId="_bekeken" Sluiten="() => _bekeken = null" />
+
+@code {
+    private PrijzenBijwerken.Overzicht? _overzicht;
+    private readonly HashSet<int> _gekozen = new();
+    private PrijzenBijwerken.Soort? _filter;
+    private string _zoek = "";
+    private string _sort = "verschil";
+    private bool _oplopend;
+    private const int Stap = 300;
+    private int _toon = Stap;
+    private bool _laden, _bezig;
+    private int _voortgang, _teDoen;
+    private int? _bekeken;
+    private string? _melding;
+    private bool _fout;
+    private static readonly System.Globalization.CultureInfo Nl = new("nl-NL");
+
+    private static readonly (PrijzenBijwerken.Soort Soort, string Naam, string Css, string Uitleg)[] Soorten =
+    {
+        (PrijzenBijwerken.Soort.Hoger, "hoger", "hoger", "Leverancier is duurder dan de huidige kostprijs; standaard aangevinkt"),
+        (PrijzenBijwerken.Soort.Nieuw, "nieuw", "nieuw", "Nog geen kostprijs (€ 0); standaard aangevinkt"),
+        (PrijzenBijwerken.Soort.Lager, "lager", "lager", "Leverancier is goedkoper; standaard uitgevinkt"),
+        (PrijzenBijwerken.Soort.Opvallend, "opvallend", "opvallend", "Meer dan 3× hoger of lager: meestal een fout in de verpakkingseenheid; standaard uitgevinkt"),
+    };
+
+    private static readonly (string Sleutel, string Naam, string Css)[] Kolommen =
+    {
+        ("id", "MDE#", ""), ("code", "Artikel", ""), ("nu", "Nu", "r"), ("nieuw", "Nieuw", "r"), ("verschil", "Verschil", "r"),
+        ("lev", "Leverancier (duurste)", ""), ("ve", "Prijs / VE", "r"), ("datum", "Laatst gewijzigd", ""),
+    };
+
+    private static string Css(PrijzenBijwerken.Soort s) => s.ToString().ToLowerInvariant();
+    private static string Geld(decimal b) => b.ToString(b != 0 && Math.Abs(b) < 1 ? "€ 0.000" : "€ #,##0.00", Nl);
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Ik.ZorgGeladenAsync();
+        if (Prijzen.Beschikbaar && Ik.Mag("Directie")) await Laad();
+    }
+
+    private async Task Laad()
+    {
+        _laden = true;
+        try
+        {
+            _overzicht = await Prijzen.OverzichtAsync();
+            _gekozen.Clear();
+            foreach (var r in _overzicht.Regels.Where(r => r.Soort is PrijzenBijwerken.Soort.Hoger or PrijzenBijwerken.Soort.Nieuw))
+                _gekozen.Add(r.ArtikelId);
+            _toon = Stap;
+        }
+        catch (Exception ex) { _melding = "Vergelijken mislukt: " + ex.GetBaseException().Message; _fout = true; }
+        _laden = false;
+    }
+
+    private void Filter(PrijzenBijwerken.Soort? s) { _filter = s; _toon = Stap; }
+
+    private void Sorteer(string sleutel)
+    {
+        if (_sort == sleutel) _oplopend = !_oplopend;
+        else { _sort = sleutel; _oplopend = sleutel is "code" or "lev" or "id"; }
+    }
+
+    private IEnumerable<PrijzenBijwerken.Regel> Zichtbaar()
+    {
+        if (_overzicht is null) return Enumerable.Empty<PrijzenBijwerken.Regel>();
+        var q = _overzicht.Regels.AsEnumerable();
+        if (_filter is { } f) q = q.Where(r => r.Soort == f);
+        foreach (var w in _zoek.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            q = q.Where(r => r.Code.Contains(w, StringComparison.OrdinalIgnoreCase) || r.Omschrijving.Contains(w, StringComparison.OrdinalIgnoreCase)
+                          || r.Leverancier.Contains(w, StringComparison.OrdinalIgnoreCase) || r.ArtikelId.ToString() == w);
+        Func<PrijzenBijwerken.Regel, object?> sleutel = _sort switch
+        {
+            "id" => r => r.ArtikelId,
+            "code" => r => r.Code,
+            "nu" => r => r.Nu,
+            "nieuw" => r => r.Nieuw,
+            "lev" => r => r.Leverancier,
+            "ve" => r => r.PrijsPerVe,
+            "datum" => r => r.LaatstGewijzigd ?? DateTime.MinValue,
+            _ => r => r.Procent ?? decimal.MaxValue,       // verschil in %; nieuw (zonder %) bovenaan bij aflopend
+        };
+        return _oplopend ? q.OrderBy(sleutel) : q.OrderByDescending(sleutel);
+    }
+
+    private void Zet(int id, bool aan) { if (aan) _gekozen.Add(id); else _gekozen.Remove(id); }
+
+    private void ZetZichtbaar(bool aan) { foreach (var r in Zichtbaar()) Zet(r.ArtikelId, aan); }
+
+    private async Task Bijwerken()
+    {
+        if (_overzicht is null || _bezig || !Ik.Mag("Directie")) return;
+        var regels = _overzicht.Regels.Where(r => _gekozen.Contains(r.ArtikelId)).ToList();
+        if (regels.Count == 0) return;
+        int Tel(PrijzenBijwerken.Soort s) => regels.Count(r => r.Soort == s);
+        var tekst = $"{regels.Count} kostprijzen bijwerken naar de hoogste leveranciersprijs: {Tel(PrijzenBijwerken.Soort.Hoger)} hoger, " +
+                    $"{Tel(PrijzenBijwerken.Soort.Nieuw)} nieuw, {Tel(PrijzenBijwerken.Soort.Lager)} lager, {Tel(PrijzenBijwerken.Soort.Opvallend)} opvallend. " +
+                    $"De verkoopprijs project wordt kostprijs + {_overzicht.Toeslag:0.##} %. Elke wijziging komt in de prijshistorie van het artikel; " +
+                    "terugzetten gaat alleen met de hand per artikel.";
+        try
+        {
+            if (!await JS.InvokeAsync<bool>("mdeBevestig", tekst, new { kop = "Prijzen bijwerken", ja = $"Bijwerken ({regels.Count})" })) return;
+        }
+        catch { return; }
+
+        _bezig = true; _voortgang = 0; _teDoen = regels.Count;
+        try
+        {
+            var uitkomst = await Prijzen.BijwerkenAsync(regels, Ik.WerknemerId, n => { _voortgang = n; _ = InvokeAsync(StateHasChanged); });
+            _melding = $"{uitkomst.Bijgewerkt} kostprijzen bijgewerkt." +
+                       (uitkomst.Overgeslagen.Count > 0
+                           ? $" {uitkomst.Overgeslagen.Count} overgeslagen omdat de kostprijs intussen gewijzigd was: " +
+                             string.Join(", ", uitkomst.Overgeslagen.Take(10).Select(x => x.Regel.Code)) + (uitkomst.Overgeslagen.Count > 10 ? " …" : "") + "."
+                           : "");
+            _fout = false;
+        }
+        catch (Exception ex) { _melding = "Bijwerken mislukt: " + ex.GetBaseException().Message + " Wat al gelukt was, blijft staan."; _fout = true; }
+        _bezig = false;
+        await Laad();
+    }
+}

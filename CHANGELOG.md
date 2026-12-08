@@ -7,6 +7,8 @@ Opbouw van een regel: `- **Onderdeel** — Nieuw/Verbeterd/Opgelost: wat er vera
 
 ## 8-12-2026
 
+- **Artikelen** — Opgelost: het artikelvenster (dubbelklik op een artikelnummer, o.a. in Samenstellingen en de Inventor-boom) liep vast bij een artikel dat twee keer in dezelfde groep staat (gevonden bij het testen).
+- **Beheer** — Nieuw: Prijzen bijwerken (alleen Directie). Zet de kostprijs van alle artikelen op de hoogste leveranciersprijs per stuk en de verkoopprijs op kostprijs + toeslag, zoals de knop bij een artikel. Eerst een overzicht met tellers (hoger, nieuw, lager, opvallend), zoeken, sorteren en een vinkje per artikel; hoger en nieuw staan aan, lager en opvallend (meer dan 3× anders, meestal een fout in de verpakkingseenheid) vink je zelf aan. Alles komt in de prijshistorie (verzoek van Peter).
 - **Samenstellingen** — Verbeterd: het MDE-nummer staat in een groen ovaal, zoals in de Inventor-boom; dubbelklik erop toont het artikel. Op elke regel een miniatuur van de artikelfoto, groot als de muis erop staat (uit te zetten met het vinkje Miniaturen) (verzoek van Peter).
 - **Samenstellingen** — Verbeterd: de zoektekst en de geopende samenstelling worden onthouden; kom je terug op het scherm, dan staan ze er weer (verzoek van Peter).
 - **Samenstellingen** — Verbeterd: Open artikel in het paneel rechts opent het artikel in een nieuw tabblad, zodat de samenstelling blijft staan (verzoek van Peter).
