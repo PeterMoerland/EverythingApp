@@ -7,6 +7,7 @@ Opbouw van een regel: `- **Onderdeel** — Nieuw/Verbeterd/Opgelost: wat er vera
 
 ## 8-12-2026
 
+- **Artikelen** — Opgelost: bij een artikel dat twee keer in dezelfde groep staat (bv. 52577) liep het artikelscherm vast en kon je niet naar een ander tabblad.
 - **Artikelen** — Verbeterd: na Overnemen of Toevoegen in Eerder betaald worden kostprijs en verkoopprijs meteen bijgewerkt, zoals de knop Kostprijs en verkoopprijs bijwerken (kostprijs = hoogste leveranciersprijs); de prijshistorie noemt de PO (verzoek van Peter).
 - **Artikelen** — Verbeterd: staat de leverancier van een eerdere bestelling nog niet bij het artikel, dan staat in Eerder betaald de knop Toevoegen + aantal × prijs: de leverancier komt erbij met het aantal, de prijs, de VE en het bestelnummer uit die PO (verzoek van Peter).
 - **Artikelen** — Verbeterd: Eerder betaald neemt bij Overnemen ook het aantal uit de PO over (wat geleverd is, anders besteld): aantal/VE = dat aantal, prijs/VE = betaald per stuk × aantal, VE van de PO, korting 0. Zo hoort de prijs bij die hoeveelheid (2 stuks € 119,50, 36 stuks € 51,50) (verzoek van Peter).

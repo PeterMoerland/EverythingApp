@@ -587,8 +587,10 @@ public class MySqlArtikelRepository : IArtikelRepository
         try
         {
             await using var cn = await OpenAsync();
+            // DISTINCT: een artikel kan twee keer in dezelfde groep staan (2.323 keer op 8-12-2026); dubbel teruggeven
+            // liet het artikelscherm vastlopen (dubbele @key).
             await using var cmd = new MySqlCommand(
-                "SELECT g.`ArtikelGroepID`, COALESCE(g.`Omschrijving`, ''), COALESCE(g.`ParentTree`, '') " +
+                "SELECT DISTINCT g.`ArtikelGroepID`, COALESCE(g.`Omschrijving`, ''), COALESCE(g.`ParentTree`, '') " +
                 "  FROM `ArtikelGroepenLink` l " +
                 "  JOIN `ArtikelGroep` g ON g.`ArtikelGroepID` = l.`GroupID` " +
                 " WHERE l.`ArtikelID` = @id " +
