@@ -383,6 +383,8 @@ builder.Services.AddSingleton<InkoopOrderPdfService>();
 // Calculaties: slim zoeken in de artikellijst bij een materiaalregel (alleen lezen; zonder database geen treffers)
 builder.Services.AddSingleton(new ArtikelPrijsZoeker(cs));
 builder.Services.AddSingleton<VerkoopBestellen>();
+// Orderbatch: inkooporders maken van de aangevinkte regels, per leverancier (wens Peter 8-12-2026)
+builder.Services.AddSingleton<OrderBatchBestellen>();
 builder.Services.AddSingleton<VerkoopAfhandeling>();
 // Broodjes (Kaeswienkeltje, /broodjes) lokaal testen zonder de tabellen: Broodjes__Geheugen=true
 if (builder.Configuration.GetValue<bool>("Broodjes:Geheugen"))
