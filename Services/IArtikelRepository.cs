@@ -92,8 +92,12 @@ public interface IArtikelRepository
     Task<List<ArtikelLeverancier>> LeveranciersAsync(int artikelId);
     /// <summary>Alle artikelen die we bij deze leverancier kopen, met onze prijs (voor Artikelen ▸ Solar-prijzen). Alleen lezen.</summary>
     Task<List<LeverancierArtikel>> ArtikelenVanLeverancierAsync(int leverancierId);
+    /// <summary>Welke van deze artikelcodes bestaan al (hoofdletters tellen niet), met hun artikel. Voor de controle vooraf bij een reeks nieuwe artikelen.</summary>
+    Task<Dictionary<string, int>> BestaandeCodesAsync(IReadOnlyCollection<string> codes);
     /// <summary>Nieuw (Id 0) of bijwerken; geeft het id.</summary>
     Task<int> BewaarLeverancierAsync(ArtikelLeverancier l);
+    /// <summary>Alleen de brutoprijs per verpakking en de korting (fractie) van een leveranciersregel vervangen (prijslijst van een leverancier).</summary>
+    Task ZetLeveranciersprijsAsync(int artikelSupplierId, decimal prijsPerVe, decimal korting);
     Task VerwijderLeverancierAsync(int artikelSupplierId);
     /// <summary>Verpakkingseenheden (tabel VE): id en afkorting, bv. 2 = st.</summary>
     Task<List<Keuze>> VerpakkingseenhedenAsync();
@@ -169,7 +173,9 @@ public class GeenArtikelRepository : IArtikelRepository
         => Task.CompletedTask;
     public Task<List<ArtikelLeverancier>> LeveranciersAsync(int artikelId) => Task.FromResult(new List<ArtikelLeverancier>());
     public Task<List<LeverancierArtikel>> ArtikelenVanLeverancierAsync(int leverancierId) => Task.FromResult(new List<LeverancierArtikel>());
+    public Task<Dictionary<string, int>> BestaandeCodesAsync(IReadOnlyCollection<string> codes) => Task.FromResult(new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase));
     public Task<int> BewaarLeverancierAsync(ArtikelLeverancier l) => Task.FromResult(0);
+    public Task ZetLeveranciersprijsAsync(int artikelSupplierId, decimal prijsPerVe, decimal korting) => Task.CompletedTask;
     public Task VerwijderLeverancierAsync(int artikelSupplierId) => Task.CompletedTask;
     public Task<List<Keuze>> VerpakkingseenhedenAsync() => Task.FromResult(new List<Keuze>());
     public Task<ArtikelLaatstBesteld?> LaatstBesteldAsync(int artikelId) => Task.FromResult<ArtikelLaatstBesteld?>(null);
@@ -1044,6 +1050,23 @@ public class MySqlArtikelRepository : IArtikelRepository
         return lijst;
     }
 
+    public async Task<Dictionary<string, int>> BestaandeCodesAsync(IReadOnlyCollection<string> codes)
+    {
+        var gevonden = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        if (codes.Count == 0) return gevonden;
+        await using var cn = await OpenAsync();
+        foreach (var groep in codes.Chunk(200))        // in groepen: een selectie kan duizenden regels zijn
+        {
+            await using var cmd = new MySqlCommand { Connection = cn };
+            var namen = new List<string>();
+            for (var i = 0; i < groep.Length; i++) { namen.Add("@c" + i); cmd.Parameters.AddWithValue("@c" + i, groep[i]); }
+            cmd.CommandText = "SELECT `ArtikelCodeMDE`, `ArtikelID` FROM `Artikelen` WHERE `ArtikelCodeMDE` IN (" + string.Join(",", namen) + ")";
+            await using var r = await cmd.ExecuteReaderAsync();
+            while (await r.ReadAsync()) gevonden.TryAdd((Convert.ToString(r.GetValue(0)) ?? "").Trim(), r.GetInt32(1));
+        }
+        return gevonden;
+    }
+
     public async Task<List<ArtikelLeverancier>> LeveranciersAsync(int artikelId)
     {
         var lijst = new List<ArtikelLeverancier>();
@@ -1089,6 +1112,18 @@ public class MySqlArtikelRepository : IArtikelRepository
         await cmd.ExecuteNonQueryAsync();
         if (l.Id == 0) l.Id = (int)cmd.LastInsertedId;
         return l.Id;
+    }
+
+    public async Task ZetLeveranciersprijsAsync(int artikelSupplierId, decimal prijsPerVe, decimal korting)
+    {
+        if (artikelSupplierId <= 0) throw new ArgumentException("Deze regel heeft geen id.");
+        if (prijsPerVe <= 0 || korting is < 0 or >= 1) throw new ArgumentException("De nieuwe prijs of korting is niet geldig.");
+        await using var cn = await OpenAsync();
+        await using var cmd = new MySqlCommand("UPDATE `ArtikelSupplier` SET `PrijsPerVE` = @p, `Korting` = @k WHERE `ArtikelSupplierID` = @id", cn);
+        cmd.Parameters.AddWithValue("@p", (double)prijsPerVe);
+        cmd.Parameters.AddWithValue("@k", (double)korting);
+        cmd.Parameters.AddWithValue("@id", artikelSupplierId);
+        await cmd.ExecuteNonQueryAsync();
     }
 
     public async Task VerwijderLeverancierAsync(int artikelSupplierId)

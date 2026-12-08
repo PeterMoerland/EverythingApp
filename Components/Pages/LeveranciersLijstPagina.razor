@@ -1,0 +1,444 @@
+@page "/artikelen/leverancierslijst"
+@using System.Globalization
+@using System.Text.Json
+@inject IArtikelRepository Repo
+@inject IRelatieRepository Relaties
+@inject HuidigeGebruiker Ik
+@inject IJSRuntime JS
+
+@* Prijslijst van een leverancier (wens Peter 8-12-2026; eerste lijst: BJC Tools Tholen, bevestigingsmateriaal).
+   Kies het Excel-bestand en de leverancier, filter op woorden in de omschrijving (elk woord moet voorkomen), vink regels
+   aan en maak er in één keer artikelen van: de artikelcode volgens de afkortingentabel (Services/LeveranciersLijst.cs),
+   één artikelgroep voor de hele reeks (per regel te wijzigen) en de leverancier erbij met zijn artikelnummer, de
+   brutoprijs per prijseenheid en de korting, zoals de lijst het geeft. Vooraf staat er wat er gaat gebeuren.
+   Het bestand blijft alleen in het geheugen van dit scherm. Aanmaken mag wie artikelen mag beheren. *@
+
+<PageTitle>Prijslijsten leveranciers — MDE</PageTitle>
+
+<div class="page">
+    <header class="topbar">
+        <h1>Prijslijsten leveranciers</h1>
+    </header>
+
+    @if (!Repo.Beschikbaar)
+    {
+        <section class="module-placeholder"><p>Dit scherm werkt alleen met de live database.</p></section>
+    }
+    else
+    {
+        @if (_melding is not null) { <p class="melding @(_meldingFout ? "fout" : "")" style="position:static">@_melding</p> }
+
+        @* de drie keuzes onder elkaar: knop links, wat er gekozen is erachter (wens Peter 8-12-2026) *@
+        <div style="display:grid; grid-template-columns:max-content max-content 1fr; gap:.4rem .8rem; align-items:center; margin:.4rem 0 .8rem">
+            <b>Bestand</b>
+            <span><button class="klein" style="width:100%" disabled="@(_bezig || _leest)" onclick="document.getElementById('levlijst-bestand').click()">Bestand kiezen…</button><InputFile @key="_invoerNr" id="levlijst-bestand" OnChange="BestandGekozen" accept=".xlsx,.xls" class="bon-verborgen" /></span>
+            <span>@(_leest ? "Lezen…" : _regels.Count == 0 ? "— nog geen bestand —" : $"{_bestandsnaam} · {_regels.Count.ToString("N0", Nl)} regels")</span>
+
+            <b>Leverancier</b>
+            <button class="klein" disabled="@_bezig" @onclick="() => { _levWijzig = !_levWijzig; _levZoek = string.Empty; _levTreffers = new(); }">Leverancier kiezen…</button>
+            <span style="display:flex; gap:.4rem; align-items:center; flex-wrap:wrap">
+                @if (_levWijzig)
+                {
+                    <input placeholder="Zoek op naam…" value="@_levZoek" @oninput="LeverancierZoek" style="max-width:16rem" />
+                    @foreach (var t in _levTreffers)
+                    {
+                        var keuze = t;
+                        <button class="klein" @onclick="() => KiesLeverancier(keuze)">@keuze.Naam</button>
+                    }
+                    @if (_levZoek.Trim().Length >= 2 && _levTreffers.Count == 0) { <span class="uitleg">Niets gevonden.</span> }
+                }
+                else { <span>@(_lev?.Naam ?? "— nog geen leverancier —")</span> }
+            </span>
+
+            <b>Groep</b>
+            <button class="klein" disabled="@_bezig" title="De artikelgroep voor alle artikelen die je aanmaakt (per regel nog te wijzigen)" @onclick="() => { _groepVoor = null; _groepKiezer = true; }">Groep kiezen…</button>
+            <span>@(_groep?.Pad ?? "— nog geen groep —")</span>
+        </div>
+
+        @if (_regels.Count == 0)
+        {
+            <p class="uitleg">Kies de Excel-lijst van de leverancier. De kolommen worden aan hun kop herkend: artikelnummer, Omschrijving, Prijs,
+                Prijseenheid, Korting en netto prijs. Het bestand wordt niet bewaard.</p>
+        }
+        else
+        {
+            @foreach (var o in _opmerkingen) { <p class="uitleg">Let op: @o.</p> }
+            <div class="zoekregel" style="align-items:center; gap:.6rem; flex-wrap:wrap">
+                <input data-zoeklijst placeholder="Zoek in de omschrijving: elk woord moet voorkomen, bv. stelschroef din914 a2" value="@_zoek"
+                       @oninput="e => { _zoek = (string?)e.Value ?? string.Empty; _alleenSelectie = false; }" style="flex:1; min-width:20rem" />
+                <button class="klein" disabled="@(AanTeVinken.Count == 0)" title="Alle gevonden regels die nog geen artikel zijn aanvinken" @onclick="VinkAlles">✓ Alle @AanTeVinken.Count.ToString("N0", Nl) aanvinken</button>
+                <button class="klein @(_alleenSelectie ? "aan" : "")" disabled="@(_keus.Count == 0)" @onclick="() => _alleenSelectie = !_alleenSelectie">Aangevinkt (@_keus.Count)</button>
+                <button class="klein" disabled="@(_keus.Count == 0 || _bezig)" @onclick="() => { _keus.Clear(); _alleenSelectie = false; }">Vinkjes wissen</button>
+                <button class="klein" title="Hoe het eerste woord in de artikelcode wordt afgekort" @onclick="() => _afkOpen = true">Afkortingen…</button>
+                <button class="primair" disabled="@(_bezig || Nieuw.Count == 0)" @onclick="Controleer">Artikelen aanmaken (@Nieuw.Count)…</button>
+            </div>
+            <p class="uitleg">
+                @(_alleenSelectie ? $"{_keus.Count} aangevinkt" : $"{_treffers.Count.ToString("N0", Nl)} van de {_regels.Count.ToString("N0", Nl)} regels")@(Zichtbaar.Count < Bron.Count ? $", de eerste {Zichtbaar.Count} in beeld (zoek verder om minder over te houden; ✓ Alle vinkt ze allemaal aan)" : "").
+                De vinkjes blijven staan als je op iets anders zoekt. Grijs = bestaat al bij deze leverancier.
+                @if (!MagAanmaken) { <b> Je hebt het recht Artikelbeheer nodig om artikelen aan te maken.</b> }
+            </p>
+            @if (_bezig) { <p class="uitleg"><b>Aanmaken: @_gedaan van @_totaal…</b> <button class="klein" @onclick="() => _stop = true">Stoppen</button></p> }
+
+            <div style="overflow:auto; max-height:calc(100vh - 21rem)">
+                <table class="kiezer-tabel">
+                    <thead>
+                        <tr>
+                            <th style="width:2rem"></th>
+                            <th style="width:7rem">Artikelnr.</th>
+                            <th>Omschrijving leverancier</th>
+                            <th style="width:22rem">Artikelcode MDE</th>
+                            <th style="width:6.5rem">Per</th>
+                            <th class="r" style="width:5.5rem">Bruto</th>
+                            <th class="r" style="width:4rem">Korting</th>
+                            <th class="r" style="width:6.5rem" title="Netto per stuk: bruto min korting, gedeeld door de prijseenheid">Netto / stuk</th>
+                            <th style="width:14rem">Groep</th>
+                            <th style="width:9rem"></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var regel in Zichtbaar)
+                        {
+                            var r = regel;
+                            var bestaat = BestaandArtikel(r);
+                            _keus.TryGetValue(r.Nummer, out var k);
+                            var eenheid = LeveranciersLijst.Eenheid(r);
+                            <tr @key="r.Nummer" style="@(bestaat is not null && k?.ArtikelId is null ? "color:#999" : "")">
+                                <td><input type="checkbox" checked="@(k is not null)" disabled="@(bestaat is not null || _bezig)" @onchange="e => Vink(r, e.Value is true)" aria-label="Aanvinken" /></td>
+                                <td>@r.Nummer</td>
+                                <td>@r.Omschrijving</td>
+                                <td>
+                                    @if (k is not null && k.ArtikelId is null)
+                                    {
+                                        <input value="@k.Code" maxlength="@LeveranciersLijst.MaxCode" disabled="@_bezig" style="width:100%" aria-label="Artikelcode MDE"
+                                               @onchange="e => { k.Code = ((string?)e.Value ?? string.Empty).Trim(); k.Eigen = true; k.Fout = null; }" />
+                                    }
+                                    else { <span>@(k?.Code ?? LeveranciersLijst.Code(r.Omschrijving, _afkortingen))</span> }
+                                </td>
+                                <td title="@(eenheid.Bijzonder ? "Geen prijs per aantal stuks: kijk de leveranciersregel na" : "")">@r.Prijseenheid@(eenheid.Bijzonder ? " ⚠" : "")</td>
+                                <td class="r">@r.Bruto.ToString("#,##0.00", Nl)</td>
+                                <td class="r">@((r.Korting * 100).ToString("0.#", Nl))%</td>
+                                <td class="r">@r.NettoPerStuk.ToString("#,##0.0000", Nl)</td>
+                                <td>
+                                    @if (k is not null && k.ArtikelId is null)
+                                    {
+                                        <button class="klein" disabled="@_bezig" title="Een eigen groep voor deze regel" @onclick="() => { _groepVoor = k; _groepKiezer = true; }">@(k.Groep is null ? "↳ algemene groep" : k.Groep.Naam)</button>
+                                        @if (k.Groep is not null) { <button class="klein" disabled="@_bezig" title="Terug naar de algemene groep" @onclick="() => k.Groep = null">✕</button> }
+                                    }
+                                </td>
+                                <td>
+                                    @if (k?.ArtikelId is int nieuwId) { <a href="artikelen?nr=@nieuwId" target="_blank" rel="noopener" style="color:#1E8C35">✓ #@nieuwId</a> }
+                                    else if (k?.Fout is not null) { <span style="color:#c00" title="@k.Fout">@k.Fout</span> }
+                                    else if (bestaat is int id) { <a href="artikelen?nr=@id" target="_blank" rel="noopener" title="Dit artikelnummer staat al bij deze leverancier">bestaat: #@id</a> }
+                                </td>
+                            </tr>
+                        }
+                        @if (Bron.Count == 0) { <tr><td colspan="10" class="kiezer-info">Niets gevonden bij deze zoektekst.</td></tr> }
+                    </tbody>
+                </table>
+            </div>
+        }
+    }
+</div>
+
+@* ----- venster: wat gaat er gebeuren ----- *@
+@if (_plan is { } plan)
+{
+    <div class="cmdk-overlay midden">
+        <div class="factuurvenster km-venster" style="width:min(46rem,96vw)" role="dialog" aria-label="Artikelen aanmaken">
+            <header class="bijlagekop"><h2>Artikelen aanmaken</h2><button class="klein" @onclick="() => _plan = null">✕</button></header>
+            <div class="factuurvenster-inhoud">
+                <p><b>@plan.Goed.Count artikel@(plan.Goed.Count == 1 ? "" : "en")</b> word@(plan.Goed.Count == 1 ? "t" : "en") aangemaakt.</p>
+                <ul>
+                    <li>Leverancier: <b>@_lev?.Naam</b>, als voorkeursleverancier, met zijn artikelnummer, de brutoprijs per prijseenheid en de korting uit de lijst.</li>
+                    <li>Groep: <b>@(_groep?.Pad ?? "—")</b>@(plan.EigenGroep > 0 ? $" ({plan.EigenGroep} met een eigen groep)" : "").</li>
+                    <li>Artikelcode volgens de kolom Artikelcode MDE; de omschrijving is de tekst van de leverancier. Merk blijft leeg.</li>
+                    @if (plan.Bijzonder > 0) { <li>@plan.Bijzonder regel@(plan.Bijzonder == 1 ? " heeft" : "s hebben") een prijs per doos, pak of kg (⚠): kijk de leveranciersregel daarvan na.</li> }
+                </ul>
+                @if (plan.Overslaan.Count > 0)
+                {
+                    <p class="melding fout" style="position:static"><b>@plan.Overslaan.Count regel@(plan.Overslaan.Count == 1 ? " wordt" : "s worden") overgeslagen</b> (de reden staat daarna bij de regel):</p>
+                    <ul>
+                        @foreach (var (k, reden) in plan.Overslaan.Take(12)) { <li>@k.R.Nummer · @k.Code: @reden</li> }
+                        @if (plan.Overslaan.Count > 12) { <li>… en nog @(plan.Overslaan.Count - 12)</li> }
+                    </ul>
+                }
+                <p class="uitleg">Dit is niet in één keer terug te draaien: een verkeerd artikel haal je daarna per stuk weg in Artikelen.</p>
+                @if (!MagAanmaken) { <p class="melding fout" style="position:static">Je hebt het recht Artikelbeheer nodig om artikelen aan te maken.</p> }
+                <div class="btngroep-rand">
+                    <button class="primair" disabled="@(!MagAanmaken || plan.Goed.Count == 0)" @onclick="Aanmaken">@plan.Goed.Count artikel@(plan.Goed.Count == 1 ? "" : "en") aanmaken</button>
+                    <button class="klein" @onclick="() => _plan = null">Terug</button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@* ----- venster: afkortingen ----- *@
+@if (_afkOpen)
+{
+    <div class="cmdk-overlay midden">
+        <div class="factuurvenster km-venster" style="width:min(40rem,96vw)" role="dialog" aria-label="Afkortingen">
+            <header class="bijlagekop"><h2>Afkortingen in de artikelcode</h2><button class="klein" @onclick="() => _afkOpen = false">✕</button></header>
+            <div class="factuurvenster-inhoud">
+                <p class="uitleg">De artikelcode is het eerste woord van de omschrijving, afgekort zoals hier, en dan alles vanaf de norm:
+                    "Stelschroef kegelpunt DIN914 A2 M3X8MM" wordt "@LeveranciersLijst.Code("Stelschroef kegelpunt DIN914 A2 M3X8MM", _afkortingen)".
+                    Leeg = ons voorstel. De tabel wordt in deze browser bewaard.</p>
+                <div style="max-height:55vh; overflow:auto">
+                    <table class="kiezer-tabel">
+                        <thead><tr><th>Eerste woord</th><th class="r" style="width:5rem">Regels</th><th style="width:14rem">Afkorting</th></tr></thead>
+                        <tbody>
+                            @foreach (var (woord, aantal) in _eersteWoorden)
+                            {
+                                var w = woord;
+                                <tr @key="w">
+                                    <td>@w</td><td class="r">@aantal.ToString("N0", Nl)</td>
+                                    <td><input value="@(_afkortingen.GetValueOrDefault(w, ""))" placeholder="@LeveranciersLijst.StandaardAfkorting(w)" maxlength="30" style="width:100%"
+                                               aria-label="Afkorting van @w" @onchange="e => ZetAfkorting(w, (string?)e.Value)" /></td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+                <div class="btngroep-rand"><button class="klein" @onclick="() => _afkOpen = false">Sluiten</button></div>
+            </div>
+        </div>
+    </div>
+}
+
+<GroepenKiezer Open="_groepKiezer" Titel="@(_groepVoor is null ? "Groep voor de nieuwe artikelen" : "Groep voor " + _groepVoor.Code)"
+               Gekozen="@(_groepVoor is null ? _groep?.Pad : _groepVoor.Groep?.Pad)" OpKeuze="GroepGekozen" OpSluiten="() => _groepKiezer = false" />
+
+@code {
+    private static readonly CultureInfo Nl = new("nl-NL");
+    private const int MaxInBeeld = 300;
+    private const string SleutelAfk = "mde-levlijst-afkortingen", SleutelLev = "mde-levlijst-leverancier", SleutelGroep = "mde-levlijst-groep";
+
+    /// <summary>Een aangevinkte regel: de code (aan te passen), een eigen groep en na het aanmaken het artikel of de fout.</summary>
+    private sealed class Keus
+    {
+        public LijstRegel R = default!;
+        public string Code = "";
+        public bool Eigen;                  // de code is met de hand gewijzigd: de afkortingentabel verandert hem niet meer
+        public Groepknoop? Groep;
+        public int? ArtikelId;
+        public string? Fout;
+    }
+    private sealed record Plan(List<Keus> Goed, List<(Keus K, string Reden)> Overslaan, int EigenGroep, int Bijzonder);
+
+    private List<LijstRegel> _regels = new();
+    private List<string> _opmerkingen = new();
+    private string _bestandsnaam = "", _zoek = "", _levZoek = "";
+    private string? _melding;
+    private bool _meldingFout, _leest, _bezig, _levWijzig, _stop, _alleenSelectie, _afkOpen, _groepKiezer;
+    private int _invoerNr, _gedaan, _totaal;
+    private Keuze? _lev;
+    private List<Keuze> _levTreffers = new();
+    private Groepknoop? _groep;
+    private Keus? _groepVoor;
+    private Plan? _plan;
+    private readonly Dictionary<string, Keus> _keus = new(StringComparer.OrdinalIgnoreCase);
+    private Dictionary<string, int> _bestaand = new(StringComparer.OrdinalIgnoreCase);
+    private Dictionary<string, string> _afkortingen = new(StringComparer.Ordinal);
+    private List<(string Woord, int Aantal)> _eersteWoorden = new();
+
+    private bool MagAanmaken => Ik.Mag("Artikelbeheer") || Ik.Mag("Directie");
+    private void Meld(string tekst, bool fout = false) { _melding = tekst; _meldingFout = fout; }
+
+    // de gevonden regels worden per zoektekst één keer bepaald (20.000 regels, bij elke toets)
+    private string _treffersVoor = "\u0001";
+    private List<LijstRegel> _treffersLijst = new();
+    private List<LijstRegel> _treffers
+    {
+        get
+        {
+            if (_treffersVoor == _zoek) return _treffersLijst;
+            var woorden = LeveranciersLijst.Woorden(_zoek);
+            _treffersLijst = woorden.Length == 0 ? _regels : _regels.Where(r => LeveranciersLijst.Past(r, woorden)).ToList();
+            _treffersVoor = _zoek;
+            return _treffersLijst;
+        }
+    }
+    private List<LijstRegel> Bron => _alleenSelectie ? _keus.Values.Select(k => k.R).OrderBy(r => r.Rij).ToList() : _treffers;
+    private List<LijstRegel> Zichtbaar => Bron.Take(MaxInBeeld).ToList();
+    private List<LijstRegel> AanTeVinken => _alleenSelectie ? new() : _treffers.Where(r => !_keus.ContainsKey(r.Nummer) && BestaandArtikel(r) is null).ToList();
+    /// <summary>De aangevinkte regels die nog aangemaakt moeten worden.</summary>
+    private List<Keus> Nieuw => _keus.Values.Where(k => k.ArtikelId is null).ToList();
+
+    private int? BestaandArtikel(LijstRegel r)
+        => _bestaand.TryGetValue(r.Nummer, out var id) ? id
+         : r.OudNummer.Length > 0 && _bestaand.TryGetValue(r.OudNummer, out var oud) ? oud : null;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        try
+        {
+            if (await JS.InvokeAsync<string?>("localStorage.getItem", SleutelAfk) is { Length: > 0 } afk
+                && JsonSerializer.Deserialize<Dictionary<string, string>>(afk) is { } tabel)
+                _afkortingen = new(tabel, StringComparer.Ordinal);
+            if (await JS.InvokeAsync<string?>("localStorage.getItem", SleutelLev) is { Length: > 0 } lev && lev.Split('|', 2) is [var id, var naam] && int.TryParse(id, out var levId))
+                _lev = new Keuze(levId, naam);
+            if (await JS.InvokeAsync<string?>("localStorage.getItem", SleutelGroep) is { Length: > 0 } gr && gr.Split('|', 3) is [var gid, var gnaam, var gpad] && int.TryParse(gid, out var groepId))
+                _groep = new Groepknoop { Id = groepId, Naam = gnaam, Pad = gpad };
+            if (_lev is not null) await LaadBestaand();
+        }
+        catch { /* zonder bewaarde keuzes begint het scherm leeg */ }
+        StateHasChanged();
+    }
+
+    // ------------------------------------------------------------------ bestand, leverancier, groep
+
+    private async Task BestandGekozen(InputFileChangeEventArgs e)
+    {
+        _melding = null;
+        if (e.File.Size > LeveranciersLijst.MaxBestand) { Meld("Dit bestand is groter dan 25 MB.", true); return; }
+        _leest = true; StateHasChanged();
+        try
+        {
+            using var geheugen = new MemoryStream();
+            await e.File.OpenReadStream(LeveranciersLijst.MaxBestand).CopyToAsync(geheugen);
+            var bytes = geheugen.ToArray();
+            var (regels, opmerkingen) = await Task.Run(() => LeveranciersLijst.Lees(bytes));
+            _regels = regels; _opmerkingen = opmerkingen; _bestandsnaam = e.File.Name;
+            _keus.Clear(); _zoek = ""; _treffersVoor = "\u0001"; _alleenSelectie = false;
+            _eersteWoorden = regels.GroupBy(r => LeveranciersLijst.EersteWoord(r.Omschrijving)).Select(g => (g.Key, g.Count()))
+                                   .OrderByDescending(x => x.Item2).ThenBy(x => x.Key).ToList();
+            if (_lev is not null) await LaadBestaand();
+        }
+        catch (InvalidOperationException ex) { Meld(ex.Message, true); }
+        catch (Exception ex) { Meld("Het bestand is niet te lezen: " + ex.GetBaseException().Message, true); }
+        finally { _leest = false; _invoerNr++; }
+    }
+
+    private async Task LeverancierZoek(ChangeEventArgs e)
+    {
+        _levZoek = (string?)e.Value ?? "";
+        if (_levZoek.Trim().Length < 2) { _levTreffers = new(); return; }
+        try { _levTreffers = await Relaties.ZoekAsync(_levZoek.Trim(), false, true, 0, 8); } catch { _levTreffers = new(); }
+    }
+
+    private async Task KiesLeverancier(Keuze k)
+    {
+        _lev = k; _levZoek = ""; _levTreffers = new(); _levWijzig = false;
+        try { await JS.InvokeVoidAsync("localStorage.setItem", SleutelLev, $"{k.Id}|{k.Naam}"); } catch { }
+        await LaadBestaand();
+    }
+
+    /// <summary>Wat we al bij deze leverancier hebben: zijn artikelnummer wijst naar ons artikel.</summary>
+    private async Task LaadBestaand()
+    {
+        _bestaand = new(StringComparer.OrdinalIgnoreCase);
+        if (_lev is null) return;
+        try
+        {
+            foreach (var a in await Repo.ArtikelenVanLeverancierAsync(_lev.Id))
+                if (a.Artikelnummer.Length > 0) _bestaand.TryAdd(a.Artikelnummer, a.ArtikelId);
+            // wat intussen bestaat hoeft niet meer aangevinkt te staan
+            foreach (var nr in _keus.Values.Where(k => k.ArtikelId is null && BestaandArtikel(k.R) is not null).Select(k => k.R.Nummer).ToList()) _keus.Remove(nr);
+        }
+        catch (Exception ex) { Meld("De artikelen van deze leverancier zijn niet op te halen: " + ex.GetBaseException().Message, true); }
+    }
+
+    private async Task GroepGekozen(Groepknoop? g)
+    {
+        _groepKiezer = false;
+        if (g is null) return;
+        if (_groepVoor is { } k) { k.Groep = g; _groepVoor = null; return; }
+        _groep = g;
+        try { await JS.InvokeVoidAsync("localStorage.setItem", SleutelGroep, $"{g.Id}|{g.Naam}|{g.Pad}"); } catch { }
+    }
+
+    // ------------------------------------------------------------------ aanvinken en afkortingen
+
+    private void Vink(LijstRegel r, bool aan)
+    {
+        if (!aan) { _keus.Remove(r.Nummer); if (_keus.Count == 0) _alleenSelectie = false; return; }
+        if (BestaandArtikel(r) is null) _keus[r.Nummer] = new Keus { R = r, Code = LeveranciersLijst.Code(r.Omschrijving, _afkortingen) };
+    }
+
+    private void VinkAlles()
+    {
+        foreach (var r in AanTeVinken) Vink(r, true);
+    }
+
+    private async Task ZetAfkorting(string woord, string? afkorting)
+    {
+        var a = (afkorting ?? "").Trim();
+        if (a.Length == 0) _afkortingen.Remove(woord); else _afkortingen[woord] = a;
+        foreach (var k in _keus.Values.Where(k => !k.Eigen && k.ArtikelId is null)) k.Code = LeveranciersLijst.Code(k.R.Omschrijving, _afkortingen);
+        try { await JS.InvokeVoidAsync("localStorage.setItem", SleutelAfk, JsonSerializer.Serialize(_afkortingen)); } catch { }
+    }
+
+    // ------------------------------------------------------------------ controleren en aanmaken
+
+    /// <summary>Nagaan wat er gaat gebeuren en dat laten zien; er wordt nog niets aangemaakt.</summary>
+    private async Task Controleer()
+    {
+        _melding = null;
+        if (_lev is null) { Meld("Kies eerst de leverancier van deze lijst.", true); return; }
+        if (_groep is null && Nieuw.Any(k => k.Groep is null)) { Meld("Kies eerst de groep voor de nieuwe artikelen (Groep kiezen…).", true); return; }
+        try
+        {
+            await LaadBestaand();       // een collega kan intussen dezelfde regels hebben aangemaakt
+            var nieuw = Nieuw;
+            foreach (var k in nieuw) k.Fout = null;
+            var bestaandeCodes = await Repo.BestaandeCodesAsync(nieuw.Select(k => k.Code).Where(c => c.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList());
+            var dubbel = nieuw.Where(k => k.Code.Length > 0).GroupBy(k => k.Code, StringComparer.OrdinalIgnoreCase).Where(g => g.Count() > 1).Select(g => g.Key)
+                              .ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var goed = new List<Keus>();
+            var overslaan = new List<(Keus, string)>();
+            foreach (var k in nieuw)
+            {
+                var reden = k.Code.Length == 0 ? "geen artikelcode"
+                          : bestaandeCodes.TryGetValue(k.Code, out var id) ? $"de code bestaat al (#{id})"
+                          : dubbel.Contains(k.Code) ? "dezelfde code staat twee keer in je selectie"
+                          : null;
+                if (reden is null) goed.Add(k); else { k.Fout = reden; overslaan.Add((k, reden)); }
+            }
+            _plan = new Plan(goed, overslaan, goed.Count(k => k.Groep is not null), goed.Count(k => LeveranciersLijst.Eenheid(k.R).Bijzonder));
+        }
+        catch (Exception ex) { Meld("Controleren is niet gelukt: " + ex.GetBaseException().Message, true); }
+    }
+
+    private async Task Aanmaken()
+    {
+        if (_plan is not { } plan || !MagAanmaken || _bezig || _lev is not { } lev) return;
+        _plan = null;
+        _bezig = true; _stop = false; _gedaan = 0; _totaal = plan.Goed.Count; _alleenSelectie = true;
+        int goed = 0, fout = 0;
+        var opmerkingen = new List<string>();
+        try
+        {
+            foreach (var k in plan.Goed)
+            {
+                if (_stop) break;
+                _gedaan++;
+                int id;
+                try { id = await Repo.NieuwArtikelAsync(k.Code, k.R.Omschrijving, null, null, (k.Groep ?? _groep)?.Id, Ik.WerknemerId); }
+                catch (Exception ex) { k.Fout = ex.GetBaseException().Message; fout++; continue; }
+                // het artikel bestaat nu: wat hierna misgaat is een opmerking, de regel telt als aangemaakt
+                k.ArtikelId = id; goed++;
+                _bestaand[k.R.Nummer] = id;
+                try
+                {
+                    var (ve, stuks, _) = LeveranciersLijst.Eenheid(k.R);
+                    await Repo.BewaarLeverancierAsync(new ArtikelLeverancier
+                    {
+                        ArtikelId = id, LeverancierId = lev.Id, Leverancier = lev.Naam, Artikelnummer = k.R.Nummer,
+                        VeId = ve, StuksPerVe = stuks, PrijsPerVe = k.R.Bruto, Korting = k.R.Korting, Voorkeur = true,
+                    });
+                }
+                catch (Exception ex) { opmerkingen.Add($"#{id}: leverancier en prijs niet bewaard ({ex.GetBaseException().Message})"); }
+                if (_gedaan % 5 == 0) { StateHasChanged(); await Task.Yield(); }
+            }
+        }
+        finally { _bezig = false; }
+        var rest = plan.Goed.Count - goed - fout;
+        Meld($"{goed} artikel{(goed == 1 ? "" : "en")} aangemaakt bij {lev.Naam}"
+             + (fout > 0 ? $", {fout} niet (zie de regel)" : "")
+             + (_stop && rest > 0 ? $", gestopt: {rest} niet meer gedaan" : "")
+             + (plan.Overslaan.Count > 0 ? $", {plan.Overslaan.Count} overgeslagen" : "")
+             + (opmerkingen.Count > 0 ? ". Let op: " + string.Join("; ", opmerkingen.Take(5)) + (opmerkingen.Count > 5 ? $" … en nog {opmerkingen.Count - 5}" : "") : "."),
+             fout > 0 || opmerkingen.Count > 0);
+    }
+}

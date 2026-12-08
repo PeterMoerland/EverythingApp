@@ -1,0 +1,372 @@
+@page "/artikelen/bjc-prijzen"
+@using System.Globalization
+@inject IArtikelRepository Repo
+@inject IRelatieRepository Relaties
+@inject HuidigeGebruiker Ik
+@inject IJSRuntime JS
+@inject ILogger<BjcPrijzen> Log
+
+@* BJC-prijzen (Artikelen ▸ Prijsonderhoud; wens Peter 8-12-2026). Kies de Excel-prijslijst van de leverancier: het scherm
+   legt hem naast de artikelen die we al bij die leverancier hebben (op zijn artikelnummer, ook het oude nummer) en
+   laat per regel de oude en de nieuwe prijs zien. Pas na de melding vooraf worden de aangevinkte leveranciersregels
+   bijgewerkt: de brutoprijs per verpakking en de korting, zoals Solar-prijzen dat doet. De vastgestelde kostprijs van
+   het artikel blijft zoals hij is. Het bestand lezen doet Services/LeveranciersLijst.cs (ook van Prijslijsten
+   leveranciers, waar je nieuwe artikelen uit de lijst aanmaakt). Bijwerken mag wie artikelen mag beheren. *@
+
+<PageTitle>BJC-prijzen — MDE</PageTitle>
+
+<div class="page">
+    <header class="topbar">
+        <h1>BJC-prijzen</h1>
+        @if (_rijen.Count > 0) { <span class="weeklabel">@_rijen.Count.ToString("N0", Nl) artikelen bij @_lev?.Naam</span> }
+    </header>
+
+    @if (!Repo.Beschikbaar)
+    {
+        <section class="module-placeholder"><p>Dit scherm werkt alleen met de live database.</p></section>
+    }
+    else
+    {
+        @if (_melding is not null) { <p class="melding @(_meldingFout ? "fout" : "")" style="position:static">@_melding</p> }
+
+        <div style="display:grid; grid-template-columns:max-content max-content 1fr; gap:.4rem .8rem; align-items:center; margin:.4rem 0 .8rem">
+            <b>Bestand</b>
+            <span><button class="klein" style="width:100%" disabled="@(_bezig || _leest)" onclick="document.getElementById('bjc-bestand').click()">Bestand kiezen…</button><InputFile @key="_invoerNr" id="bjc-bestand" OnChange="BestandGekozen" accept=".xlsx,.xls" class="bon-verborgen" /></span>
+            <span>@(_leest ? "Lezen…" : _regels.Count == 0 ? "— nog geen bestand —" : $"{_bestandsnaam} · {_regels.Count.ToString("N0", Nl)} regels")</span>
+
+            <b>Leverancier</b>
+            <button class="klein" disabled="@_bezig" @onclick="() => { _levWijzig = !_levWijzig; _levZoek = string.Empty; _levTreffers = new(); }">Leverancier kiezen…</button>
+            <span style="display:flex; gap:.4rem; align-items:center; flex-wrap:wrap">
+                @if (_levWijzig)
+                {
+                    <input placeholder="Zoek op naam…" value="@_levZoek" @oninput="LeverancierZoek" style="max-width:16rem" />
+                    @foreach (var t in _levTreffers)
+                    {
+                        var keuze = t;
+                        <button class="klein" @onclick="() => KiesLeverancier(keuze)">@keuze.Naam</button>
+                    }
+                }
+                else { <span>@(_lev?.Naam ?? "— nog geen leverancier —")</span> }
+            </span>
+        </div>
+
+        @if (_regels.Count == 0)
+        {
+            <p class="uitleg">Kies de Excel-prijslijst. Daarna zie je per artikel dat we al bij deze leverancier hebben de oude en de nieuwe prijs;
+                er wordt pas iets bijgewerkt nadat je de melding vooraf hebt bevestigd. Nieuwe artikelen uit de lijst maak je aan bij
+                <a href="artikelen/leverancierslijst">Prijslijsten leveranciers</a>.</p>
+        }
+        else if (_lev is null)
+        {
+            <p class="uitleg">Kies de leverancier van deze lijst.</p>
+        }
+        else
+        {
+            @foreach (var o in _opmerkingen) { <p class="uitleg">Let op: @o.</p> }
+            <div class="wn-tabs stuk-filter" style="margin-bottom:.5rem">
+                @foreach (var (soort, naam, uitleg) in Soorten)
+                {
+                    var s = soort;
+                    <button class="@(_toon == s ? "actief" : "")" title="@uitleg" @onclick="() => _toon = s">@naam (@_rijen.Count(r => r.Soort == s).ToString("N0", Nl))</button>
+                }
+            </div>
+            <div class="zoekregel" style="align-items:center; gap:.6rem; flex-wrap:wrap">
+                <input data-zoeklijst placeholder="Zoek in code, omschrijving of artikelnummer" value="@_zoek" @oninput="e => _zoek = (string?)e.Value ?? string.Empty" style="flex:1; min-width:16rem" />
+                @if (KanVinken(_toon))
+                {
+                    <button class="klein" disabled="@_bezig" @onclick="() => VinkAlle(true)">✓ Alle aanvinken</button>
+                    <button class="klein" disabled="@_bezig" @onclick="() => VinkAlle(false)">Vinkjes weg</button>
+                }
+                <button class="primair" disabled="@(_bezig || Gekozen.Count == 0)" @onclick="() => _bevestig = true">Prijzen bijwerken (@Gekozen.Count)…</button>
+            </div>
+            <p class="uitleg">
+                @Uitleg(_toon) @(Zichtbaar.Count < Bron.Count ? $"De eerste {Zichtbaar.Count} van {Bron.Count.ToString("N0", Nl)} in beeld; zoek om minder over te houden." : "")
+                Prijzen zijn netto per stuk: bruto min korting, gedeeld door het aantal per verpakking.
+                @if (!MagBijwerken) { <b> Je hebt het recht Artikelbeheer nodig om prijzen bij te werken.</b> }
+            </p>
+            @if (_bezig) { <p class="uitleg"><b>Bijwerken: @_gedaan van @_totaal…</b> <button class="klein" @onclick="() => _stop = true">Stoppen</button></p> }
+
+            <div style="overflow:auto; max-height:calc(100vh - 23rem)">
+                <table class="kiezer-tabel">
+                    <thead>
+                        <tr>
+                            <th style="width:2rem"></th>
+                            <th style="width:5rem">Artikel</th>
+                            <th>Code en omschrijving</th>
+                            <th style="width:7.5rem">Artikelnr. lev.</th>
+                            <th class="r" style="width:4rem" title="Stuks per verpakking in onze leveranciersregel">Per</th>
+                            <th class="r" style="width:6rem">Bruto nu</th>
+                            <th class="r" style="width:4rem">Korting</th>
+                            <th class="r" style="width:6rem">Netto / stuk</th>
+                            <th class="r" style="width:6rem">Bruto nieuw</th>
+                            <th class="r" style="width:4rem">Korting</th>
+                            <th class="r" style="width:6rem">Netto / stuk</th>
+                            <th class="r" style="width:5rem">Verschil</th>
+                            <th style="width:11rem"></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var rij in Zichtbaar)
+                        {
+                            var r = rij;
+                            <tr @key="r.A.Id">
+                                <td>@if (KanVinken(r.Soort)) { <input type="checkbox" checked="@r.Aan" disabled="@(_bezig || r.Klaar)" @onchange="e => r.Aan = e.Value is true" aria-label="Bijwerken" /> }</td>
+                                <td><a href="artikelen?nr=@r.A.ArtikelId" target="_blank" rel="noopener">#@r.A.ArtikelId</a></td>
+                                <td>@r.A.Code<br /><span class="uitleg">@(r.R?.Omschrijving ?? r.A.Omschrijving)</span></td>
+                                <td>@r.A.Artikelnummer</td>
+                                <td class="r">@r.A.StuksPerVe.ToString("0.##", Nl)</td>
+                                <td class="r">@r.A.PrijsPerVe.ToString("#,##0.00##", Nl)</td>
+                                <td class="r">@((r.A.Korting * 100).ToString("0.#", Nl))%</td>
+                                <td class="r">@r.OudNetto.ToString("#,##0.0000", Nl)</td>
+                                @if (r.R is not null && r.Soort != "hand")
+                                {
+                                    <td class="r"><b>@r.NieuwPrijs.ToString("#,##0.00##", Nl)</b></td>
+                                    <td class="r"><b>@((r.R.Korting * 100).ToString("0.#", Nl))%</b></td>
+                                    <td class="r"><b>@r.NieuwNetto.ToString("#,##0.0000", Nl)</b></td>
+                                    <td class="r" style="@(r.Verschil is > 0 ? "color:#c00" : r.Verschil is < 0 ? "color:#1E8C35" : "")">@(r.Verschil is decimal v ? (v > 0 ? "+" : "") + v.ToString("0.0", Nl) + "%" : "—")</td>
+                                }
+                                else if (r.R is not null)
+                                {
+                                    <td class="r" colspan="3">@r.R.Bruto.ToString("#,##0.00##", Nl) per @r.R.Prijseenheid, @((r.R.Korting * 100).ToString("0.#", Nl))% korting</td>
+                                    <td class="r">—</td>
+                                }
+                                else { <td colspan="4"></td> }
+                                <td>
+                                    @if (r.Klaar) { <span style="color:#1E8C35">✓ bijgewerkt</span> }
+                                    else if (r.Fout is not null) { <span style="color:#c00" title="@r.Fout">@r.Fout</span> }
+                                    else if (r.Soort == "groot") { <span title="Meer dan @Grens% verschil: vaak klopt het aantal per verpakking in onze regel niet">⚠ nakijken</span> }
+                                    else if (r.Soort == "hand") { <span>prijs per @(r.R?.Prijseenheid): met de hand</span> }
+                                </td>
+                            </tr>
+                        }
+                        @if (Bron.Count == 0) { <tr><td colspan="13" class="kiezer-info">Geen regels.</td></tr> }
+                    </tbody>
+                </table>
+            </div>
+        }
+    }
+</div>
+
+@* ----- venster: wat gaat er gebeuren ----- *@
+@if (_bevestig)
+{
+    var g = Gekozen;
+    var omhoog = g.Where(r => r.Verschil is > 0).ToList();
+    var omlaag = g.Where(r => r.Verschil is < 0).ToList();
+    var groot = g.Count(r => r.Soort == "groot");
+    <div class="cmdk-overlay midden">
+        <div class="factuurvenster km-venster" style="width:min(46rem,96vw)" role="dialog" aria-label="Prijzen bijwerken">
+            <header class="bijlagekop"><h2>Prijzen bijwerken</h2><button class="klein" @onclick="() => _bevestig = false">✕</button></header>
+            <div class="factuurvenster-inhoud">
+                <p><b>@g.Count prij@(g.Count == 1 ? "s wordt" : "zen worden") bijgewerkt</b> bij <b>@_lev?.Naam</b>, uit @_bestandsnaam.</p>
+                <ul>
+                    <li>@omhoog.Count omhoog@(omhoog.Count > 0 ? $" (gemiddeld +{omhoog.Average(r => r.Verschil!.Value).ToString("0.0", Nl)}%, hoogste +{omhoog.Max(r => r.Verschil!.Value).ToString("0.0", Nl)}%)" : ""),
+                        @omlaag.Count omlaag@(omlaag.Count > 0 ? $" (gemiddeld {omlaag.Average(r => r.Verschil!.Value).ToString("0.0", Nl)}%, laagste {omlaag.Min(r => r.Verschil!.Value).ToString("0.0", Nl)}%)" : ""),
+                        @(g.Count - omhoog.Count - omlaag.Count) met dezelfde of een eerste nettoprijs (alleen bruto en korting anders, of er stond nog geen prijs).</li>
+                    <li>Per regel worden de <b>brutoprijs per verpakking</b> en de <b>korting</b> van de leveranciersregel vervangen; het aantal per verpakking blijft zoals het bij ons staat.</li>
+                    <li>De vastgestelde kostprijs en de verkoopprijs van het artikel veranderen niet.</li>
+                    <li>Niet aangevinkt en dus ongemoeid: @(_rijen.Count(r => KanVinken(r.Soort) && !r.Aan && !r.Klaar)) regel(s) met een andere prijs,
+                        @_rijen.Count(r => r.Soort == "hand") met een prijs per doos of pak, @_rijen.Count(r => r.Soort == "mist") die niet in de lijst staan.</li>
+                </ul>
+                @if (groot > 0)
+                {
+                    <p class="melding fout" style="position:static"><b>@groot aangevinkte regel@(groot == 1 ? " heeft" : "s hebben") meer dan @Grens% verschil.</b>
+                        Dat is vaak een verkeerd aantal per verpakking bij ons, geen echte prijswijziging. Kijk ze na voor je doorgaat.</p>
+                }
+                <p class="uitleg">Dit is niet in één keer terug te draaien. De oude en de nieuwe prijs van elke regel komen in het logboek van de app.</p>
+                @if (!MagBijwerken) { <p class="melding fout" style="position:static">Je hebt het recht Artikelbeheer nodig om prijzen bij te werken.</p> }
+                <div class="btngroep-rand">
+                    <button class="primair" disabled="@(!MagBijwerken || g.Count == 0)" @onclick="Bijwerken">@g.Count prij@(g.Count == 1 ? "s" : "zen") bijwerken</button>
+                    <button class="klein" @onclick="() => _bevestig = false">Terug</button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private static readonly CultureInfo Nl = new("nl-NL");
+    private const int MaxInBeeld = 300;
+    private const decimal Grens = 25;          // meer verschil dan dit (%) staat apart en is niet vooraf aangevinkt
+    private const string SleutelLev = "mde-levlijst-leverancier";      // dezelfde keuze als Prijslijsten leveranciers
+
+    private static readonly (string Soort, string Naam, string Uitleg)[] Soorten =
+    {
+        ("anders", "Andere prijs", "De prijs in de lijst wijkt af van de onze; vooraf aangevinkt"),
+        ("groot", "Groot verschil", "Meer dan 25% verschil: eerst nakijken, niet vooraf aangevinkt"),
+        ("gelijk", "Gelijk", "Brutoprijs en korting zijn al gelijk aan de lijst"),
+        ("hand", "Per doos of pak", "De lijst geeft een prijs per doos, pak of kg: dat is niet veilig om te rekenen"),
+        ("mist", "Niet in de lijst", "We hebben het artikel bij deze leverancier, maar het nummer staat niet in het bestand"),
+    };
+    private static bool KanVinken(string soort) => soort is "anders" or "groot";
+    private static string Uitleg(string soort) => soort switch
+    {
+        "anders" => "Deze prijzen wijken af van de lijst en staan aangevinkt.",
+        "groot" => "Meer dan 25% verschil: vaak klopt het aantal per verpakking in onze regel niet. Vink alleen aan wat je hebt nagekeken.",
+        "gelijk" => "Deze regels zijn al gelijk aan de lijst; er gebeurt niets mee.",
+        "hand" => "De lijst geeft hier een prijs per doos, pak of kg. Die werk je met de hand bij in het artikel.",
+        _ => "Deze artikelen hebben we bij de leverancier, maar hun nummer staat niet in het bestand. Er gebeurt niets mee.",
+    };
+
+    /// <summary>Een leveranciersregel van ons naast de regel uit de lijst.</summary>
+    private sealed class Rij
+    {
+        public LeverancierArtikel A = default!;
+        public LijstRegel? R;
+        public string Soort = "mist";
+        public decimal OudNetto, NieuwPrijs, NieuwNetto;
+        public decimal? Verschil;           // % op de nettoprijs per stuk; null als er nog geen prijs stond
+        public bool Aan, Klaar;
+        public string? Fout;
+    }
+
+    private List<LijstRegel> _regels = new();
+    private List<string> _opmerkingen = new();
+    private List<Rij> _rijen = new();
+    private string _bestandsnaam = "", _zoek = "", _levZoek = "", _toon = "anders";
+    private string? _melding;
+    private bool _meldingFout, _leest, _bezig, _stop, _levWijzig, _bevestig;
+    private int _invoerNr, _gedaan, _totaal;
+    private Keuze? _lev;
+    private List<Keuze> _levTreffers = new();
+
+    private bool MagBijwerken => Ik.Mag("Artikelbeheer") || Ik.Mag("Directie");
+    private void Meld(string tekst, bool fout = false) { _melding = tekst; _meldingFout = fout; }
+
+    private List<Rij> Bron
+    {
+        get
+        {
+            var woorden = LeveranciersLijst.Woorden(_zoek);
+            return _rijen.Where(r => r.Soort == _toon && woorden.All(w =>
+                r.A.Code.Contains(w, StringComparison.OrdinalIgnoreCase) || r.A.Omschrijving.Contains(w, StringComparison.OrdinalIgnoreCase)
+                || r.A.Artikelnummer.Contains(w, StringComparison.OrdinalIgnoreCase) || (r.R?.Zoek.Contains(w, StringComparison.Ordinal) ?? false))).ToList();
+        }
+    }
+    private List<Rij> Zichtbaar => Bron.Take(MaxInBeeld).ToList();
+    private List<Rij> Gekozen => _rijen.Where(r => r.Aan && !r.Klaar && KanVinken(r.Soort)).ToList();
+
+    protected override async Task OnInitializedAsync() => await Ik.ZorgGeladenAsync();
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        try
+        {
+            if (await JS.InvokeAsync<string?>("localStorage.getItem", SleutelLev) is { Length: > 0 } lev && lev.Split('|', 2) is [var id, var naam] && int.TryParse(id, out var levId))
+                _lev = new Keuze(levId, naam);
+        }
+        catch { }
+        // nog nooit een leverancier gekozen: dit scherm is voor BJC
+        if (_lev is null) { try { _lev = (await Relaties.ZoekAsync("BJC Tools", false, true, 0, 1)).FirstOrDefault(); } catch { } }
+        StateHasChanged();
+    }
+
+    private async Task BestandGekozen(InputFileChangeEventArgs e)
+    {
+        _melding = null;
+        if (e.File.Size > LeveranciersLijst.MaxBestand) { Meld("Dit bestand is groter dan 25 MB.", true); return; }
+        _leest = true; StateHasChanged();
+        try
+        {
+            using var geheugen = new MemoryStream();
+            await e.File.OpenReadStream(LeveranciersLijst.MaxBestand).CopyToAsync(geheugen);
+            var bytes = geheugen.ToArray();
+            var (regels, opmerkingen) = await Task.Run(() => LeveranciersLijst.Lees(bytes));
+            _regels = regels; _opmerkingen = opmerkingen; _bestandsnaam = e.File.Name; _zoek = "";
+            await Vergelijk();
+        }
+        catch (InvalidOperationException ex) { Meld(ex.Message, true); }
+        catch (Exception ex) { Meld("Het bestand is niet te lezen: " + ex.GetBaseException().Message, true); }
+        finally { _leest = false; _invoerNr++; }
+    }
+
+    private async Task LeverancierZoek(ChangeEventArgs e)
+    {
+        _levZoek = (string?)e.Value ?? "";
+        if (_levZoek.Trim().Length < 2) { _levTreffers = new(); return; }
+        try { _levTreffers = await Relaties.ZoekAsync(_levZoek.Trim(), false, true, 0, 8); } catch { _levTreffers = new(); }
+    }
+
+    private async Task KiesLeverancier(Keuze k)
+    {
+        _lev = k; _levZoek = ""; _levTreffers = new(); _levWijzig = false;
+        try { await JS.InvokeVoidAsync("localStorage.setItem", SleutelLev, $"{k.Id}|{k.Naam}"); } catch { }
+        await Vergelijk();
+    }
+
+    /// <summary>Onze leveranciersregels naast de lijst leggen. Leest alleen.</summary>
+    private async Task Vergelijk()
+    {
+        _rijen = new(); _toon = "anders";
+        if (_lev is null || _regels.Count == 0) return;
+        List<LeverancierArtikel> onze;
+        try { onze = await Repo.ArtikelenVanLeverancierAsync(_lev.Id); }
+        catch (Exception ex) { Meld("De artikelen van deze leverancier zijn niet op te halen: " + ex.GetBaseException().Message, true); return; }
+
+        var opNummer = new Dictionary<string, LijstRegel>(StringComparer.OrdinalIgnoreCase);
+        foreach (var r in _regels) opNummer.TryAdd(r.Nummer, r);
+        foreach (var r in _regels.Where(r => r.OudNummer.Length > 0)) opNummer.TryAdd(r.OudNummer, r);      // het nieuwe nummer gaat voor
+
+        foreach (var a in onze)
+        {
+            var rij = new Rij { A = a, OudNetto = a.PrijsPerVe * (1 - a.Korting) / a.StuksPerVe };
+            if (a.Artikelnummer.Length > 0 && opNummer.TryGetValue(a.Artikelnummer, out var r))
+            {
+                rij.R = r;
+                if (LeveranciersLijst.Eenheid(r).Bijzonder) rij.Soort = "hand";
+                else
+                {
+                    // de prijs uit de lijst omgerekend naar ons aantal per verpakking
+                    rij.NieuwPrijs = Math.Round(r.Bruto / r.Factor * a.StuksPerVe, 4);
+                    rij.NieuwNetto = r.Bruto * (1 - r.Korting) / r.Factor;
+                    if (rij.OudNetto > 0) rij.Verschil = Math.Round((rij.NieuwNetto - rij.OudNetto) / rij.OudNetto * 100, 1);
+                    var gelijk = Math.Abs(rij.NieuwPrijs - a.PrijsPerVe) < 0.00005m && Math.Abs(r.Korting - a.Korting) < 0.00005m;
+                    rij.Soort = gelijk ? "gelijk" : rij.Verschil is decimal v && Math.Abs(v) > Grens ? "groot" : "anders";
+                    rij.Aan = rij.Soort == "anders" && rij.NieuwPrijs > 0;
+                }
+            }
+            _rijen.Add(rij);
+        }
+        _rijen = _rijen.OrderByDescending(r => Math.Abs(r.Verschil ?? 0)).ThenBy(r => r.A.Code).ToList();
+        if (_rijen.Count == 0) Meld($"We hebben nog geen artikelen bij {_lev.Naam}.");
+        else if (!_rijen.Any(r => r.Soort == "anders")) _toon = _rijen.Any(r => r.Soort == "groot") ? "groot" : "gelijk";
+    }
+
+    private void VinkAlle(bool aan)
+    {
+        foreach (var r in Bron.Where(r => KanVinken(r.Soort) && !r.Klaar && r.NieuwPrijs > 0)) r.Aan = aan;
+    }
+
+    private async Task Bijwerken()
+    {
+        if (!MagBijwerken || _bezig || _lev is not { } lev) return;
+        var werk = Gekozen;
+        _bevestig = false;
+        _bezig = true; _stop = false; _gedaan = 0; _totaal = werk.Count;
+        int goed = 0, fout = 0;
+        try
+        {
+            foreach (var r in werk)
+            {
+                if (_stop) break;
+                _gedaan++;
+                try
+                {
+                    if (r.R is null || r.NieuwPrijs <= 0) throw new InvalidOperationException("geen geldige nieuwe prijs");
+                    await Repo.ZetLeveranciersprijsAsync(r.A.Id, r.NieuwPrijs, r.R.Korting);
+                    Log.LogInformation("Prijslijst {Leverancier}: artikel {Artikel} ({Nummer}) van {OudPrijs} / {OudKorting} naar {NieuwPrijs} / {NieuwKorting} per {Stuks}, door {Door}",
+                                       lev.Naam, r.A.ArtikelId, r.A.Artikelnummer, r.A.PrijsPerVe, r.A.Korting, r.NieuwPrijs, r.R.Korting, r.A.StuksPerVe, Ik.WerknemerId);
+                    r.Klaar = true; r.Aan = false; r.Fout = null; goed++;
+                }
+                catch (Exception ex) { r.Fout = ex.GetBaseException().Message; fout++; }
+                if (_gedaan % 10 == 0) { StateHasChanged(); await Task.Yield(); }
+            }
+        }
+        finally { _bezig = false; }
+        var rest = werk.Count - goed - fout;
+        Meld($"{goed} prij{(goed == 1 ? "s" : "zen")} bijgewerkt bij {lev.Naam}"
+             + (fout > 0 ? $", {fout} niet (zie de regel)" : "")
+             + (_stop && rest > 0 ? $", gestopt: {rest} niet meer gedaan" : "") + ".", fout > 0);
+    }
+}

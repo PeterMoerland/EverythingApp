@@ -117,11 +117,15 @@ public static class Menu
                 new MenuItem("Samenstellingen", "/artikelen/samenstellingen", Icoon: "boxes"),
                 // de export uit Inventor als boom, alleen kijken (wens gebruiker 25-11-2026)
                 new MenuItem("Inventor-boom", "/artikelen/inventor-boom", Icoon: "folder-tree"),
-                new MenuItem("Solar-prijzen", "/artikelen/solar-prijzen", Icoon: "package"),
-                new MenuItem("Maakdelen", "/maakdelen", Icoon: "cog"),
+                // Maakdelen staat sinds 8-12-2026 in Artikelen zelf (filter Alles | Koopdelen | Maakdelen); /maakdelen stuurt door
                 new MenuItem("Artikelgroepen", Icoon: "folder-tree"),
                 new MenuItem("Artikelsamenstellingen", Icoon: "layers"),
-                new MenuItem("Prijslijsten leveranciers", Icoon: "tags")),
+                // Excel-lijst van een leverancier filteren en er in één keer artikelen van maken (wens Peter 8-12-2026)
+                new MenuItem("Prijslijsten leveranciers", "/artikelen/leverancierslijst", Icoon: "tags")),
+            // prijzen van bestaande artikelen bijwerken uit de bron van de leverancier (wens Peter 8-12-2026)
+            new MenuGroep("Prijsonderhoud",
+                new MenuItem("Solar-prijzen", "/artikelen/solar-prijzen", Icoon: "package"),
+                new MenuItem("BJC-prijzen", "/artikelen/bjc-prijzen", Icoon: "tags")),
             new MenuGroep("Rapporten",
                 new MenuItem("Laatst bestelde artikelen", Icoon: "history"))),
 

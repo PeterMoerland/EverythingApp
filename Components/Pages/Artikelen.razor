@@ -44,6 +44,12 @@
                         <button class="klein" disabled="@(_groep.Length == 0 && _groepIds.Count == 0)"
                                 @onclick="WisGroep">✕</button>
                     </div>
+                    @* Maakdelen en koopdelen staan in één lijst (wens Peter 8-12-2026); het losse scherm Maakdelen is vervallen. *@
+                    <div class="wn-tabs stuk-filter">
+                        <button class="@(_soort == "alles" ? "actief" : "")" @onclick="@(() => KiesSoort("alles"))">Alles</button>
+                        <button class="@(_soort == "koop" ? "actief" : "")" title="Alleen wat geen maakdeel is" @onclick="@(() => KiesSoort("koop"))">Koopdelen</button>
+                        <button class="@(_soort == "maak" ? "actief" : "")" title="Alleen maakdelen: onderdelen uit Inventor die we zelf (laten) maken" @onclick="@(() => KiesSoort("maak"))">Maakdelen</button>
+                    </div>
                     <p class="toetsuitleg">
                         Elk woord moet ergens voorkomen: in de code, de omschrijving,
                         het merk of de groep.
@@ -66,6 +72,7 @@
                                 <span class="nda-regel">
                                     <span class="nda-naam">
                                         <span class="artikel-id">@a.Id</span>@a.Code
+                                        @if (a.Maakdeel) { <span class="maakdeel-merk" title="Maakdeel@(a.Bewerkingen.Length > 0 ? ": " + a.Bewerkingen : "")">maakdeel</span> }
                                     </span>
                                     <span class="nda-onder">@a.Omschrijving</span>
                                 </span>
@@ -171,7 +178,7 @@
                                 @foreach (var k in _kandidaten)
                                 {
                                     <button class="wn-naam" @key="k.Id" @onclick="() => VoegOnderdeelToe(k)">
-                                        <span class="artikel-id">@k.Id</span>@k.Code — @k.Omschrijving
+                                        <span class="artikel-id">@k.Id</span>@k.Code — @k.Omschrijving@if (k.Maakdeel) { <span class="maakdeel-merk">maakdeel</span> }
                                     </button>
                                 }
                             </div>
@@ -240,6 +247,10 @@
 
                                     <div class="wn-veld"><label>MDE artikel-ID</label><span class="alleen-lezen">@_artikel.Id</span></div>
 
+                                    @* Merk, code fabrikant en de Omron-code zeggen bij een maakdeel niets: die velden vallen dan weg
+                                       (de waarden blijven bij opslaan ongewijzigd). *@
+                                    @if (!_artikel.Maakdeel)
+                                    {
                                     <div class="wn-veld">
                                         <label>Merk</label>
                                         @if (_bewerken)
@@ -264,6 +275,7 @@
                                             <span class="alleen-lezen">@_artikel.CodeFabrikant</span>
                                         }
                                     </div>
+                                    }
 
                                     <div class="wn-veld breed">
                                         <label>Opmerking</label>
@@ -292,6 +304,8 @@
                                         }
                                     </div>
 
+                                    @if (!_artikel.Maakdeel)
+                                    {
                                     <div class="wn-veld">
                                         <label>OC-code Omron</label>
                                         @if (_bewerken)
@@ -304,9 +318,10 @@
                                             <span class="alleen-lezen">@_artikel.OcCodeOmron</span>
                                         }
                                     </div>
+                                    }
 
-                                    @* Materiaal, gewicht en plaatdikte staan alleen bij Maakdelen (besluit gebruiker 19-10-2026);
-                                       de waarden blijven bij opslaan ongewijzigd in de tabel. *@
+                                    @* Materiaal, gewicht en plaatdikte staan alleen bij een maakdeel, in het blok Fabricage hieronder
+                                       (besluit gebruiker 19-10-2026); de waarden blijven bij opslaan ongewijzigd in de tabel. *@
 
                                     <div class="wn-veld">
                                         <label>Minimum voorraad</label>
@@ -392,6 +407,29 @@
                                     </div>
                                 }
 
+                                @if (_artikel.Maakdeel)
+                                {
+                                    @* Komt uit Inventor (Get Partnumber); hier alleen te lezen. *@
+                                    <h3 class="wn-kop">Fabricage</h3>
+                                    <div class="wn-velden een-kolom">
+                                        <div class="wn-veld"><label>Materiaal</label><span class="alleen-lezen">@Streep(_artikel.Materiaal)</span></div>
+                                        <div class="wn-veld"><label>Plaatdikte</label>
+                                            <span class="alleen-lezen">@(_artikel.PlaatdikteMm is null ? "—" : _artikel.PlaatdikteMm.Value.ToString("0.##") + " mm")</span>
+                                        </div>
+                                        <div class="wn-veld"><label>Gewicht</label>
+                                            <span class="alleen-lezen">@(_artikel.Gewicht is null ? "—" : _artikel.Gewicht.Value.ToString("0.###") + " kg")</span>
+                                        </div>
+                                        <div class="wn-veld"><label>Bewerkingen</label><span class="alleen-lezen">@BewerkingenTekst()</span></div>
+                                    </div>
+
+                                    <h3 class="wn-kop">Inventor</h3>
+                                    <div class="wn-velden een-kolom">
+                                        <div class="wn-veld breed"><label>Referentie</label><span class="alleen-lezen">@Streep(_artikel.InventorReferentie)</span></div>
+                                        <div class="wn-veld breed"><label>Bestand</label><span class="alleen-lezen bestandspad">@Streep(_artikel.InventorBestand)</span></div>
+                                        <div class="wn-veld"><label>Inkoopdeel</label><span class="alleen-lezen">@(_artikel.InventorInkoopdeel ? "ja" : "nee")</span></div>
+                                    </div>
+                                }
+
                                 <h3 class="wn-kop">Label printen</h3>
                                 <div class="labelbalk">
                                     <select value="@_labelsoort" @onchange="LabelsoortGewijzigd">
@@ -471,6 +509,20 @@
                                         <p class="uitleg @(_fotoFout ? "fout-tekst" : "")">@_fotoMelding</p>
                                     }
                                 </ZijBlok>
+
+                                @if (_artikel.Maakdeel)
+                                {
+                                    <ZijBlok Titel="Tekeningen" Aantal="_documenten.Count"
+                                             Leeg="@(_documenten.Count == 0)" LeegTekst="Geen tekeningen gevonden.">
+                                        @foreach (var d in Nieuwste().Take(8))
+                                        {
+                                            <div class="zij-regel" @key="d.FileStoreId">
+                                                <button class="zij-naam zij-knop" @onclick="() => ToonVoorbeeld(d.FileStoreId, d.Bestandsnaam)">@d.Bestandsnaam</button>
+                                                <span class="zij-extra">@(d.Toegevoegd?.ToString("dd-MM-yyyy") ?? "")</span>
+                                            </div>
+                                        }
+                                    </ZijBlok>
+                                }
 
                                 <ZijBlok Titel="Prijzen">
                                     <div class="zij-regel">
@@ -957,9 +1009,37 @@
     [SupplyParameterFromQuery(Name = "nr")]
     public int? Nummer { get; set; }
 
+    /// <summary>Met ?soort=maakdelen (het oude adres /maakdelen stuurt zo door) of ?soort=koopdelen begint het filter daar.</summary>
+    [SupplyParameterFromQuery(Name = "soort")]
+    public string? SoortVraag { get; set; }
+
+    // Welke artikelen de lijst toont: "alles" (maak- en koopdelen door elkaar), "koop" of "maak". Onthouden in de browser.
+    private const string SleutelSoort = "mde-artikelen-soort";
+    private string _soort = "alles";
+
+    private async Task KiesSoort(string soort)
+    {
+        if (_soort == soort) return;
+        _soort = soort;
+        try { await JS.InvokeVoidAsync("localStorage.setItem", SleutelSoort, soort); } catch { }
+        await Laad();
+    }
+
+    private static string Streep(string? tekst) => string.IsNullOrWhiteSpace(tekst) ? "—" : tekst!;
+
+    /// <summary>De bewerkingen van het gekozen maakdeel bij naam (uit de zoeklijst); staat het daar niet in, dan de nummers.</summary>
+    private string BewerkingenTekst()
+    {
+        if (_artikel is null) return "—";
+        if (_lijst.FirstOrDefault(a => a.Id == _artikel.Id) is { Bewerkingen.Length: > 0 } regel) return regel.Bewerkingen.Replace(",", " · ");
+        var nummers = new[] { _artikel.Bewerking1, _artikel.Bewerking2, _artikel.Bewerking3 }.Where(b => b is not null and not 0).Select(b => b!.Value.ToString()).ToList();
+        return nummers.Count == 0 ? "—" : string.Join(" · ", nummers);
+    }
+
     protected override async Task OnInitializedAsync()
     {
         await Ik.ZorgGeladenAsync();
+        if (SoortVraag is { Length: > 0 } sv) _soort = sv.StartsWith("maak", StringComparison.OrdinalIgnoreCase) ? "maak" : sv.StartsWith("koop", StringComparison.OrdinalIgnoreCase) ? "koop" : "alles";
 
         if (Nummer is int nr && nr > 0)
         {
@@ -975,6 +1055,16 @@
         // Ctrl+V op dit scherm: afbeelding van het klembord als artikelfoto (mdeFoto in App.razor)
         _fotoRef = DotNetObjectReference.Create(this);
         try { await JS.InvokeVoidAsync("mdeFoto.koppel", _fotoRef); } catch { }
+        // het filter van de vorige keer, tenzij het adres er zelf een noemt
+        if (string.IsNullOrEmpty(SoortVraag))
+        {
+            try
+            {
+                var bewaard = await JS.InvokeAsync<string?>("localStorage.getItem", SleutelSoort);
+                if (bewaard is ("koop" or "maak" or "alles") && bewaard != _soort) { _soort = bewaard; if (_gezocht) await Laad(); }
+            }
+            catch { }
+        }
         await ZoekPrintersStil();
         StateHasChanged();
     }
@@ -1044,7 +1134,7 @@
         _gezocht = _zoek.Trim().Length > 0 || _groep.Trim().Length > 0 || _groepIds.Count > 0;
         if (!_gezocht) { _lijst = new(); return; }
 
-        try { _lijst = await Repo.ZoekAsync(_zoek, ZoekPad(), maakdelen: false, 200, _groepIds); }
+        try { _lijst = await Repo.ZoekAsync(_zoek, ZoekPad(), maakdelen: _soort == "maak", 200, _groepIds, alleSoorten: _soort == "alles"); }
         catch (Exception ex) { _lijst = new(); Toon("Zoeken mislukt: " + ex.Message, true); return; }
 
         if (_lijst.Count == 1) await Kies(_lijst[0]);
@@ -1503,7 +1593,7 @@
     private async Task HerlaadLijst()
     {
         if (!_gezocht) return;
-        try { _lijst = await Repo.ZoekAsync(_zoek, ZoekPad(), maakdelen: false, 200, _groepIds); } catch { }
+        try { _lijst = await Repo.ZoekAsync(_zoek, ZoekPad(), maakdelen: _soort == "maak", 200, _groepIds, alleSoorten: _soort == "alles"); } catch { }
     }
 
     // ================================================================
@@ -1833,7 +1923,7 @@
         _onderdeelZoek = (string?)e.Value ?? "";
         if (_onderdeelZoek.Trim().Length < 2) { _kandidaten = new(); return; }
 
-        try { _kandidaten = await Repo.ZoekAsync(_onderdeelZoek, null, maakdelen: false, 15); }
+        try { _kandidaten = await Repo.ZoekAsync(_onderdeelZoek, null, maakdelen: false, 25, alleSoorten: true); }      // maak- en koopdelen (wens Peter 8-12-2026)
         catch { _kandidaten = new(); }
     }
 
