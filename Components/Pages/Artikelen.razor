@@ -703,7 +703,15 @@
                                                 <td class="r"><b>@b.Prijs.ToString("€ 0.00##", AlNl)</b></td>
                                                 <td class="r">@(lev is null ? "" : lev.PrijsPerStuk.ToString("C2", AlNl))</td>
                                                 <td>
-                                                    @if (lev is null) { <span class="uitleg" title="Deze leverancier staat niet (meer) bij het artikel">niet in de lijst</span> }
+                                                    @if (lev is null)
+                                                    {
+                                                        @if (MagBewerken && b.LeverancierId > 0)
+                                                        {
+                                                            <button class="klein" disabled="@_levBezig" title="@ToevoegenTip(b)"
+                                                                    @onclick="() => VoegToeUitBestelling(b)">Toevoegen + @AlGetal(b.Telt) × @b.Prijs.ToString("€ 0.00##", AlNl)</button>
+                                                        }
+                                                        else { <span class="uitleg" title="Deze leverancier staat niet (meer) bij het artikel">niet in de lijst</span> }
+                                                    }
                                                     else if (gelijk) { <span class="uitleg">gelijk</span> }
                                                     else if (MagBewerken)
                                                     {
@@ -1341,6 +1349,46 @@
     private string OvernemenTip(ArtikelLeverancier l, ArtikelBestelling b)
         => $"Zet bij {l.Leverancier}: aantal/VE {AlGetal(b.Telt)}{(b.Eenheid.Length > 0 ? " (VE " + b.Eenheid + ")" : "")}, " +
            $"prijs/VE {PrijsPerVeUit(b).ToString("C2", AlNl)} en korting 0 — per stuk {b.Prijs.ToString("€ 0.00##", AlNl)}, zoals op PO-{b.OrderId}";
+
+    // Staat de leverancier van de PO nog niet bij het artikel, dan voegt de knop hem toe met het aantal, de prijs en de
+    // VE van die bestelling (wens Peter 8-12-2026). Het bestelnummer van de orderregel wordt het artikelnummer, behalve
+    // als het gewoon het MDE-nummer is.
+    private string ArtikelnummerUit(ArtikelBestelling b)
+        => b.Bestelnummer.Length == 0 || _artikel is null
+           || b.Bestelnummer == _artikel.Id.ToString()
+           || string.Equals(b.Bestelnummer, _artikel.Code, StringComparison.OrdinalIgnoreCase) ? "" : b.Bestelnummer;
+
+    private string ToevoegenTip(ArtikelBestelling b)
+    {
+        var nr = ArtikelnummerUit(b);
+        return $"Voeg {b.Leverancier} toe aan dit artikel: aantal/VE {AlGetal(b.Telt)}{(b.Eenheid.Length > 0 ? " (VE " + b.Eenheid + ")" : "")}, " +
+               $"prijs/VE {PrijsPerVeUit(b).ToString("C2", AlNl)}, korting 0{(nr.Length > 0 ? ", artikelnummer " + nr : "")} — zoals op PO-{b.OrderId}";
+    }
+
+    private async Task VoegToeUitBestelling(ArtikelBestelling b)
+    {
+        if (_artikel is null || !MagBewerken || b.LeverancierId <= 0) return;
+        if (_leveranciers.Any(l => l.LeverancierId == b.LeverancierId)) return;   // intussen al toegevoegd
+        await _levSlot.WaitAsync();
+        _levBezig = true;
+        try
+        {
+            var nieuw = new ArtikelLeverancier
+            {
+                ArtikelId = _artikel.Id, LeverancierId = b.LeverancierId, Leverancier = b.Leverancier,
+                Artikelnummer = ArtikelnummerUit(b),
+                VeId = b.VeId is int ve && _verpakkingen.Any(v => v.Id == ve) ? ve
+                       : _verpakkingen.FirstOrDefault(v => v.Naam == "st")?.Id ?? 2,     // Access: standaard 2 (stuks)
+                StuksPerVe = b.Telt, PrijsPerVe = PrijsPerVeUit(b), Korting = 0,
+                Voorkeur = _leveranciers.Count == 0,
+            };
+            await Repo.BewaarLeverancierAsync(nieuw);
+            _leveranciers.Add(nieuw);
+            Toon($"{b.Leverancier} toegevoegd met {AlGetal(b.Telt)} × {b.Prijs.ToString("€ 0.00##", AlNl)} uit PO-{b.OrderId}.", false);
+        }
+        catch (Exception ex) { Toon("Toevoegen mislukt: " + ex.Message, true); }
+        finally { _levBezig = false; _levSlot.Release(); }
+    }
 
     private Task NeemPrijsOver(ArtikelLeverancier l, ArtikelBestelling b)
         => ZetLeverancier(l, x =>

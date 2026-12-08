@@ -143,7 +143,7 @@ public class ArtikelLeverancier
 /// <see cref="Geleverd"/> = wat er van deze regel binnen is (OrderItemsDelivered), <see cref="VeId"/> = de eenheid van de regel.
 public record ArtikelBestelling(DateTime? Datum, decimal Aantal, string Eenheid, int OrderId, string Werkorder, string Project,
                                 string Klant, string BesteldDoor, string Leverancier, int LeverancierId = 0, decimal Prijs = 0,
-                                decimal Geleverd = 0, int? VeId = null)
+                                decimal Geleverd = 0, int? VeId = null, string Bestelnummer = "")
 {
     /// <summary>Het aantal dat telt voor de prijs: wat geleverd is, anders wat besteld is (wens Peter 8-12-2026).</summary>
     public decimal Telt => Geleverd > 0 ? Geleverd : Aantal;
@@ -1217,7 +1217,8 @@ public class MySqlArtikelRepository : IArtikelRepository
             "       COALESCE(v.`Werkordernummer`, ''), COALESCE(v.`FullProjectName`, ''), COALESCE(v.`Klant`, ''), " +
             "       COALESCE(w.`NaamVoluit`, ''), COALESCE(r.`name`, ''), COALESCE(o.`Supplier`, 0), " +
             "       COALESCE(i.`Grossprice per VE`, 0), COALESCE(i.`Totalprice`, 0), " +
-            "       COALESCE((SELECT SUM(d.`Quantity delivered`) FROM `OrderItemsDelivered` d WHERE d.`OrderItem-id` = i.`Orderitem-id`), 0), i.`VE-id` " +
+            "       COALESCE((SELECT SUM(d.`Quantity delivered`) FROM `OrderItemsDelivered` d WHERE d.`OrderItem-id` = i.`Orderitem-id`), 0), i.`VE-id`, " +
+            "       COALESCE(i.`Partnumber`, '') " +
             "  FROM `Orderitems` i " +
             "  JOIN `Orders` o ON o.`Order-id` = i.`Order-id` " +
             "  LEFT JOIN `@VW_Full_OrderData` v ON v.`Werkbon-id` = o.`Workorder-id` " +
@@ -1238,7 +1239,8 @@ public class MySqlArtikelRepository : IArtikelRepository
                 Convert.ToString(r.GetValue(5)) ?? "", Convert.ToString(r.GetValue(6)) ?? "", Convert.ToString(r.GetValue(7)) ?? "",
                 Convert.ToString(r.GetValue(8)) ?? "", Convert.ToInt32(r.GetValue(9)),
                 aantal > 0 && totaal > 0 ? Math.Round(totaal / aantal, 4) : bruto,
-                Convert.ToDecimal(r.GetValue(12)), r.IsDBNull(13) ? null : Convert.ToInt32(r.GetValue(13))));
+                Convert.ToDecimal(r.GetValue(12)), r.IsDBNull(13) ? null : Convert.ToInt32(r.GetValue(13)),
+                (Convert.ToString(r.GetValue(14)) ?? "").Trim()));
         }
         return lijst;
     }
