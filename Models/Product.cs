@@ -253,3 +253,19 @@ public static class AttribuutBronnen
         return d.Length == 3 && d[0] == bus && int.TryParse(d[1], out var n) && n > 0 ? (n, d[2]) : null;
     }
 }
+
+/// <summary>Wat er meegaat als een producttype gekopieerd wordt (Producten ▸ Kopiëren, wens Peter 8-12-2026).</summary>
+/// <param name="Instellingen">Groep, technieken en welke stappen zichtbaar zijn (niet het gekoppelde artikel).</param>
+/// <param name="Attributen">De standaardattributen.</param>
+/// <param name="Stuklijst">De stuklijst met halffabricaten (dezelfde halffabricaten, geen kopie daarvan).</param>
+/// <param name="Opbouw">De opbouwstappen met hun controlepunten en onderdelen.</param>
+/// <param name="Drives">De drive-posities en parametersets.</param>
+/// <summary>Een groep binnen een producttype-soort: PCBA, Motor, Kabel bij Half-fabricaat; Robot, Swivel bij Product.</summary>
+/// <param name="TypeId">ProductTypes.ProductTypeID waar de groep bij hoort; null = bij elk type te kiezen.</param>
+/// <param name="Aantal">Hoeveel producttypes (ProductNames) in deze groep zitten.</param>
+public record ProductGroep(int Id, string Naam, int Volgorde, int? TypeId, int Aantal);
+
+public record ProductKopieKeuze(bool Instellingen, bool Attributen, bool Stuklijst, bool Opbouw, bool Drives);
+
+/// <summary>Het nieuwe producttype en wat er is overgenomen ("36 opbouwstappen", "6 attributen", …).</summary>
+public record ProductKopieResultaat(int ProductNameId, List<string> Overgenomen);

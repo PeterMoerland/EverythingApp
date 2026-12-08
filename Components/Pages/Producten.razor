@@ -73,14 +73,15 @@
                         </select>
                         @if (_groepen.Count > 0)
                         {
-                            <select value="@(_groepFilter?.ToString() ?? string.Empty)" @onchange="GroepFilterGewijzigd" title="Groep (Motor, PCBA, Kabel)">
+                            <select value="@(_groepFilter?.ToString() ?? string.Empty)" @onchange="GroepFilterGewijzigd" title="Groep binnen het producttype (bv. PCBA, Motor, Kabel bij Half-fabricaat)">
                                 <option value="">Alle groepen</option>
-                                @foreach (var g in _groepen)
+                                @foreach (var g in GroepenVoor(_typeId))
                                 {
-                                    <option value="@g.Id">@g.Naam</option>
+                                    <option value="@g.Id">@g.Naam@(_typeId is null && g.TypeId is int gt ? " · " + TypeAfkorting(gt) : "")</option>
                                 }
                             </select>
                         }
+                        <button class="klein" title="Groepen beheren: toevoegen, hernoemen, volgorde en bij welk producttype ze horen" @onclick="OpenGroepen">✎ Groepen</button>
                     </div>
                     @if (_werkorderKeuzes.Count > 0 || _werkorderFilter is not null)
                     {
@@ -140,6 +141,8 @@
                 </div>
                 <div class="btngroep-rand">
                     <button class="klein" @onclick="NieuwType">+ Type</button>
+                    <button class="klein" disabled="@(_naamId is null)" title="Een nieuw producttype maken als kopie van dit type: instellingen, attributen, stuklijst, opbouw en drives. Exemplaren gaan niet mee."
+                            @onclick="OpenKopie">⧉ Kopiëren…</button>
                     <button class="klein rood" disabled="@(_naamId is null)" @onclick="WisType">✕ Type wissen</button>
                 </div>
                 @* sleepgreep: typelijst hoger/lager (wwwroot/paneelgreep.js); dubbelklik = standaard *@
@@ -384,7 +387,7 @@
                                             <select value="@(_naam?.GroepId?.ToString() ?? string.Empty)" @onchange="GroepGewijzigd"
                                                     disabled="@(_groepen.Count == 0)" title="@GroepTitel">
                                                 <option value="">—</option>
-                                                @foreach (var g in _groepen)
+                                                @foreach (var g in GroepenVoor(_naam?.TypeId, _naam?.GroepId))
                                                 {
                                                     <option value="@g.Id">@g.Naam</option>
                                                 }
@@ -418,7 +421,7 @@
                                         </div>
                                     </div>
                                     <p class="uitleg">
-                                        Dit is het producttype. Groep (Motor, PCBA, Kabel) en artikel worden gebruikt in
+                                        Dit is het producttype. De groepen horen bij Half-fabricaat, Product of Machine (✎ Groepen boven de lijst links). Groep en artikel worden gebruikt in
                                         Productie ▸ Test PCB / Motor programmeren: het artikel wijst naar de samenstelling
                                         (bijvoorbeeld hoe een kabel is opgebouwd). Kies links een serienummer om een exemplaar
                                         te zien, met zijn eigen status, werkorder en historie.
@@ -731,24 +734,10 @@
                                 }
                             </tbody>
                         </table>
-                        <div class="bankfilters">
-                            <label class="bankveld prod-keuze">
-                                <span>Product toevoegen (zoek op naam, omschrijving, groep); hetzelfde product mag vaker</span>
-                                <input data-zoeklijst value="@_stuklijstZoek" placeholder="bv. PCBA, kabel, motor…" @oninput="StuklijstZoekGewijzigd" />
-                            </label>
+                        <div class="btngroep-rand">
+                            <button class="klein" title="Zoeken in alle producttypes (naam, omschrijving, groep, artikel) en toevoegen aan de stuklijst; hetzelfde product mag vaker"
+                                    @onclick="OpenStuklijstKiezer">+ Onderdeel toevoegen…</button>
                         </div>
-                        @if (_stuklijstTreffers.Count > 0)
-                        {
-                            <div class="wn-namen kort">
-                                @foreach (var n in _stuklijstTreffers)
-                                {
-                                    <button class="wn-naam" @key="n.Id" @onclick="() => VoegStuklijstToe(n)">
-                                        <span class="stat">@(n.Groep.Length > 0 ? n.Groep : n.TypeCode)</span>
-                                        <b>@n.Naam</b> @n.Omschrijving
-                                    </button>
-                                }
-                            </div>
-                        }
                     }
 
                     @* ===== SAMENSTELLING van een exemplaar: koppelen volgens de stuklijst ===== *@
@@ -1441,6 +1430,152 @@
 <FeetechParamEditor Open="@(_editorPs is not null)" Parameterset="_editorPs"
                     OpSluiten="() => _editorPs = null" OpOpgeslagen="EditorOpgeslagen" />
 
+@* Een producttype kopiëren (wens Peter 8-12-2026): nieuwe naam, en vinkjes voor wat meegaat. *@
+@if (_slKiezerOpen)
+{
+    var treffers = StuklijstKandidaten().ToList();
+    <div class="cmdk-overlay midden">
+        <div class="factuurvenster km-venster" style="width:min(64rem,96vw)" role="dialog" aria-label="Onderdeel toevoegen aan de stuklijst">
+            <header class="bijlagekop"><h2>Onderdeel toevoegen aan @_naamNaam</h2><button class="klein" @onclick="() => _slKiezerOpen = false">✕</button></header>
+            <div class="factuurvenster-inhoud">
+                <div class="zoekregel">
+                    <input data-zoeklijst autofocus placeholder="Zoek op naam, omschrijving, groep of artikel (meer woorden mag)…" value="@_stuklijstZoek"
+                           @oninput="e => _stuklijstZoek = (string?)e.Value ?? string.Empty" style="flex:2" />
+                    <select value="@(_slType?.ToString() ?? string.Empty)" @onchange="e => { _slType = int.TryParse((string?)e.Value, out var t) ? t : null; _slGroep = null; }" aria-label="Producttype">
+                        <option value="">Alle producttypes</option>
+                        @foreach (var t in _types) { <option value="@t.Id">@t.Naam</option> }
+                    </select>
+                    <select value="@(_slGroep?.ToString() ?? string.Empty)" @onchange="e => _slGroep = int.TryParse((string?)e.Value, out var g) ? g : null" aria-label="Groep">
+                        <option value="">Alle groepen</option>
+                        @foreach (var g in GroepenVoor(_slType)) { <option value="@g.Id">@g.Naam@(_slType is null && g.TypeId is int gt ? " · " + TypeAfkorting(gt) : "")</option> }
+                    </select>
+                </div>
+                <p class="uitleg">@treffers.Count van de @_slAlle.Count producttypes@(_slToegevoegd > 0 ? $" · {_slToegevoegd} toegevoegd" : ""). Het venster blijft open, zodat je er meer achter elkaar kunt toevoegen.</p>
+                <div style="max-height:60vh; overflow:auto">
+                    <table class="kiezer-tabel">
+                        <thead>
+                            <tr><th style="width:11rem">Naam</th><th>Omschrijving</th><th style="width:7rem">Type</th><th style="width:7rem">Groep</th><th style="width:9rem">Artikel</th><th style="width:6rem">In stuklijst</th><th style="width:7rem"></th></tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var n in treffers.Take(200))
+                            {
+                                var kandidaat = n;
+                                var keer = _stuklijst.Count(s => s.OnderdeelNameId == kandidaat.Id);
+                                <tr @key="kandidaat.Id">
+                                    <td><b>@kandidaat.Naam</b></td>
+                                    <td>@kandidaat.Omschrijving</td>
+                                    <td>@kandidaat.TypeCode</td>
+                                    <td>@kandidaat.Groep</td>
+                                    <td title="@kandidaat.ArtikelOmschrijving">@(kandidaat.ArtikelId is int a ? $"#{a} {kandidaat.ArtikelCode}" : "")</td>
+                                    <td>@(keer > 0 ? $"{keer}×" : "")</td>
+                                    <td class="c"><button class="klein" disabled="@_slBezig" @onclick="() => VoegStuklijstToe(kandidaat)">+ Toevoegen</button></td>
+                                </tr>
+                            }
+                            @if (treffers.Count == 0) { <tr><td colspan="7" class="kiezer-info">Niets gevonden bij deze zoektekst en filters.</td></tr> }
+                        </tbody>
+                    </table>
+                </div>
+                @if (treffers.Count > 200) { <p class="uitleg">De eerste 200; zoek verder om de rest te zien.</p> }
+                <div class="btngroep-rand">
+                    <button class="klein" @onclick="() => _slKiezerOpen = false">Sluiten</button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@if (_groepenOpen)
+{
+    <div class="cmdk-overlay midden">
+        <div class="factuurvenster km-venster" style="width:min(44rem,96vw)" role="dialog" aria-label="Groepen beheren">
+            <header class="bijlagekop"><h2>Groepen</h2><button class="klein" @onclick="() => _groepenOpen = false">✕</button></header>
+            <div class="factuurvenster-inhoud">
+                @if (_groepFout.Length > 0) { <p class="melding fout">@_groepFout</p> }
+                @if (!_groepPerType)
+                {
+                    <p class="melding fout">Groepen per producttype staan nog niet in de database: voer <code>ProductGroepenPerType_MariaDB.sql</code> uit. Tot dan is hier niets te wijzigen.</p>
+                }
+                <p class="uitleg">Een groep hoort bij één producttype en is alleen daar te kiezen. Een groep die in gebruik is kan niet weg.</p>
+                @foreach (var t in GroepSecties())
+                {
+                    var sectie = t;
+                    var rijen = _groepenAlle.Where(g => g.TypeId == sectie.Id).ToList();
+                    <h3 class="wn-kop">@sectie.Naam</h3>
+                    @if (rijen.Count == 0) { <p class="uitleg">Nog geen groepen.</p> }
+                    else
+                    {
+                        <table class="cs-tabel">
+                            <tbody>
+                                @foreach (var g in rijen)
+                                {
+                                    var groep = g;
+                                    var plek = rijen.IndexOf(groep);
+                                    <tr @key="groep.Id">
+                                        <td><input value="@groep.Naam" maxlength="40" disabled="@(!_groepPerType)" @onchange="e => HernoemGroep(groep, (string?)e.Value)" aria-label="Naam van de groep" /></td>
+                                        <td>
+                                            <select value="@(groep.TypeId?.ToString() ?? string.Empty)" disabled="@(!_groepPerType)" @onchange="e => VerplaatsGroep(groep, (string?)e.Value)" title="Bij welk producttype de groep hoort" aria-label="Producttype van de groep">
+                                                @if (groep.TypeId is null) { <option value="">— kies —</option> }
+                                                @foreach (var tt in _typeNamen) { <option value="@tt.Id">@tt.Naam</option> }
+                                            </select>
+                                        </td>
+                                        <td class="uitleg" style="white-space:nowrap">@groep.Aantal type@(groep.Aantal == 1 ? "" : "s")</td>
+                                        <td style="white-space:nowrap">
+                                            <button class="klein" disabled="@(plek == 0)" title="Omhoog" @onclick="() => SchuifGroep(rijen, plek, -1)">↑</button>
+                                            <button class="klein" disabled="@(plek == rijen.Count - 1)" title="Omlaag" @onclick="() => SchuifGroep(rijen, plek, 1)">↓</button>
+                                            <button class="klein rood" disabled="@(groep.Aantal > 0 || !_groepPerType)" title="@(groep.Aantal > 0 ? "In gebruik: haal de producttypes er eerst uit" : "Groep verwijderen")" @onclick="() => WisGroep(groep)">✕</button>
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    }
+                    @if (sectie.Id is int sid && _groepPerType)
+                    {
+                        <div class="zoekregel">
+                            <input placeholder="Nieuwe groep bij @sectie.Naam…" maxlength="40" value="@(_groepNieuw.GetValueOrDefault(sid, ""))"
+                                   @oninput="e => _groepNieuw[sid] = (string?)e.Value ?? string.Empty" @onkeydown="e => GroepToets(e, sid)" />
+                            <button class="klein" disabled="@(_groepNieuw.GetValueOrDefault(sid, "").Trim().Length == 0)" @onclick="() => NieuweGroep(sid)">+ Groep</button>
+                        </div>
+                    }
+                }
+                <div class="btngroep-rand">
+                    <button class="klein" @onclick="() => _groepenOpen = false">Sluiten</button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@if (_kopieOpen && _naam is not null)
+{
+    <div class="cmdk-overlay midden">
+        <div class="factuurvenster km-venster" role="dialog" aria-label="Producttype kopiëren">
+            <header class="bijlagekop"><h2>@_naam.Naam kopiëren</h2><button class="klein" disabled="@_kopieBezig" @onclick="() => _kopieOpen = false">✕</button></header>
+            <div class="factuurvenster-inhoud">
+                @if (_kopieFout.Length > 0) { <p class="melding fout">@_kopieFout</p> }
+                <div class="wn-velden een-kolom">
+                    <div class="wn-veld"><label>Nieuwe naam <small class="zij-extra">(hooguit 15 tekens)</small></label>
+                        <input value="@_kopieNaam" maxlength="15" @oninput="e => _kopieNaam = (string?)e.Value ?? string.Empty" /></div>
+                    <div class="wn-veld"><label>Omschrijving</label>
+                        <input value="@_kopieOms" maxlength="100" @oninput="e => _kopieOms = (string?)e.Value ?? string.Empty" /></div>
+                </div>
+                <p class="uitleg">Dit gaat mee:</p>
+                <label class="vink"><input type="checkbox" @bind="_kopieInstellingen" /> <span>Instellingen (groep, technieken, zichtbare stappen)</span></label>
+                <label class="vink"><input type="checkbox" @bind="_kopieAttributen" /> <span>Attributen (@_typeAttributen.Count)</span></label>
+                <label class="vink"><input type="checkbox" @bind="_kopieStuklijst" /> <span>Stuklijst (@_stuklijst.Count)</span></label>
+                <label class="vink"><input type="checkbox" @bind="_kopieOpbouw" /> <span>Opbouw: stappen, controlepunten en onderdelen (@_stappen.Count)</span></label>
+                <label class="vink"><input type="checkbox" @bind="_kopieDrives" /> <span>Drive-posities en parametersets</span></label>
+                <p class="uitleg">Exemplaren, hun historie en het gekoppelde artikel gaan niet mee. De stuklijst verwijst naar dezelfde
+                    halffabricaten als @_naam.Naam.</p>
+                <div class="btngroep-rand">
+                    <button class="klein" disabled="@(_kopieBezig || !KopieKan)" @onclick="Kopieer">@(_kopieBezig ? "Kopiëren…" : "Kopiëren")</button>
+                    <button class="klein" disabled="@_kopieBezig" @onclick="() => _kopieOpen = false">Annuleren</button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
 @code {
     // ---- lijst links ----
     private string _zoek = "";
@@ -1560,7 +1695,7 @@
 
             try { _types = await Repo.GetProducttypesAsync(); } catch { }
             try { _historieSoorten = await Repo.GetHistorieSoortenAsync(); } catch { }
-            try { _groepen = await Repo.GetProductgroepenAsync(); } catch { }
+            try { _groepenAlle = await Repo.GetProductgroepenVolledigAsync(); } catch { }
 
             await LaadNamen();
             await LaadWerkorderKeuzes();
@@ -2491,6 +2626,46 @@
         catch (Exception ex) { Toon("Aanmaken mislukt: " + ex.Message, true); }
     }
 
+    // Een producttype kopiëren (wens Peter 8-12-2026): het venster vraagt de nieuwe naam en wat er meegaat.
+    private bool _kopieOpen, _kopieBezig;
+    private string _kopieNaam = "", _kopieOms = "", _kopieFout = "";
+    private bool _kopieInstellingen = true, _kopieAttributen = true, _kopieStuklijst = true, _kopieOpbouw = true, _kopieDrives = true;
+
+    /// <summary>Een naam die er nog niet is (hoofdletters tellen niet mee, zoals in de database).</summary>
+    private bool KopieKan => _kopieNaam.Trim().Length > 0
+        && !string.Equals(_kopieNaam.Trim(), _naam?.Naam.Trim(), StringComparison.OrdinalIgnoreCase);
+
+    private void OpenKopie()
+    {
+        if (_naam is null) return;
+        _kopieNaam = _naam.Naam; _kopieOms = _naam.Omschrijving; _kopieFout = "";
+        _kopieInstellingen = _kopieAttributen = _kopieStuklijst = _kopieOpbouw = _kopieDrives = true;
+        _kopieOpen = true;
+    }
+
+    private async Task Kopieer()
+    {
+        if (_naamId is not int bron || _naam is null || _kopieBezig || !KopieKan) return;
+        var bronNaam = _naam.Naam;
+        _kopieBezig = true; _kopieFout = "";
+        try
+        {
+            var klaar = await Repo.KopieerProductnaamAsync(bron, _kopieNaam.Trim(), _kopieOms.Trim(),
+                new ProductKopieKeuze(_kopieInstellingen, _kopieAttributen, _kopieStuklijst, _kopieOpbouw, _kopieDrives), Ik.WerknemerId);
+            _kopieOpen = false;
+            _zoek = "";                                           // anders kan de kopie buiten de zoektekst vallen
+            await LaadNamen();
+            await Vul("ProductNaam", ProductnamenLijstAsync);    // de keuzelijst Producttype bij een exemplaar volgt mee
+            var nieuw = _namen.FirstOrDefault(n => n.Id == klaar.ProductNameId);
+            if (nieuw is not null) await KiesNaam(nieuw);
+            Toon($"{_kopieNaam.Trim()} gemaakt als kopie van {bronNaam}"
+                 + (klaar.Overgenomen.Count > 0 ? ": " + string.Join(", ", klaar.Overgenomen) + "." : "."), false);
+        }
+        catch (InvalidOperationException ex) { _kopieFout = ex.Message; }
+        catch (Exception ex) { _kopieFout = "Kopiëren mislukt, er is niets aangemaakt: " + ex.Message; }
+        finally { _kopieBezig = false; }
+    }
+
     private async Task WisType()
     {
         if (_naamId is null || _naam is null) return;
@@ -2929,11 +3104,10 @@
     private List<StuklijstRegel> _stuklijst = new();
     private bool _heeftStuklijst = true;
     private string _stuklijstZoek = "";
-    private List<ProductNaam> _stuklijstTreffers = new();
 
     private async Task LaadStuklijst()
     {
-        _stuklijst = new(); _stuklijstZoek = ""; _stuklijstTreffers = new();
+        _stuklijst = new(); _stuklijstZoek = "";
         if (_naamId is null) return;
         try
         {
@@ -2943,36 +3117,58 @@
         catch (Exception ex) { Toon("Stuklijst laden mislukt: " + ex.Message, true); }
     }
 
-    private async Task StuklijstZoekGewijzigd(ChangeEventArgs e)
+    // ---- venster "+ Onderdeel toevoegen…" (wens Peter 8-12-2026): eerst uitgebreid zoeken, dan toevoegen ----
+    private bool _slKiezerOpen, _slBezig;
+    private List<ProductNaam> _slAlle = new();
+    private int? _slType, _slGroep;
+    private int _slToegevoegd;
+
+    private async Task OpenStuklijstKiezer()
     {
-        _stuklijstZoek = ((string?)e.Value ?? "").Trim();
-        _stuklijstTreffers = new();
-        if (_stuklijstZoek.Length < 2) return;
+        if (_naamId is null) return;
+        _stuklijstZoek = ""; _slType = null; _slGroep = null; _slToegevoegd = 0;
         try
         {
-            // Alle producttypes behalve het product zelf. Wat er al in staat mag er nog een keer bij: elke regel is een
-            // plaats (wens gebruiker 2-12-2026).
-            var alles = await Repo.ZoekProductnamenAsync(_stuklijstZoek, null);
-            _stuklijstTreffers = alles
-                .Where(n => n.Id != _naamId)
-                .OrderBy(n => n.TypeId == _naamTypeId ? 1 : 0)   // eigen type (eindproducten) achteraan
-                .ThenBy(n => n.Naam)
-                .Take(30).ToList();
+            // Alle producttypes behalve het product zelf, één keer geladen; zoeken en filteren gaat daarna in het venster.
+            _slAlle = (await Repo.ZoekProductnamenAsync(null, null)).Where(n => n.Id != _naamId).ToList();
+            _slKiezerOpen = true;
         }
-        catch (Exception ex) { Toon("Zoeken mislukt: " + ex.Message, true); }
+        catch (Exception ex) { Toon("Producttypes laden mislukt: " + ex.Message, true); }
+    }
+
+    /// <summary>Wat in het venster staat: elk woord uit de zoektekst moet ergens voorkomen (naam, omschrijving, type, groep,
+    /// artikel). Wat er al in staat mag er nog een keer bij: elke regel is een plaats (wens gebruiker 2-12-2026).</summary>
+    private IEnumerable<ProductNaam> StuklijstKandidaten()
+    {
+        var woorden = _stuklijstZoek.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        return _slAlle
+            .Where(n => _slType is null || n.TypeId == _slType)
+            .Where(n => _slGroep is null || n.GroepId == _slGroep)
+            .Where(n =>
+            {
+                var tekst = $"{n.Naam} {n.Omschrijving} {n.TypeCode} {n.Groep} {n.ArtikelCode} {n.ArtikelOmschrijving} {(n.ArtikelId is int a ? "#" + a : "")}";
+                return woorden.All(w => tekst.Contains(w, StringComparison.OrdinalIgnoreCase));
+            })
+            .OrderBy(n => n.TypeId == _naamTypeId ? 1 : 0)   // eigen type (eindproducten) achteraan
+            .ThenBy(n => n.Naam);
     }
 
     private async Task VoegStuklijstToe(ProductNaam n)
     {
-        if (_naamId is null) return;
+        if (_naamId is null || _slBezig) return;
+        _slBezig = true;
         try
         {
             await Repo.BewaarStuklijstRegelAsync(new StuklijstRegel { ProductNameId = _naamId.Value, OnderdeelNameId = n.Id, Aantal = 1 }, Ik.WerknemerId);
+            var zoek = _stuklijstZoek;
             await LaadStuklijst();
+            _stuklijstZoek = zoek;   // LaadStuklijst maakt de zoektekst leeg; in het venster blijft hij staan
+            _slToegevoegd++;
             var keer = _stuklijst.Count(s => s.OnderdeelNameId == n.Id);
             Toon(keer > 1 ? $"{n.Naam} staat nu {keer} keer in de stuklijst; zet in de opmerking welke plaats het is." : $"{n.Naam} toegevoegd aan de stuklijst.", false);
         }
         catch (Exception ex) { Toon(ex.Message, true); }
+        finally { _slBezig = false; }
     }
 
     private async Task ZetStuklijst(StuklijstRegel s, Action wijzig)
@@ -3705,8 +3901,96 @@
     // ================================================================
     //  Groep en artikel van het producttype (zijtabel ProductNameExtra)
     // ================================================================
-    private List<Keuze> _groepen = new();
+    private List<ProductGroep> _groepenAlle = new();
+    private List<ProductGroep> _groepen => _groepenAlle;
     private string _artikelZoek = "";
+
+    /// <summary>De groepen die bij dit producttype te kiezen zijn: die van het type zelf en die zonder type
+    /// (zolang het script niet gedraaid is: allemaal). <paramref name="houd"/> blijft staan, ook als hij er niet bij hoort.</summary>
+    private IEnumerable<ProductGroep> GroepenVoor(int? typeId, int? houd = null)
+        => _groepenAlle.Where(g => typeId is null || g.TypeId is null || g.TypeId == typeId || g.Id == houd);
+    private string TypeAfkorting(int typeId) => _types.FirstOrDefault(t => t.Id == typeId)?.Naam ?? "";
+
+    // ---- groepen beheren (venster ✎ Groepen; wens Peter 8-12-2026) ----
+    private bool _groepenOpen, _groepPerType;
+    private string _groepFout = "";
+    private List<Keuze> _typeNamen = new();
+    private Dictionary<int, string> _groepNieuw = new();
+
+    /// <summary>De producttypes als kopjes, plus 'Zonder producttype' als er nog groepen zonder type zijn.</summary>
+    private IEnumerable<(int? Id, string Naam)> GroepSecties()
+    {
+        foreach (var t in _typeNamen) yield return (t.Id, t.Naam);
+        if (_groepenAlle.Any(g => g.TypeId is null)) yield return (null, "Zonder producttype (bij elk type te kiezen)");
+    }
+
+    private async Task OpenGroepen()
+    {
+        _groepFout = ""; _groepNieuw = new();
+        try
+        {
+            _typeNamen = await Repo.GetProducttypeNamenAsync();
+            _groepPerType = await Repo.ProductgroepenPerTypeAsync();
+            _groepenAlle = await Repo.GetProductgroepenVolledigAsync();
+        }
+        catch (Exception ex) { _groepFout = ex.Message; }
+        _groepenOpen = true;
+    }
+
+    /// <summary>Een wijziging aan de groepen uitvoeren en daarna groepen en typelijst opnieuw laden.</summary>
+    private async Task GroepActie(Func<Task> werk)
+    {
+        _groepFout = "";
+        try { await werk(); }
+        catch (Exception ex) { _groepFout = ex.Message; }
+        try
+        {
+            _groepenAlle = await Repo.GetProductgroepenVolledigAsync();
+            if (_groepFilter is int f && _groepenAlle.All(g => g.Id != f)) _groepFilter = null;
+            var id = _naam?.Id;
+            await LaadNamen();
+            if (id is int nid && _namen.FirstOrDefault(n => n.Id == nid) is { } zelfde) _naam = zelfde;
+        }
+        catch (Exception ex) { _groepFout = ex.Message; }
+    }
+
+    private Task HernoemGroep(ProductGroep g, string? naam)
+        => (naam ?? "").Trim() == g.Naam ? Task.CompletedTask : GroepActie(() => Repo.BewaarProductgroepAsync(g.Id, naam ?? "", g.TypeId));
+
+    private Task VerplaatsGroep(ProductGroep g, string? type)
+    {
+        if (!int.TryParse(type, out var t) || t == g.TypeId) return Task.CompletedTask;
+        if (g.Aantal > 0)
+        {
+            _groepFout = $"De groep {g.Naam} is in gebruik bij {g.Aantal} producttype{(g.Aantal == 1 ? "" : "s")} van zijn huidige soort; haal ze er eerst uit voor je de groep verplaatst.";
+            return Task.CompletedTask;
+        }
+        return GroepActie(() => Repo.BewaarProductgroepAsync(g.Id, g.Naam, t));
+    }
+
+    private Task SchuifGroep(List<ProductGroep> rijen, int plek, int stap)
+    {
+        var naar = plek + stap;
+        if (naar < 0 || naar >= rijen.Count) return Task.CompletedTask;
+        // de volgorde van alle groepen opnieuw nummeren, met deze twee omgewisseld
+        var alle = _groepenAlle.Select(g => g.Id).ToList();
+        var a = alle.IndexOf(rijen[plek].Id); var b = alle.IndexOf(rijen[naar].Id);
+        (alle[a], alle[b]) = (alle[b], alle[a]);
+        return GroepActie(() => Repo.ZetProductgroepVolgordeAsync(alle));
+    }
+
+    private Task WisGroep(ProductGroep g) => GroepActie(() => Repo.WisProductgroepAsync(g.Id));
+
+    private Task GroepToets(KeyboardEventArgs e, int typeId) => e.Key == "Enter" ? NieuweGroep(typeId) : Task.CompletedTask;
+
+    private async Task NieuweGroep(int typeId)
+    {
+        var naam = _groepNieuw.GetValueOrDefault(typeId, "").Trim();
+        if (naam.Length == 0) return;
+        await GroepActie(() => Repo.BewaarProductgroepAsync(null, naam, typeId));
+        if (_groepFout.Length == 0) _groepNieuw[typeId] = "";
+        StateHasChanged();
+    }
     private string GroepTitel => _groepen.Count == 0 ? "Voer ProductGroepen_MariaDB.sql uit" : "";
 
     // Filter op groep in de linkerlijst (naast het producttype).

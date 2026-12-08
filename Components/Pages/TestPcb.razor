@@ -57,7 +57,8 @@
                         <span>Groep</span>
                         <select value="@(_groepId?.ToString() ?? string.Empty)" @onchange="GroepGewijzigd">
                             <option value="">Alle</option>
-                            @foreach (var g in _groepen)
+                            @* alleen de groepen die bij de halffabricaten in de lijst horen (groepen hangen sinds 8-12-2026 aan een producttype) *@
+                            @foreach (var g in _groepen.Where(g => _namen.Any(n => n.GroepId == g.Id)))
                             {
                                 <option value="@g.Id">@g.Naam</option>
                             }

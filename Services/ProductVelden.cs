@@ -9,7 +9,8 @@ public static class ProductVelden
     public static readonly VeldTab[] Tabs =
     {
         new("Algemeen", null,
-            new Veld("Producttype", VeldType.Keuze, new[] { "ProductNameID" }, Lijst: "ProductNaam"),
+            // De keuzelijst Producttype is hier weggehaald (wens Peter 8-12-2026): een exemplaar onder een ander type hangen
+            // past niet bij zijn attributen, opbouw en historie. Het type staat in de kop en in de typelijst links.
             new Veld("Status", VeldType.Keuze, new[] { "ProductStatusID" }, Lijst: "Status"),
             new Veld("Serienummer", VeldType.Tekst, new[] { "Serienummer", "SerieNummer" }),
             new Veld("Bouwjaar", VeldType.Getal, new[] { "Bouwjaar" }) { Links = true },

@@ -16,6 +16,12 @@ public interface IProductRepository
     Task<int> NieuwProductnaamAsync(string naam, string omschrijving, int? productTypeId);
     Task BewaarProductnaamAsync(int productNameId, string naam, string omschrijving, int? productTypeId);
     Task<string?> ProductnaamInGebruikAsync(int productNameId);
+    /// <summary>
+    /// Maakt een nieuw producttype als kopie van een bestaand type: de instellingen, attributen, stuklijst, opbouw en drives
+    /// die in <paramref name="keuze"/> aan staan. Exemplaren, hun historie en het gekoppelde artikel gaan nooit mee.
+    /// Alles of niets; een naam die al bestaat geeft een InvalidOperationException met de melding.
+    /// </summary>
+    Task<ProductKopieResultaat> KopieerProductnaamAsync(int bronId, string naam, string omschrijving, ProductKopieKeuze keuze, int? door);
     Task VerwijderProductnaamAsync(int productNameId);
 
     /// <summary>De standaardattributen van een producttype (ProductNameAttributes).</summary>
@@ -73,6 +79,16 @@ public interface IProductRepository
 
     /// <summary>Indeling van halffabricaten (Motor, PCBA, Kabel …) en de koppeling naar een artikel.</summary>
     Task<List<Keuze>> GetProductgroepenAsync();
+    /// <summary>De groepen met het producttype (Half-fabricaat, Product, Machine) waar ze bij horen en hoe vaak ze gebruikt zijn.</summary>
+    Task<List<ProductGroep>> GetProductgroepenVolledigAsync();
+    /// <summary>Kan een groep aan een producttype hangen (ProductGroepenPerType_MariaDB.sql gedraaid)?</summary>
+    Task<bool> ProductgroepenPerTypeAsync();
+    /// <summary>Een groep toevoegen (id null) of wijzigen; geeft het GroepID. Dezelfde naam kan niet twee keer binnen een type.</summary>
+    Task<int> BewaarProductgroepAsync(int? id, string naam, int? typeId);
+    /// <summary>De volgorde vastleggen: de groepen in deze volgorde krijgen Volgorde 1, 2, 3 …</summary>
+    Task ZetProductgroepVolgordeAsync(IReadOnlyList<int> groepIds);
+    /// <summary>Een groep verwijderen; kan alleen als geen producttype hem gebruikt.</summary>
+    Task WisProductgroepAsync(int id);
     Task ZetProductnaamExtraAsync(int productNameId, int? groepId, int? artikelId);
     /// <summary>Stap (ProductStap-code) in Half-fabricaten tonen of weglaten voor dit halffabricaat.</summary>
     Task ZetStapZichtbaarAsync(int productNameId, string stap, bool toon);
@@ -131,6 +147,8 @@ public interface IProductRepository
     /// <summary>ProductStatusID's waarvan Status óf StatusShort gelijk is aan <paramref name="naam"/> (bijv. 'OK').</summary>
     Task<HashSet<int>> GetStatusIdsMetNaamAsync(string naam);
     Task<List<Keuze>> GetProducttypesAsync();
+    /// <summary>Producttypes met de volledige omschrijving (Half-fabricaat, Product, Machine).</summary>
+    Task<List<Keuze>> GetProducttypeNamenAsync();
     Task<List<Keuze>> GetArtikelenAsync();
     Task<List<Keuze>> GetHistorieSoortenAsync();
     Task<List<Keuze>> GetKlantenAsync();
@@ -150,6 +168,8 @@ public class GeenProductRepository : IProductRepository
     public Task<string?> ProductnaamInGebruikAsync(int productNameId)
         => Task.FromResult<string?>("Geen live database.");
     public Task VerwijderProductnaamAsync(int productNameId) => Task.CompletedTask;
+    public Task<ProductKopieResultaat> KopieerProductnaamAsync(int bronId, string naam, string omschrijving, ProductKopieKeuze keuze, int? door)
+        => Task.FromResult(new ProductKopieResultaat(0, new List<string>()));
     public Task<bool> HeeftAttribuutBronAsync() => Task.FromResult(false);
     public Task<bool> HeeftInvulFaseAsync() => Task.FromResult(false);
     public Task<List<ProductAttribuut>> GetTypeAttributenAsync(int productNameId)
@@ -179,6 +199,11 @@ public class GeenProductRepository : IProductRepository
     public Task<List<ProductGebeurtenis>> GetHistorieAsync(int productId)
         => Task.FromResult(new List<ProductGebeurtenis>());
     public Task<List<Keuze>> GetProductgroepenAsync() => Task.FromResult(new List<Keuze>());
+    public Task<List<ProductGroep>> GetProductgroepenVolledigAsync() => Task.FromResult(new List<ProductGroep>());
+    public Task<bool> ProductgroepenPerTypeAsync() => Task.FromResult(false);
+    public Task<int> BewaarProductgroepAsync(int? id, string naam, int? typeId) => Task.FromResult(0);
+    public Task ZetProductgroepVolgordeAsync(IReadOnlyList<int> groepIds) => Task.CompletedTask;
+    public Task WisProductgroepAsync(int id) => Task.CompletedTask;
     public Task ZetProductnaamExtraAsync(int productNameId, int? groepId, int? artikelId) => Task.CompletedTask;
     public Task ZetStapZichtbaarAsync(int productNameId, string stap, bool toon) => Task.CompletedTask;
     public Task<HashSet<string>> GetTechniekenAsync(int productNameId) => Task.FromResult(new HashSet<string>());
@@ -210,6 +235,7 @@ public class GeenProductRepository : IProductRepository
     public Task<List<Keuze>> GetStatussenAsync() => Task.FromResult(new List<Keuze>());
     public Task<HashSet<int>> GetStatusIdsMetNaamAsync(string naam) => Task.FromResult(new HashSet<int>());
     public Task<List<Keuze>> GetProducttypesAsync() => Task.FromResult(new List<Keuze>());
+    public Task<List<Keuze>> GetProducttypeNamenAsync() => Task.FromResult(new List<Keuze>());
     public Task<List<Keuze>> GetArtikelenAsync() => Task.FromResult(new List<Keuze>());
     public Task<List<Keuze>> GetHistorieSoortenAsync() => Task.FromResult(new List<Keuze>());
     public Task<List<Keuze>> GetKlantenAsync() => Task.FromResult(new List<Keuze>());
@@ -423,6 +449,105 @@ public class MySqlProductRepository : IProductRepository
         return lijst;
     }
 
+    // Kolom ProductGroepen.ProductTypeID (groepen per producttype) aanwezig? Alleen 'ja' onthouden.
+    private bool _groepPerType;
+    private async Task<bool> HeeftGroepTypeAsync(MySqlConnection cn)
+    {
+        if (_groepPerType) return true;
+        await using var cmd = new MySqlCommand(
+            "SELECT COUNT(*) FROM information_schema.columns " +
+            "WHERE table_schema = DATABASE() AND table_name = 'ProductGroepen' AND column_name = 'ProductTypeID'", cn);
+        return _groepPerType = Convert.ToInt32(await cmd.ExecuteScalarAsync()) == 1;
+    }
+
+    private const string GroepScript = "voer ProductGroepenPerType_MariaDB.sql uit.";
+
+    public async Task<bool> ProductgroepenPerTypeAsync()
+    {
+        await using var cn = await OpenAsync();
+        return await HeeftExtraAsync(cn) && await HeeftGroepTypeAsync(cn);
+    }
+
+    public async Task<List<ProductGroep>> GetProductgroepenVolledigAsync()
+    {
+        var lijst = new List<ProductGroep>();
+        await using var cn = await OpenAsync();
+        if (!await HeeftExtraAsync(cn)) return lijst;
+        var perType = await HeeftGroepTypeAsync(cn);
+        await using var cmd = new MySqlCommand(
+            "SELECT g.`GroepID`, g.`Naam`, g.`Volgorde`, " + (perType ? "g.`ProductTypeID`" : "NULL") + ", " +
+            "       (SELECT COUNT(*) FROM `ProductNameExtra` x WHERE x.`GroepID` = g.`GroepID`) " +
+            "  FROM `ProductGroepen` g ORDER BY g.`Volgorde`, g.`Naam`", cn);
+        await using var r = await cmd.ExecuteReaderAsync();
+        while (await r.ReadAsync())
+            lijst.Add(new ProductGroep(r.GetInt32(0), r.GetString(1), r.GetInt32(2), r.IsDBNull(3) ? null : Convert.ToInt32(r.GetValue(3)), Convert.ToInt32(r.GetValue(4))));
+        return lijst;
+    }
+
+    public async Task<int> BewaarProductgroepAsync(int? id, string naam, int? typeId)
+    {
+        naam = (naam ?? "").Trim();
+        if (naam.Length == 0) throw new InvalidOperationException("Geef de groep een naam.");
+        if (naam.Length > 40) throw new InvalidOperationException("De naam van een groep is hooguit 40 tekens.");
+        await using var cn = await OpenAsync();
+        if (!await HeeftExtraAsync(cn)) throw new InvalidOperationException("De tabel ProductGroepen ontbreekt nog: voer ProductGroepen_MariaDB.sql uit.");
+        if (!await HeeftGroepTypeAsync(cn)) throw new InvalidOperationException("Groepen per producttype staan nog niet in de database: " + GroepScript);
+        await using (var dubbel = new MySqlCommand(
+            "SELECT COUNT(*) FROM `ProductGroepen` WHERE `Naam` = @n AND `ProductTypeID` <=> @t AND `GroepID` <> @id", cn))
+        {
+            dubbel.Parameters.AddWithValue("@n", naam);
+            dubbel.Parameters.AddWithValue("@t", (object?)typeId ?? DBNull.Value);
+            dubbel.Parameters.AddWithValue("@id", id ?? 0);
+            if (Convert.ToInt32(await dubbel.ExecuteScalarAsync()) > 0)
+                throw new InvalidOperationException($"De groep {naam} bestaat al bij dit producttype.");
+        }
+        if (id is int bestaand)
+        {
+            await using var cmd = new MySqlCommand("UPDATE `ProductGroepen` SET `Naam` = @n, `ProductTypeID` = @t WHERE `GroepID` = @id", cn);
+            cmd.Parameters.AddWithValue("@n", naam);
+            cmd.Parameters.AddWithValue("@t", (object?)typeId ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@id", bestaand);
+            await cmd.ExecuteNonQueryAsync();
+            return bestaand;
+        }
+        await using var nieuw = new MySqlCommand(
+            "INSERT INTO `ProductGroepen` (`Naam`, `ProductTypeID`, `Volgorde`) " +
+            "SELECT @n, @t, COALESCE(MAX(`Volgorde`), 0) + 1 FROM `ProductGroepen`; SELECT LAST_INSERT_ID();", cn);
+        nieuw.Parameters.AddWithValue("@n", naam);
+        nieuw.Parameters.AddWithValue("@t", (object?)typeId ?? DBNull.Value);
+        return Convert.ToInt32(await nieuw.ExecuteScalarAsync());
+    }
+
+    public async Task ZetProductgroepVolgordeAsync(IReadOnlyList<int> groepIds)
+    {
+        await using var cn = await OpenAsync();
+        if (!await HeeftExtraAsync(cn)) return;
+        await using var tx = await cn.BeginTransactionAsync();
+        for (var i = 0; i < groepIds.Count; i++)
+        {
+            await using var cmd = new MySqlCommand("UPDATE `ProductGroepen` SET `Volgorde` = @v WHERE `GroepID` = @id", cn, tx);
+            cmd.Parameters.AddWithValue("@v", i + 1);
+            cmd.Parameters.AddWithValue("@id", groepIds[i]);
+            await cmd.ExecuteNonQueryAsync();
+        }
+        await tx.CommitAsync();
+    }
+
+    public async Task WisProductgroepAsync(int id)
+    {
+        await using var cn = await OpenAsync();
+        if (!await HeeftExtraAsync(cn)) return;
+        await using (var tel = new MySqlCommand("SELECT COUNT(*) FROM `ProductNameExtra` WHERE `GroepID` = @id", cn))
+        {
+            tel.Parameters.AddWithValue("@id", id);
+            var n = Convert.ToInt32(await tel.ExecuteScalarAsync());
+            if (n > 0) throw new InvalidOperationException($"Deze groep is nog in gebruik bij {n} producttype{(n == 1 ? "" : "s")}; haal ze er eerst uit.");
+        }
+        await using var cmd = new MySqlCommand("DELETE FROM `ProductGroepen` WHERE `GroepID` = @id", cn);
+        cmd.Parameters.AddWithValue("@id", id);
+        await cmd.ExecuteNonQueryAsync();
+    }
+
     public async Task ZetProductnaamExtraAsync(int productNameId, int? groepId, int? artikelId)
     {
         await using var cn = await OpenAsync();
@@ -511,6 +636,207 @@ public class MySqlProductRepository : IProductRepository
             "DELETE FROM `ProductNames` WHERE `ProductNameID` = @id", cn);
         cmd.Parameters.AddWithValue("@id", productNameId);
         await cmd.ExecuteNonQueryAsync();
+    }
+
+    // ============================================================
+    //  Een producttype kopiëren (wens Peter 8-12-2026)
+    // ============================================================
+    public async Task<ProductKopieResultaat> KopieerProductnaamAsync(int bronId, string naam, string omschrijving,
+                                                                     ProductKopieKeuze keuze, int? door)
+    {
+        naam = (naam ?? "").Trim();
+        if (naam.Length == 0) throw new InvalidOperationException("Vul een naam in.");
+
+        await using var cn = await OpenAsync();
+
+        // De meeste tabellen komen uit een eigen script; wat er niet is, wordt overgeslagen.
+        var tabellen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        await using (var c = new MySqlCommand(
+            "SELECT table_name FROM information_schema.tables WHERE table_schema = DATABASE() " +
+            "AND (table_name LIKE 'Product%' OR table_name LIKE 'Drive%')", cn))
+        await using (var r = await c.ExecuteReaderAsync())
+            while (await r.ReadAsync()) tabellen.Add(r.GetString(0));
+
+        var overgenomen = new List<string>();
+        await using var tx = await cn.BeginTransactionAsync();
+        try
+        {
+            await using (var dubbel = new MySqlCommand("SELECT COUNT(*) FROM `ProductNames` WHERE `ProductName` = @n", cn, tx))
+            {
+                dubbel.Parameters.AddWithValue("@n", naam);
+                if (Convert.ToInt32(await dubbel.ExecuteScalarAsync()) > 0)
+                    throw new InvalidOperationException($"Er is al een producttype '{naam}'.");
+            }
+
+            int nieuw;
+            await using (var maak = new MySqlCommand(
+                "INSERT INTO `ProductNames` (`ProductTypeID`, `ProductName`, `Omschrijving`) " +
+                "SELECT `ProductTypeID`, @n, @o FROM `ProductNames` WHERE `ProductNameID` = @bron", cn, tx))
+            {
+                maak.Parameters.AddWithValue("@n", naam);
+                maak.Parameters.AddWithValue("@o", omschrijving ?? "");
+                maak.Parameters.AddWithValue("@bron", bronId);
+                if (await maak.ExecuteNonQueryAsync() == 0)
+                    throw new InvalidOperationException("Het producttype om te kopiëren bestaat niet meer.");
+                nieuw = (int)maak.LastInsertedId;
+            }
+
+            // Wat elke gekopieerde regel krijgt: het nieuwe type, en wie het wanneer heeft toegevoegd.
+            void Eigen(Dictionary<string, object?> rij)
+            {
+                if (rij.ContainsKey("ProductNameID")) rij["ProductNameID"] = nieuw;
+                if (rij.ContainsKey("AddedBy")) rij["AddedBy"] = door;
+                if (rij.ContainsKey("AddedAt")) rij["AddedAt"] = DateTime.Now;
+            }
+            void Meld(int aantal, string een, string meer) { if (aantal > 0) overgenomen.Add($"{aantal} {(aantal == 1 ? een : meer)}"); }
+            const string VanBron = " WHERE `ProductNameID` = @bron";
+
+            // De opbouw eerst: attributen, stuklijst en de vaste stappen verwijzen naar een fase (een stap op het bovenste niveau).
+            var stappen = new Dictionary<int, int>();          // oude OpbouwStapID -> nieuwe
+            object? NieuweStap(object? oud) => oud is null ? null : stappen.TryGetValue(Convert.ToInt32(oud), out var n) ? n : null;
+            bool ZetFase(Dictionary<string, object?> rij)
+            {
+                Eigen(rij);
+                if (rij.ContainsKey("FaseStapID")) rij["FaseStapID"] = NieuweStap(rij["FaseStapID"]);
+                return true;
+            }
+
+            if (keuze.Opbouw && tabellen.Contains("ProductOpbouwStappen"))
+            {
+                var ouders = new Dictionary<int, int>();       // oude stap -> oude stap erboven
+                stappen = await KopieerRijenAsync(cn, tx, "ProductOpbouwStappen", "OpbouwStapID",
+                    "SELECT * FROM `ProductOpbouwStappen`" + VanBron + " ORDER BY `OpbouwStapID`", bronId, rij =>
+                    {
+                        Eigen(rij);
+                        if (rij.TryGetValue("ParentStapID", out var ouder) && ouder is not null)
+                            ouders[Convert.ToInt32(rij["OpbouwStapID"])] = Convert.ToInt32(ouder);
+                        // de boom komt hierna, als alle stappen hun nieuwe nummer hebben; de oude fasetabel doet niet meer mee
+                        foreach (var k in new[] { "ParentStapID", "FaseID", "OudFaseID" })
+                            if (rij.ContainsKey(k)) rij[k] = null;
+                        return true;
+                    });
+                foreach (var (kind, ouder) in ouders)
+                {
+                    if (!stappen.TryGetValue(kind, out var nieuwKind) || !stappen.TryGetValue(ouder, out var nieuwOuder)) continue;
+                    await using var hang = new MySqlCommand(
+                        "UPDATE `ProductOpbouwStappen` SET `ParentStapID` = @o WHERE `OpbouwStapID` = @k", cn, tx);
+                    hang.Parameters.AddWithValue("@o", nieuwOuder);
+                    hang.Parameters.AddWithValue("@k", nieuwKind);
+                    await hang.ExecuteNonQueryAsync();
+                }
+                Meld(stappen.Count, "opbouwstap", "opbouwstappen");
+
+                // een regel die bij een stap hoort gaat alleen mee als die stap er is
+                bool BijStap(Dictionary<string, object?> rij, string kolom, bool verplicht)
+                {
+                    Eigen(rij);
+                    var oud = rij.TryGetValue(kolom, out var w) ? w : null;
+                    var stap = NieuweStap(oud);
+                    if (stap is null && (verplicht || oud is not null)) return false;
+                    rij[kolom] = stap;
+                    return true;
+                }
+                if (tabellen.Contains("ProductOpbouwControlepunten"))
+                    Meld((await KopieerRijenAsync(cn, tx, "ProductOpbouwControlepunten", "ControlepuntID",
+                        "SELECT c.* FROM `ProductOpbouwControlepunten` c JOIN `ProductOpbouwStappen` s ON s.`OpbouwStapID` = c.`OpbouwStapID` " +
+                        "WHERE s.`ProductNameID` = @bron ORDER BY c.`ControlepuntID`", bronId,
+                        rij => BijStap(rij, "OpbouwStapID", true))).Count, "controlepunt", "controlepunten");
+                if (tabellen.Contains("ProductOpbouwOnderdelen"))
+                    Meld((await KopieerRijenAsync(cn, tx, "ProductOpbouwOnderdelen", "OpbouwOnderdeelID",
+                        "SELECT * FROM `ProductOpbouwOnderdelen`" + VanBron + " ORDER BY `OpbouwOnderdeelID`", bronId,
+                        rij => BijStap(rij, "OpbouwStapID", false))).Count, "onderdeel in de opbouw", "onderdelen in de opbouw");
+                // in welke fase de vaste stappen (uitlezen, programmeren, testen…) vallen
+                if (tabellen.Contains("ProductStapFases"))
+                    await KopieerRijenAsync(cn, tx, "ProductStapFases", null,
+                        "SELECT * FROM `ProductStapFases`" + VanBron, bronId, rij => BijStap(rij, "FaseStapID", true));
+            }
+
+            if (keuze.Instellingen)
+            {
+                if (tabellen.Contains("ProductNameExtra"))
+                    await KopieerRijenAsync(cn, tx, "ProductNameExtra", null, "SELECT * FROM `ProductNameExtra`" + VanBron, bronId, rij =>
+                    {
+                        Eigen(rij);
+                        if (rij.ContainsKey("ArtikelID")) rij["ArtikelID"] = null;      // de kopie is een ander artikel
+                        return true;
+                    });
+                if (tabellen.Contains("ProductTechnieken"))
+                    await KopieerRijenAsync(cn, tx, "ProductTechnieken", "ProductTechniekID",
+                        "SELECT * FROM `ProductTechnieken`" + VanBron + " ORDER BY `ProductTechniekID`", bronId, rij => { Eigen(rij); return true; });
+                overgenomen.Insert(0, "de instellingen");
+            }
+
+            if (keuze.Attributen && tabellen.Contains("ProductNameAttributes"))
+                Meld((await KopieerRijenAsync(cn, tx, "ProductNameAttributes", "ProductNameAttributeID",
+                    "SELECT * FROM `ProductNameAttributes`" + VanBron + " ORDER BY `ProductNameAttributeID`", bronId, ZetFase)).Count,
+                    "attribuut", "attributen");
+
+            if (keuze.Stuklijst && tabellen.Contains("ProductSamenstelling"))
+                Meld((await KopieerRijenAsync(cn, tx, "ProductSamenstelling", "SamenstellingID",
+                    "SELECT * FROM `ProductSamenstelling`" + VanBron + " ORDER BY `SamenstellingID`", bronId, ZetFase)).Count,
+                    "regel in de stuklijst", "regels in de stuklijst");
+
+            if (keuze.Drives)
+            {
+                if (tabellen.Contains("DrivePosities"))
+                    Meld((await KopieerRijenAsync(cn, tx, "DrivePosities", "DrivePositieID",
+                        "SELECT * FROM `DrivePosities`" + VanBron + " ORDER BY `DrivePositieID`", bronId, rij => { Eigen(rij); return true; })).Count,
+                        "drive-positie", "drive-posities");
+                if (tabellen.Contains("DriveParameters"))
+                    Meld((await KopieerRijenAsync(cn, tx, "DriveParameters", "DriveParameterID",
+                        "SELECT * FROM `DriveParameters`" + VanBron + " ORDER BY `DriveParameterID`", bronId, rij => { Eigen(rij); return true; })).Count,
+                        "parameterset", "parametersets");
+            }
+
+            await tx.CommitAsync();
+            return new ProductKopieResultaat(nieuw, overgenomen);
+        }
+        catch
+        {
+            try { await tx.RollbackAsync(); } catch { /* de verbinding is al weg: dan is er ook niets vastgelegd */ }
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// Kopieert de regels van <paramref name="selectie"/> (met @bron) naar dezelfde tabel. <paramref name="pasAan"/> zet per
+    /// regel de nieuwe verwijzingen en geeft false voor een regel die niet mee moet. De sleutelkolom (auto-nummer) en
+    /// last_updated worden niet overgenomen. Geeft per oude sleutel de nieuwe; zonder sleutelkolom een teller.
+    /// </summary>
+    private static async Task<Dictionary<int, int>> KopieerRijenAsync(MySqlConnection cn, MySqlTransaction tx, string tabel,
+        string? sleutel, string selectie, int bronId, Func<Dictionary<string, object?>, bool> pasAan)
+    {
+        var rijen = new List<Dictionary<string, object?>>();
+        await using (var lees = new MySqlCommand(selectie, cn, tx))
+        {
+            lees.Parameters.AddWithValue("@bron", bronId);
+            await using var r = await lees.ExecuteReaderAsync();
+            while (await r.ReadAsync())
+            {
+                var rij = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase);
+                for (var i = 0; i < r.FieldCount; i++) rij[r.GetName(i)] = r.IsDBNull(i) ? null : r.GetValue(i);
+                rijen.Add(rij);
+            }
+        }
+
+        var nummers = new Dictionary<int, int>();
+        var teller = 0;
+        foreach (var rij in rijen)
+        {
+            var oud = sleutel is null ? ++teller : Convert.ToInt32(rij[sleutel]);
+            if (!pasAan(rij)) continue;
+            if (sleutel is not null) rij.Remove(sleutel);
+            rij.Remove("last_updated");
+
+            var kolommen = rij.Keys.ToList();
+            await using var voegToe = new MySqlCommand(
+                $"INSERT INTO `{tabel}` ({string.Join(", ", kolommen.Select(k => $"`{k}`"))}) " +
+                $"VALUES ({string.Join(", ", kolommen.Select((_, i) => "@p" + i))})", cn, tx);
+            for (var i = 0; i < kolommen.Count; i++) voegToe.Parameters.AddWithValue("@p" + i, rij[kolommen[i]] ?? DBNull.Value);
+            await voegToe.ExecuteNonQueryAsync();
+            nummers[oud] = sleutel is null ? oud : (int)voegToe.LastInsertedId;
+        }
+        return nummers;
     }
 
     // ============================================================

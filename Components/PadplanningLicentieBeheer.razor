@@ -75,7 +75,7 @@ else
                         {
                             var st = S.Staat(m, DateTime.Today);
                             <button type="button" class="pp-knoop pp-machine @(Is("m", m.Id) ? "aan" : "")" title="@st.Tekst" @onclick='() => Kies("m", m.Id)'>
-                                <span class="pp-stip @st.Kleur"></span>@m.Naam
+                                <span class="pp-stip @st.Kleur"></span>@m.Naam@if (st.OpenVervanging) { <span class="cs-zacht"> · nieuwe aanvraag</span> }
                             </button>
                         }
                     }
@@ -95,10 +95,15 @@ else
                     <div class="lc-kaartkop"><h3>@machine.Naam</h3></div>
                     <p class="cs-zacht">@klant?.Naam · @project?.Naam · @project?.Locatie</p>
                     <p class="pp-staat"><span class="pp-stip @staat.Kleur"></span> @staat.Tekst</p>
+                    @if (staat.OpenVervanging)
+                    {
+                        <p class="lc-info let-op">Van deze machine is een nieuwe aanvraag ingenomen, maar de licentie voor de nieuwe pc is nog niet uitgegeven. De licentie hieronder hoort bij de vorige aanvraag en werkt alleen nog zolang de klant de oude MPR PathPlanning draait.</p>
+                    }
                     <dl class="lc-velden">
                         <dt>Integrator</dt><dd>@project?.Integrator</dd>
                         <dt>Machine ID</dt><dd class="lc-mono">@(pc?.Vingerafdruk ?? "—")</dd>
                         <dt>Pc</dt><dd>@(pc is null ? "—" : pc.Computernaam + (pc.Vm ? " (virtueel)" : ""))</dd>
+                        <dt>Hardware</dt><dd>@(pc is null ? "—" : HardwareTekst(pc))</dd>
                         <dt>Laatste aanvraag</dt>
                         <dd>@(aanvragen.Count == 0 ? "—" : $"{aanvragen[0].Ontvangen:d-M-yyyy HH:mm} · applicatie {aanvragen[0].AppVersie} ({aanvragen.Count} in totaal)")</dd>
                         @if (S.Hardware.Count(h => h.MachineRef == machine.Id && !h.Actief) is > 0 and var oud)
@@ -117,15 +122,16 @@ else
                     @if (S.LicentiesVan(machine.Id) is { Count: > 0 } lics)
                     {
                         <table class="cs-tabel">
-                            <thead><tr><th>Soort</th><th>Uitgegeven</th><th>Geldig tot</th><th>Status</th><th>Door</th><th>Pc</th><th></th></tr></thead>
+                            <thead><tr><th>Soort</th><th>Formaat</th><th>Uitgegeven</th><th>Geldig tot</th><th>Status</th><th>Door</th><th>Pc</th><th></th></tr></thead>
                             <tbody>
                                 @foreach (var l in lics)
                                 {
                                     <tr @key="l.Id" class="@(l.Actief ? "" : "cs-vervallen")">
                                         <td>@(l.Type == "Full" ? "Volledig" : "Proef")</td>
+                                        <td>@l.FormaatTekst</td>
                                         <td class="wk-smal">@l.Uitgegeven.ToString("d-M-yyyy")</td>
                                         <td class="wk-smal">@(l.GeldigTot?.ToString("d-M-yyyy") ?? "—")</td>
-                                        <td><span class="stand-chip @StatusKleur(l.Status)">@StatusNaam(l.Status)</span></td>
+                                        <td><span class="stand-chip @StatusKleur(l.Status)">@StatusNaam(l.Status)@(OpVervangenPc(l) ? " (pc vervangen)" : "")</span></td>
                                         <td class="cs-zacht">@l.Door</td>
                                         <td class="cs-zacht">@S.Pc(l.HardwareId)?.Computernaam</td>
                                         <td class="pp-rijknoppen">
@@ -198,6 +204,7 @@ else
                 <dl class="lc-velden">
                     <dt>Machine ID</dt><dd class="lc-mono">@a.Vingerafdruk</dd>
                     <dt>Pc</dt><dd>@a.Computernaam · @a.OsVersie</dd>
+                    <dt>Hardware</dt><dd>@HardwareTekst(a.Onderdelen.Select(o => o.Naam), a.OnboardMacAantal)</dd>
                     <dt>Applicatie</dt><dd>@a.AppVersie (ini @a.IniVersie)</dd>
                     @if (a.Opmerking.Length > 0) { <dt>Opmerking</dt><dd>@a.Opmerking</dd> }
                 </dl>
@@ -205,6 +212,7 @@ else
                 {
                     <p class="lc-info @(w.Rood ? "pp-rood" : "let-op")">@w.Tekst</p>
                 }
+                @if (!Pp.Formaat2Aanwezig) { <p class="lc-info pp-rood">@PadplanningLicenties.ScriptNodig</p> }
                 @if (bm is not null)
                 {
                     var bp = S.Project(bm.ProjectId);
@@ -264,7 +272,7 @@ else
                 }
                 <details class="pp-details"><summary class="uitleg">Het hele aanvraagbestand</summary><pre class="pp-json">@a.Json</pre></details>
                 <div class="cs-knoppen">
-                    <button type="button" class="primair" disabled="@_bezig" @onclick="NeemIn">Innemen en licentie uitgeven</button>
+                    <button type="button" class="primair" disabled="@(_bezig || !Pp.Formaat2Aanwezig)" @onclick="NeemIn">Innemen en licentie uitgeven</button>
                     <button type="button" class="klein" disabled="@_bezig" @onclick="() => { _aanvraag = null; _plak = string.Empty; _invoerNr++; }">Annuleren</button>
                 </div>
             }
@@ -284,19 +292,20 @@ else
                 <button type="button" class="klein" @onclick="NaarCsv">Naar CSV</button>
             </div>
             <table class="cs-tabel lc-tabel">
-                <thead><tr><th>Klant</th><th>Project</th><th>Machine</th><th>Locatie</th><th>Integrator</th><th>Licentie</th><th>Geldig tot</th><th>Dagen</th><th>Machine ID</th><th>Pc</th></tr></thead>
+                <thead><tr><th>Klant</th><th>Project</th><th>Machine</th><th>Locatie</th><th>Integrator</th><th>Licentie</th><th>Formaat</th><th>Geldig tot</th><th>Dagen</th><th>Machine ID</th><th>Pc</th></tr></thead>
                 <tbody>
                     @foreach (var x in Rapport())
                     {
                         <tr @key="x.M.Id" @onclick='() => { _tab = "klanten"; _zoek = string.Empty; Kies("m", x.M.Id); }'>
                             <td>@x.K?.Naam</td><td>@x.P?.Naam</td><td>@x.M.Naam</td><td>@x.P?.Locatie</td><td>@x.P?.Integrator</td>
                             <td class="wk-smal"><span class="pp-stip @x.St.Kleur"></span>@(x.St.Soort == "Full" ? "Volledig" : x.St.Soort == "Trial" ? "Proef" : "Geen")</td>
+                            <td>@x.St.Formaat@(x.St.OpenVervanging ? " · nieuwe aanvraag" : "")</td>
                             <td class="wk-smal">@(x.St.GeldigTot?.ToString("d-M-yyyy") ?? "")</td>
                             <td class="wk-smal">@x.St.DagenOver</td>
                             <td class="lc-mono">@x.Pc?.Vingerafdruk</td><td>@x.Pc?.Computernaam</td>
                         </tr>
                     }
-                    @if (!Rapport().Any()) { <tr><td colspan="10" class="cs-zacht">Geen machines bij deze filters.</td></tr> }
+                    @if (!Rapport().Any()) { <tr><td colspan="11" class="cs-zacht">Geen machines bij deze filters.</td></tr> }
                 </tbody>
             </table>
         </section>
@@ -409,8 +418,9 @@ else
     var up = S.Project(um.ProjectId);
     var upc = S.ActievePc(um.Id);
     var actieveSleutels = S.Sleutels.Where(k => k.Actief).ToList();
-    var probleem = u.Klaar is null ? PadplanningLicenties.UitgifteProbleem(S, um.Id, u.Type, u.Type == "Trial" ? u.GeldigTot : null, u.SleutelId, DateTime.Today) : null;
-    var vervangt = u.Klaar is null ? PadplanningLicenties.WordtVervangen(S, um.Id, u.Type) : null;
+    var probleem = u.Klaar is null ? PadplanningLicenties.UitgifteProbleem(S, um.Id, u.Type, u.Type == "Trial" ? u.GeldigTot : null, u.SleutelId, DateTime.Today, u.Onderdelen, u.Vereist) : null;
+    var vervangt = u.Klaar is null ? PadplanningLicenties.WordtVervangen(S, um.Id, u.Type) : new();
+    var heeft = upc?.Onderdelen.Select(o => o.Naam).ToList() ?? new();
     <div class="cmdk-overlay midden">
         <div class="factuurvenster cs-venster lc-venster">
             <header class="bijlagekop"><h2>Licentie uitgeven · @um.Naam</h2></header>
@@ -421,6 +431,7 @@ else
                     <p class="lc-info goed">De licentie is ondertekend, met de publieke sleutel gecontroleerd en bewaard.</p>
                     <dl class="lc-velden">
                         <dt>Soort</dt><dd>@(klaar.Type == "Full" ? "Volledig" : $"Proef tot {klaar.GeldigTot:d-M-yyyy}")</dd>
+                        <dt>Hardware</dt><dd>@klaar.FormaatTekst</dd>
                         <dt>Licentie</dt><dd class="lc-mono">@klaar.LicentieId</dd>
                     </dl>
                     <div class="cs-knoppen">
@@ -454,6 +465,26 @@ else
                                 @foreach (var k in actieveSleutels) { <option value="@k.Id">@k.Id</option> }
                             </select></label>
                     }
+                    @if (heeft.Count > 0)
+                    {
+                        <h3 class="pp-tussenkop">Hardware waar de licentie aan hangt</h3>
+                        <div class="pp-keuze">
+                            @foreach (var code in heeft)
+                            {
+                                <label class="vink"><input type="checkbox" checked="@u.Onderdelen.Contains(code)" @onchange="e => ZetOnderdeel(u, code, e.Value is true)" />
+                                    @PadplanningLicenties.OnderdeelNaam(code)@(code == "Mac" && upc!.OnboardMacAantal > 0 ? $" ({upc.OnboardMacAantal})" : "")</label>
+                            }
+                        </div>
+                        <label class="cs-veld"><span>Hoeveel daarvan moeten kloppen op de pc</span>
+                            <select value="@u.Vereist" @onchange="e => u.Vereist = int.TryParse((string?)e.Value, out var n) ? n : 1">
+                                @for (var n = 1; n <= Math.Max(1, u.Onderdelen.Count); n++) { var nn = n; <option value="@nn">@nn van @u.Onderdelen.Count</option> }
+                            </select></label>
+                        @if (PadplanningLicenties.UitgifteWaarschuwing(u.Onderdelen.Count, u.Vereist) is { } let) { <p class="lc-info let-op">@let</p> }
+                        @foreach (var code in PadplanningLicenties.OnderdeelVolgorde.Where(c => !heeft.Contains(c)))
+                        {
+                            <p class="cs-zacht">Deze pc meldt geen @PadplanningLicenties.OnderdeelNaam(code); dat kan niet meetellen.</p>
+                        }
+                    }
                     <h3 class="pp-tussenkop">Dit komt in de licentie</h3>
                     <dl class="lc-velden">
                         <dt>Integrator</dt><dd>@up?.Integrator</dd>
@@ -461,15 +492,17 @@ else
                         <dt>Locatie</dt><dd>@up?.Locatie</dd>
                         <dt>Machine ID</dt><dd class="lc-mono">@upc?.Vingerafdruk</dd>
                         <dt>Pc</dt><dd>@upc?.Computernaam</dd>
+                        <dt>Hardware</dt><dd>@(u.Onderdelen.Count == 0 ? "—" : $"{u.Vereist} van {u.Onderdelen.Count} ({PadplanningLicenties.OnderdelenTekst(u.Onderdelen)})")</dd>
                         <dt>Soort</dt><dd>@(u.Type == "Full" ? "Full, zonder einddatum" : $"Trial tot {u.GeldigTot:yyyy-MM-dd}")</dd>
                         <dt>Sleutel</dt><dd class="lc-mono">@u.SleutelId</dd>
                     </dl>
                     <p class="cs-zacht">Klopt een naam niet? Sluit dit venster en pas eerst het project of de machine aan: een ondertekende licentie verandert niet meer.</p>
                     @if (upc is { Vm: true }) { <p class="lc-info pp-rood">Deze pc is een virtuele pc; een licentie werkt daar niet.</p> }
-                    @if (vervangt is not null)
+                    @if (vervangt.Count > 0)
                     {
                         <label class="vink lc-info let-op"><input type="checkbox" checked="@u.Vervang" @onchange="e => u.Vervang = e.Value is true" />
-                            Op deze pc is al een actieve @(u.Type == "Full" ? "volledige licentie" : "proeflicentie") van @vervangt.Uitgegeven.ToString("d-M-yyyy"). Die wordt hiermee vervangen (Superseded).</label>
+                            Hiermee @(vervangt.Count == 1 ? "wordt" : "worden") vervangen (Superseded):
+                            @string.Join("; ", vervangt.Select(l => $"de {(l.Type == "Full" ? "volledige licentie" : "proeflicentie")} van {l.Uitgegeven:d-M-yyyy}{(l.Formaat1 ? " (formaat 1)" : "")}{(OpVervangenPc(l) ? $" op de vervangen pc {S.Pc(l.HardwareId)?.Computernaam}" : "")}")).</label>
                     }
                     @if (!Pp.SleutelInInstellingen(u.SleutelId))
                     {
@@ -480,7 +513,7 @@ else
                     @if (probleem is not null) { <p class="lc-info let-op">@probleem</p> }
                     @if (u.Fout.Length > 0) { <p class="lc-info pp-rood">@u.Fout</p> }
                     <div class="cs-knoppen">
-                        <button type="button" class="primair" disabled="@(_bezig || probleem is not null || (_wachtwoord.Length == 0 && !Pp.SleutelInInstellingen(u.SleutelId)) || (vervangt is not null && !u.Vervang))" @onclick="GeefUit">Licentie ondertekenen</button>
+                        <button type="button" class="primair" disabled="@(_bezig || probleem is not null || (_wachtwoord.Length == 0 && !Pp.SleutelInInstellingen(u.SleutelId)) || (vervangt.Count > 0 && !u.Vervang))" @onclick="GeefUit">Licentie ondertekenen</button>
                         <button type="button" class="klein" disabled="@_bezig" @onclick="() => _uit = null">Annuleren</button>
                     </div>
                 }
@@ -498,7 +531,8 @@ else
             <div class="factuurvenster-inhoud">
                 <dl class="lc-velden">
                     <dt>Licentie</dt><dd class="lc-mono">@d.LicentieId</dd>
-                    <dt>Status</dt><dd>@StatusNaam(d.Status)</dd>
+                    <dt>Status</dt><dd>@StatusNaam(d.Status)@(OpVervangenPc(d) ? " (pc vervangen)" : "")</dd>
+                    <dt>Formaat</dt><dd>@d.FormaatTekst</dd>
                     <dt>Sleutel</dt><dd class="lc-mono">@d.SleutelId</dd>
                     <dt>SHA-256</dt><dd class="lc-mono pp-breek">@d.Sha256</dd>
                     <dt>Handtekening</dt><dd class="lc-mono pp-breek">@d.Handtekening</dd>
@@ -615,6 +649,18 @@ else
 
     private int Verloopt(int dagen) => S.Machines.Count(m => S.Staat(m, DateTime.Today) is { Soort: "Trial", DagenOver: int d } && d <= dagen);
 
+    /// <summary>Een actieve licentie die nog op een vervangen pc van de machine staat.</summary>
+    private bool OpVervangenPc(PpLicentie l) => l.Actief && S.Pc(l.HardwareId) is { Actief: false };
+
+    private static string HardwareTekst(IEnumerable<string> codes, int poorten)
+    {
+        var lijst = codes.ToList();
+        return lijst.Count == 0 ? "geen onderdelen bekend"
+            : string.Join(", ", PadplanningLicenties.OnderdeelVolgorde.Where(lijst.Contains).Select(c => PadplanningLicenties.OnderdeelNaam(c) + (c == "Mac" && poorten > 0 ? $" ({poorten})" : "")));
+    }
+    private static string HardwareTekst(PpHardware pc)
+        => pc.Versie < 3 ? "alleen een aanvraag in formaat 1 bekend (nieuwe aanvraag nodig voor een licentie)" : HardwareTekst(pc.Onderdelen.Select(o => o.Naam), pc.OnboardMacAantal);
+
     private static string StatusNaam(string s) => s switch { "Active" => "actief", "Superseded" => "vervangen", "Revoked" => "ingetrokken", "Retired" => "ingetrokken", _ => s };
     private static string StatusKleur(string s) => s switch { "Active" => "s-groen", "Revoked" or "Retired" => "s-rood", _ => "s-grijs" };
 
@@ -674,7 +720,7 @@ else
         if (_vraag is not { } v) return;
         var gelukt = await Doe(v.Werk);
         _vraag = null;
-        if (gelukt) Meld(v.Klaar);
+        if (gelukt && v.Klaar.Length > 0) Meld(v.Klaar);
     }
 
     // ------------------------------------------------------------------ aanvraag
@@ -707,6 +753,11 @@ else
                 KlantId = klant?.Id, NieuweKlant = klant is null ? a.Integrator : "", ProjectId = project?.Id, NieuwProject = a.Locatie,
                 Locatie = a.Locatie, Integrator = a.Integrator, MachineNaam = a.MachineNaam,
             };
+            // de eerste formaat 2-aanvraag van een bekende pc heeft een nieuwe Machine ID: de machine alvast voorkiezen
+            if (PadplanningLicenties.Voorstel(a, S) is { } vm && S.Project(vm.ProjectId) is { } vp)
+            {
+                _in.KlantId = vp.KlantId; _in.NieuweKlant = ""; _in.ProjectId = vp.Id; _in.MachineId = vm.Id;
+            }
             _aanvraag = a;
             _melding = null;
         }
@@ -736,6 +787,15 @@ else
         public DateTime? GeldigTot;
         public bool Vervang;
         public PpLicentie? Klaar;
+        // formaat 2: de aangevinkte onderdelen en hoeveel ervan moeten kloppen
+        public HashSet<string> Onderdelen = new();
+        public int Vereist;
+    }
+
+    private static void ZetOnderdeel(Uitgifte u, string code, bool aan)
+    {
+        if (aan) u.Onderdelen.Add(code); else u.Onderdelen.Remove(code);
+        u.Vereist = Math.Clamp(u.Vereist, 1, Math.Max(1, u.Onderdelen.Count));
     }
     private Uitgifte? _uit;
     private PpLicentie? _detail;
@@ -743,9 +803,11 @@ else
     private void OpenUitgifte(string machineId)
     {
         if (!_onthoud) _wachtwoord = "";
+        var onderdelen = S.ActievePc(machineId)?.Onderdelen.Select(o => o.Naam).ToHashSet() ?? new();
         _uit = new Uitgifte
         {
             MachineId = machineId, GeldigTot = DateTime.Today.AddDays(30),
+            Onderdelen = onderdelen, Vereist = PadplanningLicenties.StandaardVereist(onderdelen.Count),
             // eerst een sleutel die op de server klaarstaat (appsettings.json, dan het sleutelbestand), dan de nieuwste
             SleutelId = S.Sleutels.Where(k => k.Actief).OrderByDescending(k => Pp.SleutelInInstellingen(k.Id)).ThenByDescending(k => Pp.SleutelbestandAanwezig(k.Id))
                          .ThenByDescending(k => k.Gemaakt).FirstOrDefault()?.Id ?? "",
@@ -757,13 +819,25 @@ else
         if (_uit is not { } u) return;
         u.Fout = "";
         PpLicentie? lic = null;
-        var gelukt = await Doe(async () => lic = await Pp.GeefUitAsync(u.MachineId, u.Type, u.Type == "Trial" ? u.GeldigTot : null, u.SleutelId, _wachtwoord, Door), f => u.Fout = f);
+        var gelukt = await Doe(async () => lic = await Pp.GeefUitAsync(u.MachineId, u.Type, u.Type == "Trial" ? u.GeldigTot : null, u.Onderdelen.ToList(), u.Vereist, u.SleutelId, _wachtwoord, Door), f => u.Fout = f);
         if (!_onthoud) _wachtwoord = "";
         if (gelukt) u.Klaar = lic;
     }
 
     /// <summary>PathPlanning.lic laten opslaan: de bytes uit de database, ongewijzigd. Het ophalen komt in het logboek.</summary>
     private async Task Haal(PpLicentie l)
+    {
+        // een licentie van de vervangen pc werkt niet op de nieuwe: eerst vragen (de klant kan de oude applicatie nog draaien)
+        if (OpVervangenPc(l))
+        {
+            _vraag = new("Licentie van de vervangen pc", $"Deze licentie hoort bij de vorige aanvraag ({S.Pc(l.HardwareId)?.Computernaam}). Op een pc met de bijgewerkte MPR PathPlanning werkt hij niet; geef daarvoor een nieuwe licentie uit. Toch opslaan?",
+                         "Toch opslaan", () => HaalNu(l), "");
+            return;
+        }
+        await HaalNu(l);
+    }
+
+    private async Task HaalNu(PpLicentie l)
     {
         try
         {
@@ -791,9 +865,9 @@ else
     private async Task NaarCsv()
     {
         static string C(string? s) => "\"" + (s ?? "").Replace("\"", "\"\"") + "\"";
-        var sb = new StringBuilder("Klant;Project;Machine;Locatie;Integrator;Licentie;Geldig tot;Dagen;Machine ID;Pc\r\n");
+        var sb = new StringBuilder("Klant;Project;Machine;Locatie;Integrator;Licentie;Formaat;Geldig tot;Dagen;Machine ID;Pc\r\n");
         foreach (var x in Rapport().OrderBy(x => x.K?.Naam).ThenBy(x => x.P?.Naam).ThenBy(x => x.M.Naam))
-            sb.Append(string.Join(";", C(x.K?.Naam), C(x.P?.Naam), C(x.M.Naam), C(x.P?.Locatie), C(x.P?.Integrator), C(x.St.Soort), C(x.St.GeldigTot?.ToString("yyyy-MM-dd")),
+            sb.Append(string.Join(";", C(x.K?.Naam), C(x.P?.Naam), C(x.M.Naam), C(x.P?.Locatie), C(x.P?.Integrator), C(x.St.Soort), C(x.St.Formaat + (x.St.OpenVervanging ? " · nieuwe aanvraag, nog geen licentie" : "")), C(x.St.GeldigTot?.ToString("yyyy-MM-dd")),
                                   C(x.St.DagenOver?.ToString()), C(x.Pc?.Vingerafdruk), C(x.Pc?.Computernaam))).Append("\r\n");
         var bytes = Encoding.UTF8.GetPreamble().Concat(Encoding.UTF8.GetBytes(sb.ToString())).ToArray();
         try { await JS.InvokeAsync<bool>("mdeKabel.downloadBestand", $"Padplanning-machines-{DateTime.Today:yyyy-MM-dd}.csv", bytes, "text/csv"); }
@@ -845,7 +919,14 @@ else
         }
         <div class="cs-knoppen">
             <button type="button" class="klein" disabled="@(S.Licenties.Count == 0)" @onclick="ControleerAlles">Alle licenties narekenen</button>
+            <button type="button" class="klein" title="De testvectoren uit de specificatie van formaat 2 narekenen" @onclick="Zelftest">Zelftest formaat 2</button>
         </div>
+        @if (!Pp.Formaat2Aanwezig) { <p class="lc-info pp-rood">@PadplanningLicenties.ScriptNodig</p> }
+        @if (_zelftest is { } zt)
+        {
+            <p class="lc-info @(zt.All(t => t.Goed) ? "goed" : "pp-rood")">@(zt.All(t => t.Goed) ? "De zelftest is goed: de app maakt de ondertekende tekst precies zoals de specificatie van formaat 2." : "De zelftest is NIET goed. Geef geen licenties uit tot dit is opgelost.")</p>
+            <ul>@foreach (var t in zt) { <li>@(t.Goed ? "✓" : "✗") @t.Naam</li> }</ul>
+        }
         @if (_controle is { Count: 0 }) { <p class="lc-info goed">Alle @S.Licenties.Count licenties kloppen: bestand, SHA-256, handtekening en Machine ID.</p> }
         @if (_controle is { Count: > 0 })
         {
@@ -871,6 +952,13 @@ else
     </section>;
 
     private void ControleerAlles() => _controle = PadplanningLicenties.ControleerAlles(S);
+
+    private List<(string Naam, bool Goed)>? _zelftest;
+    private void Zelftest()
+    {
+        try { _zelftest = PadplanningLicenties.Zelftest(); }
+        catch (Exception ex) { _zelftest = new() { ("De zelftest liep vast: " + ex.GetBaseException().Message, false) }; }
+    }
 
     private void VraagIntrekken(PpSleutel k)
         => _vraag = new("Sleutel intrekken", $"De sleutel {k.Id} intrekken? Er kan daarna niet meer mee ondertekend worden. Licenties die er al mee uitgegeven zijn blijven bij de klant werken.",

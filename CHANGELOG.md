@@ -5,6 +5,14 @@ app staat hij meestal dezelfde of de volgende werkdag. Ideeën of fouten? Gebrui
 
 Opbouw van een regel: `- **Onderdeel** — Nieuw/Verbeterd/Opgelost: wat er veranderd is (verzoek van …)`.
 
+## 8-12-2026
+
+- **Producten** — Verbeterd: een onderdeel aan de stuklijst toevoegen gaat via de knop + Onderdeel toevoegen en een venster. Daarin zoek je met meer woorden tegelijk in naam, omschrijving, groep en artikel, filter je op producttype en groep, en zie je per regel het artikel en hoe vaak het al in de stuklijst staat. Het venster blijft open om er meer achter elkaar toe te voegen (verzoek van Peter)
+- **Producten** — Nieuw: groepen horen bij een producttype. Half-fabricaat heeft PCBA, Motor en Kabel; bij Product en Machine maak je eigen groepen (bv. Robot, Swivel, Andela). Met ✎ Groepen boven de typelijst voeg je groepen toe, hernoem je ze en zet je de volgorde; een groep die in gebruik is kan niet weg. Bij een producttype kies je alleen uit de groepen van zijn soort. Eerst het script ProductGroepenPerType_MariaDB.sql draaien (verzoek van Peter)
+- **Licenties ▸ Padplanning** — Nieuw: licenties in formaat 2, voor de bijgewerkte MPR PathPlanning van Kees. Een licentie hangt niet meer aan de Machine ID maar aan de hardware van de pc (TPM, netwerkpoorten, schijf); bij het uitgeven vink je aan welke onderdelen meetellen en hoeveel er moeten kloppen (standaard 2). Een aanvraag van een oude MPR PathPlanning wordt geweigerd met de vraag eerst bij te werken; de eerste nieuwe aanvraag van een bekende pc wordt herkend en bij zijn machine voorgesteld. Namen met é, ü of aanhalingstekens mogen nu. Bestaande licenties blijven staan, met een kolom Formaat; onder Sleutels staat een zelftest. Eerst het script LicentiesPadplanning_Formaat2_MariaDB.sql draaien (verzoek van Peter, specificatie van Kees)
+- **Producten** — Nieuw: een producttype kopiëren. De knop Kopiëren naast + Type vraagt een nieuwe naam en maakt een nieuw type met dezelfde instellingen, attributen, stuklijst, opbouw (stappen, controlepunten en onderdelen) en drive-posities; met vinkjes kies je wat meegaat. Exemplaren, hun historie en het gekoppelde artikel gaan niet mee (verzoek van Peter)
+- **Producten** — Verbeterd: de keuzelijst Producttype bij een exemplaar is weg. Een exemplaar kon daarmee onder een ander type gehangen worden, terwijl zijn attributen en opbouw bij het oude type horen (verzoek van Peter)
+
 ## 7-12-2026
 
 - **Uitgaande facturen** — Verbeterd: de mail bij een 1e en een 2e herinnering heeft een eigen tekst. Bij de 1e een korte verwijzing naar de herinnering in de bijlage; bij de 2e een dringender tekst met de datum van de eerste herinnering, het bedrag, de uiterste betaaldatum, het rekeningnummer en de aankondiging van incasso. De teksten zelf zijn aan te passen in Beheer ▸ Instellingen ▸ Facturen, en per mail nog in het venster voor het versturen (verzoek van Edwin)

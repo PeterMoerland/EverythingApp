@@ -11,6 +11,10 @@ namespace EverythingApp.Services;
 //  Tools ▸ Licenties ▸ Padplanning (2-12-2026): de License Manager van MPR PathPlanning in de MDE-app.
 //  Opzet van Arnold (LICENSE-WEB-SPEC.md, 1-12-2026). De applicatie bij de klant verandert niet: die controleert
 //  een licentie zonder verbinding, met de publieke sleutel die erin zit.
+//
+//  8-12-2026: formaat 2 (LICENSE-TOOL-SPEC.md 2.0 van Kees). Een licentie hangt niet meer aan de Machine ID maar aan
+//  hardware-onderdelen van de pc (TPM, netwerkpoorten, schijf) en een aantal dat moet kloppen. De app geeft alleen nog
+//  formaat 2 uit en neemt alleen formaat 2-aanvragen in; licenties in formaat 1 blijven staan en blijven op te halen.
 // ============================================================================================================
 
 public record PpKlant(string Id, string Naam, string Contact, string Notities, DateTime? Gemaakt, string Door);
@@ -23,6 +27,16 @@ public record PpHardware(string Id, string MachineRef, string Vingerafdruk, int 
                          string VmHypervisor, string VmFabrikant, string VmModel, string Status, DateTime? EerstGezien, DateTime? Vervangen)
 {
     public bool Actief => Status == "Active";
+
+    // Formaat 2: de onderdelen waar een licentie aan gebonden wordt. FysDiskHash (hierboven) is het derde onderdeel.
+    public string TpmHash { get; init; } = "";
+    /// <summary>Alle vaste netwerkpoorten samen, één hash.</summary>
+    public string OnboardMacHash { get; init; } = "";
+    public int OnboardMacAantal { get; init; }
+
+    /// <summary>De onderdelen die deze pc heeft, in de vaste volgorde Tpm, Mac, Disk. Leeg zolang van de pc alleen een
+    /// aanvraag in formaat 1 bekend is (Machine ID-rekenwijze 1 of 2).</summary>
+    public List<(string Naam, string Hash)> Onderdelen => Versie < 3 ? new() : PadplanningLicenties.OnderdelenVan(TpmHash, OnboardMacHash, FysDiskHash);
 }
 
 public record PpAanvraag(string Id, string HardwareId, string? VerzoekId, DateTime? Ontvangen, string Door, string Json,
@@ -33,6 +47,21 @@ public record PpLicentie(string Id, string LicentieId, string HardwareId, string
                          byte[] Bestand, string Status, string Door, string Reden, string Notities, string Map)
 {
     public bool Actief => Status == "Active";
+    /// <summary>De onderdelen in de licentie, bv. "Tpm,Mac,Disk"; leeg bij een licentie in formaat 1.</summary>
+    public string Onderdelen { get; init; } = "";
+    /// <summary>Hoeveel van de onderdelen moeten kloppen; 0 bij formaat 1.</summary>
+    public int Vereist { get; init; }
+    public bool Formaat1 => Onderdelen.Length == 0;
+    /// <summary>"1 (Machine ID)" of "2 van 3 (TPM, netwerkpoorten, schijf)".</summary>
+    public string FormaatTekst
+    {
+        get
+        {
+            if (Formaat1) return "1 (Machine ID)";
+            var codes = Onderdelen.Split(',', StringSplitOptions.RemoveEmptyEntries);
+            return $"{Vereist} van {codes.Length} ({PadplanningLicenties.OnderdelenTekst(codes)})";
+        }
+    }
     /// <summary>Actief en (bij een proeflicentie) nog niet verlopen.</summary>
     public bool Geldig(DateTime vandaag) => Actief && (GeldigTot is null || GeldigTot.Value.Date >= vandaag.Date);
 }
@@ -45,7 +74,15 @@ public record PpSleutel(string Id, string PubliekeSleutel, DateTime? Gemaakt, st
 public record PpLogregel(long Id, DateTime Op, string Door, string Gebeurtenis, string? LicentieId, string? Vingerafdruk, string? KlantId, string Tekst);
 
 /// <summary>De licentiestand van een machine: de kleur van de stip en de tekst erbij.</summary>
-public record PpStaat(string Kleur, string Tekst, string Soort, DateTime? GeldigTot, int? DagenOver);
+public record PpStaat(string Kleur, string Tekst, string Soort, DateTime? GeldigTot, int? DagenOver)
+{
+    /// <summary>De licentie waar de stand op rust is er een in formaat 1.</summary>
+    public bool Formaat1 { get; init; }
+    /// <summary>De licentie zit op de vervangen pc: er is een nieuwe aanvraag, maar nog geen licentie voor de nieuwe pc.</summary>
+    public bool OpenVervanging { get; init; }
+    /// <summary>Het formaat van die licentie ("1 (Machine ID)", "2 van 3 (…)"); leeg zonder licentie.</summary>
+    public string Formaat { get; init; } = "";
+}
 
 /// <summary>Een melding voor de gebruiker (een bedrijfsregel die iets tegenhoudt); de tekst kan zo op het scherm.</summary>
 public class PpFout : Exception
@@ -89,14 +126,29 @@ public class PpStand
         var pc = ActievePc(m.Id);
         if (pc is null) return new("rood", "Geen pc bekend", "Geen", null, null);
         var actief = Licenties.Where(l => l.HardwareId == pc.Id && l.Actief).ToList();
-        if (actief.Any(l => l.Type == "Full")) return new("groen", "Volledige licentie", "Full", null, null);
+        // Heeft de nieuwe pc nog geen licentie, dan telt de actieve licentie van de vervangen pc nog: de klant kan nog op
+        // de oude applicatie draaien (IS-11). Dat heet een open vervanging.
+        var open = false;
+        if (actief.Count == 0)
+        {
+            var oud = Hardware.Where(h => h.MachineRef == m.Id && !h.Actief).Select(h => h.Id).ToHashSet();
+            actief = Licenties.Where(l => oud.Contains(l.HardwareId) && l.Actief).ToList();
+            open = actief.Count > 0;
+        }
+        PpStaat Met(PpStaat st, PpLicentie l) => st with
+        {
+            Tekst = st.Tekst + (l.Formaat1 ? " · formaat 1" : "") + (open ? " · nieuwe aanvraag ontvangen, licentie nog niet uitgegeven" : ""),
+            Formaat1 = l.Formaat1, OpenVervanging = open, Formaat = l.FormaatTekst,
+        };
+        if (actief.Where(l => l.Type == "Full").OrderByDescending(l => l.Uitgegeven).FirstOrDefault() is { } vol)
+            return Met(new("groen", "Volledige licentie", "Full", null, null), vol);
         var proef = actief.Where(l => l.Type == "Trial" && l.GeldigTot is not null).OrderByDescending(l => l.GeldigTot).FirstOrDefault();
         if (proef is not null)
         {
             var dagen = (int)(proef.GeldigTot!.Value.Date - vandaag.Date).TotalDays;
-            return dagen >= 0
+            return Met(dagen >= 0
                 ? new("geel", $"Proeflicentie · nog {dagen} dag{(dagen == 1 ? "" : "en")} (tot {proef.GeldigTot:d-M-yyyy})", "Trial", proef.GeldigTot, dagen)
-                : new("rood", $"Proeflicentie verlopen op {proef.GeldigTot:d-M-yyyy}", "Geen", proef.GeldigTot, dagen);
+                : new("rood", $"Proeflicentie verlopen op {proef.GeldigTot:d-M-yyyy}", "Geen", proef.GeldigTot, dagen), proef);
         }
         return new("rood", "Geen licentie", "Geen", null, null);
     }
@@ -115,6 +167,11 @@ public class PpAanvraagGelezen
     public string SysDiskHash { get; init; } = "";
     public string FysDiskHash { get; init; } = "";
     public string MacHash { get; init; } = "";
+    public string TpmHash { get; init; } = "";
+    public string OnboardMacHash { get; init; } = "";
+    public int OnboardMacAantal { get; init; }
+    /// <summary>De onderdelen die de pc heeft, in de vaste volgorde Tpm, Mac, Disk.</summary>
+    public List<(string Naam, string Hash)> Onderdelen => PadplanningLicenties.OnderdelenVan(TpmHash, OnboardMacHash, FysDiskHash);
     public string Bron { get; init; } = "";
     public bool Vm { get; init; }
     public string VmHypervisor { get; init; } = "";
@@ -189,6 +246,9 @@ public class PadplanningLicenties
     private readonly PpStand _mem = new();
     private long _memLog = 1;
     private bool _aanwezig;
+    /// <summary>Staan de kolommen van formaat 2 in de database (LicentiesPadplanning_Formaat2_MariaDB.sql)? Alleen 'ja' wordt onthouden.</summary>
+    private bool _formaat2;
+    public const string ScriptNodig = "Voor licenties in formaat 2 moet eerst LicentiesPadplanning_Formaat2_MariaDB.sql op de database gedraaid worden.";
 
     public PadplanningLicenties(IConfiguration config)
     {
@@ -247,32 +307,93 @@ public class PadplanningLicenties
 
     private static readonly Regex SleutelIdVorm = new(@"^[A-Za-z0-9][A-Za-z0-9._-]{2,63}$", RegexOptions.Compiled);
 
+    /// <summary>De onderdelen waar een licentie aan gebonden kan worden, in de vaste volgorde van de ondertekende tekst.</summary>
+    public static readonly string[] OnderdeelVolgorde = { "Tpm", "Mac", "Disk" };
+    public static string OnderdeelNaam(string code) => code switch { "Tpm" => "TPM", "Mac" => "netwerkpoorten", "Disk" => "schijf", _ => code };
+    public static string OnderdelenTekst(IEnumerable<string> codes)
+    {
+        var lijst = codes.ToList();
+        return string.Join(", ", OnderdeelVolgorde.Where(lijst.Contains).Select(OnderdeelNaam));
+    }
+
+    /// <summary>De aanwezige onderdelen (hash niet leeg), in de vaste volgorde.</summary>
+    public static List<(string Naam, string Hash)> OnderdelenVan(string tpm, string mac, string disk)
+        => new[] { ("Tpm", tpm), ("Mac", mac), ("Disk", disk) }.Where(o => !string.IsNullOrEmpty(o.Item2)).ToList();
+
+    /// <summary>Een onderdeel-hash: SHA-256 als 64 hexadecimale hoofdletters.</summary>
+    private static readonly Regex HashVorm = new("^[0-9A-F]{64}$", RegexOptions.Compiled);
+
     /// <summary>
-    /// Mag deze tekst in een licentie? Alleen gewone ASCII-tekens zonder aanhalingsteken en backslash: van andere tekens
-    /// (é, ü, …) is niet nagerekend hoe de applicatie ze in de ondertekende tekst zet, en een verschil maakt de licentie
-    /// ongeldig (besluit van mij, 2-12-2026; kan weg zodra dat deel van LICENSE-TOOL-SPEC.md bekend is).
+    /// Mag deze tekst in een licentie? Alles behalve stuurtekens (regeleinde, tab): de specificatie (5.1) legt vast hoe
+    /// aanhalingstekens, backslash en letters als é en ü in de ondertekende tekst komen, en dat is nagerekend met de
+    /// testvectoren (<see cref="Zelftest"/>). Tot 8-12-2026 mocht hier alleen ASCII.
     /// </summary>
-    public static bool VeiligeTekst(string s) => s.All(c => c >= ' ' && c <= '~' && c != '"' && c != '\\');
+    public static bool VeiligeTekst(string s) => !s.Any(char.IsControl);
 
-    private static string J(string s) => "\"" + s + "\"";      // alleen na VeiligeTekst: er valt niets te ontsnappen
+    /// <summary>Een tekst tussen aanhalingstekens volgens 5.1 regel 4: alleen ", backslash en stuurtekens worden ontsnapt;
+    /// al het andere (ook é, ü, €) staat er letterlijk.</summary>
+    private static string J(string s)
+    {
+        var sb = new StringBuilder(s.Length + 2).Append('"');
+        foreach (var c in s)
+            switch (c)
+            {
+                case '"': sb.Append("\\\""); break;
+                case '\\': sb.Append("\\\\"); break;
+                case '\n': sb.Append("\\n"); break;
+                case '\r': sb.Append("\\r"); break;
+                case '\t': sb.Append("\\t"); break;
+                default:
+                    if (c < ' ') sb.Append("\\u").Append(((int)c).ToString("x4", CultureInfo.InvariantCulture)); else sb.Append(c);
+                    break;
+            }
+        return sb.Append('"').ToString();
+    }
 
-    /// <summary>De tekst die ondertekend wordt: een regel, geen witruimte, de velden in deze volgorde.</summary>
-    public static string MaakPayload(string licentieId, string type, string vingerafdruk, string integrator, string machine,
-                                     string locatie, DateTime uitgegeven, DateTime? geldigTot, bool vm, string sleutelId)
-        => "{\"Format\":1,\"LicenseId\":" + J(licentieId) + ",\"Type\":" + J(type) + ",\"MachineId\":" + J(vingerafdruk)
-         + ",\"Integrator\":" + J(integrator) + ",\"MachineName\":" + J(machine) + ",\"Location\":" + J(locatie)
-         + ",\"IssuedAt\":" + J(uitgegeven.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture))
-         + ",\"ValidUntil\":" + (geldigTot is null ? "null" : J(geldigTot.Value.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)))
-         + ",\"AllowVirtualMachine\":" + (vm ? "true" : "false") + ",\"KeyId\":" + J(sleutelId) + "}";
+    /// <summary>
+    /// De tekst die ondertekend wordt (formaat 2, specificatie 5.2): een regel, geen witruimte, de velden in deze
+    /// volgorde. <paramref name="onderdelen"/> in de volgorde Tpm, Mac, Disk; wat niet meetelt staat er niet in.
+    /// Gooit een <see cref="PpFout"/> bij geen onderdeel, een onbekend onderdeel, een waarde die geen hash is of een
+    /// <paramref name="vereist"/> buiten 1 … aantal onderdelen.
+    /// </summary>
+    public static string MaakPayload(string licentieId, string type, string vingerafdruk, IReadOnlyList<(string Naam, string Hash)> onderdelen, int vereist,
+                                     string integrator, string machine, string locatie, DateTime uitgegeven, DateTime? geldigTot, bool vm, string sleutelId)
+    {
+        if (onderdelen.Count == 0) throw new PpFout("Een licentie heeft minstens één hardware-onderdeel nodig.");
+        if (onderdelen.Any(o => !OnderdeelVolgorde.Contains(o.Naam)) || onderdelen.Select(o => o.Naam).Distinct().Count() != onderdelen.Count)
+            throw new PpFout("Onbekend of dubbel hardware-onderdeel in de licentie.");
+        if (onderdelen.Any(o => !HashVorm.IsMatch(o.Hash))) throw new PpFout("Een hardware-onderdeel heeft geen geldige hash (64 hexadecimale hoofdletters).");
+        if (vereist < 1 || vereist > onderdelen.Count) throw new PpFout($"Het aantal onderdelen dat moet kloppen ligt tussen 1 en {onderdelen.Count}.");
+        var delen = OnderdeelVolgorde.Where(c => onderdelen.Any(o => o.Naam == c)).Select(c => J(c) + ":" + J(onderdelen.First(o => o.Naam == c).Hash));
+        return "{\"Format\":2,\"LicenseId\":" + J(licentieId) + ",\"Type\":" + J(type) + ",\"MachineId\":" + J(vingerafdruk)
+             + ",\"Components\":{" + string.Join(",", delen) + "},\"Required\":" + vereist.ToString(CultureInfo.InvariantCulture)
+             + ",\"Integrator\":" + J(integrator) + ",\"MachineName\":" + J(machine) + ",\"Location\":" + J(locatie)
+             + ",\"IssuedAt\":" + J(uitgegeven.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture))
+             + ",\"ValidUntil\":" + (geldigTot is null ? "null" : J(geldigTot.Value.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)))
+             + ",\"AllowVirtualMachine\":" + (vm ? "true" : "false") + ",\"KeyId\":" + J(sleutelId) + "}";
+    }
 
-    /// <summary>PathPlanning.lic zoals het bureaubladprogramma het schrijft: twee spaties inspringen, CRLF, geen BOM.</summary>
+    /// <summary>PathPlanning.lic zoals het bureaubladprogramma het schrijft: twee spaties inspringen, CRLF, geen BOM.
+    /// De applicatie leest de waarden en bouwt de ondertekende tekst zelf weer op; de opmaak telt dus niet.</summary>
     public static byte[] MaakBestand(string payload, string handtekening)
     {
         using var doc = JsonDocument.Parse(payload);
         var sb = new StringBuilder("{\r\n  \"Payload\": {\r\n");
         var velden = doc.RootElement.EnumerateObject().ToList();
         for (var i = 0; i < velden.Count; i++)
-            sb.Append("    \"").Append(velden[i].Name).Append("\": ").Append(velden[i].Value.GetRawText()).Append(i < velden.Count - 1 ? ",\r\n" : "\r\n");
+        {
+            sb.Append("    \"").Append(velden[i].Name).Append("\": ");
+            if (velden[i].Value.ValueKind == JsonValueKind.Object)
+            {
+                var leden = velden[i].Value.EnumerateObject().ToList();
+                sb.Append("{\r\n");
+                for (var j = 0; j < leden.Count; j++)
+                    sb.Append("      \"").Append(leden[j].Name).Append("\": ").Append(leden[j].Value.GetRawText()).Append(j < leden.Count - 1 ? ",\r\n" : "\r\n");
+                sb.Append("    }");
+            }
+            else sb.Append(velden[i].Value.GetRawText());
+            sb.Append(i < velden.Count - 1 ? ",\r\n" : "\r\n");
+        }
         sb.Append("  },\r\n  \"Signature\": \"").Append(handtekening).Append("\"\r\n}\r\n");
         return new UTF8Encoding(false).GetBytes(sb.ToString());
     }
@@ -280,11 +401,53 @@ public class PadplanningLicenties
     /// <summary>De ondertekende tekst zoals hij uit een .lic-bestand volgt (velden in de volgorde van het bestand, zonder witruimte).</summary>
     public static (string Payload, string Handtekening, JsonElement Velden) LeesBestand(byte[] bestand)
     {
-        var tekst = new UTF8Encoding(false).GetString(bestand).TrimStart('﻿');
+        var tekst = new UTF8Encoding(false).GetString(bestand).TrimStart('\uFEFF');
         using var doc = JsonDocument.Parse(tekst);
         var p = doc.RootElement.GetProperty("Payload");
-        var delen = p.EnumerateObject().Select(v => "\"" + v.Name + "\":" + v.Value.GetRawText());
-        return ("{" + string.Join(",", delen) + "}", doc.RootElement.GetProperty("Signature").GetString() ?? "", p.Clone());
+        static string Plat(JsonElement v) => v.ValueKind == JsonValueKind.Object
+            ? "{" + string.Join(",", v.EnumerateObject().Select(x => "\"" + x.Name + "\":" + Plat(x.Value))) + "}"
+            : v.GetRawText();
+        return (Plat(p), doc.RootElement.GetProperty("Signature").GetString() ?? "", p.Clone());
+    }
+
+    /// <summary>
+    /// De testvectoren A en B van LICENSE-TOOL-SPEC.md 2.0 (hoofdstuk 13): de ondertekende tekst die deze code maakt moet
+    /// bij de handtekeningen uit de specificatie passen (dan is hij byte voor byte gelijk), en een veranderde tekst mag
+    /// dat niet. De sleutel is de openbare testsleutel uit de specificatie, geen echte.
+    /// </summary>
+    public static List<(string Naam, bool Goed)> Zelftest()
+    {
+        const string testsleutel = "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEH33cjilKrx78R79LBplmVPDQ9dHOWZP6Qw7qqAD/W6FazUzb2CDyX6eF1Yjb6NXXbGqsbFt4fP35fBSl1ZFOTQ==";
+        const string handA = "k3UilzvoLUb/x7AEwS6fMUc9t+lUabMTTlf9MqDSsnjPEeCqp3juYHnVxlhSpaqZvHLeQIYCG49cMp+s/smr4w==";
+        const string handB = "uZ0KVgknXUitIKekJqF4lpESbfvahY+JlqGiKUw/2raLNnMNJu5OZ0FoGIIPXNOwMDfdMEvnVk/xw1Z079Wqjg==";
+        const string pc = "8b2f9c3e-1a4d-8e7f-9b0c-5d6e7f8a9b0c";
+        var tpm = ("Tpm", Sha256Hex("MPR-PathPlanning-TEST-TPM"));
+        var mac = ("Mac", Sha256Hex("MPR-PathPlanning-TEST-MAC"));
+        var disk = ("Disk", Sha256Hex("MPR-PathPlanning-TEST-DISK"));
+        var dag = new DateTime(2026, 12, 7);
+        string A(IReadOnlyList<(string, string)> onderdelen, int vereist)
+            => MaakPayload("0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0", "Full", pc, onderdelen, vereist, "Example Integrator BV", "Palletizer line 3", "Rotterdam, NL", dag, null, false, "test-2026");
+        var a = A(new[] { tpm, mac, disk }, 2);
+        var b = MaakPayload("11111111-2222-4333-8444-555555555555", "Trial", pc, new[] { mac, disk }, 1, "Müller & Söhne GmbH", "Zelle \"A\"", "Köln, DE",
+                            dag, new DateTime(2027, 3, 31), true, "test-2026");
+        var uit = new List<(string, bool)>
+        {
+            ("Vector A: de ondertekende tekst is 564 bytes", Encoding.UTF8.GetByteCount(a) == 564),
+            ("Vector A: de handtekening uit de specificatie past op onze tekst", Controleer(a, handA, testsleutel)),
+            ("Vector B (zonder TPM, aanhalingstekens, ü en ö): 489 bytes", Encoding.UTF8.GetByteCount(b) == 489),
+            ("Vector B: de handtekening uit de specificatie past op onze tekst", Controleer(b, handB, testsleutel)),
+            ("Vereist 2 naar 1: de handtekening past niet meer", !Controleer(A(new[] { tpm, mac, disk }, 1), handA, testsleutel)),
+            ("TPM weggelaten: de handtekening past niet meer", !Controleer(A(new[] { mac, disk }, 2), handA, testsleutel)),
+            ("Het licentiebestand geeft dezelfde tekst terug (A en B)",
+                LeesBestand(MaakBestand(a, handA)).Payload == a && LeesBestand(MaakBestand(b, handB)).Payload == b),
+        };
+        using (var ec = ECDsa.Create(ECCurve.NamedCurves.nistP256))
+        {
+            var hand = Convert.ToBase64String(ec.SignData(Encoding.UTF8.GetBytes(a), HashAlgorithmName.SHA256, DSASignatureFormat.IeeeP1363FixedFieldConcatenation));
+            var publiek = Convert.ToBase64String(ec.ExportSubjectPublicKeyInfo());
+            uit.Add(("Ondertekenen en controleren met een wegwerpsleutel", hand.Length == 88 && Controleer(a, hand, publiek) && !Controleer(a + " ", hand, publiek)));
+        }
+        return uit;
     }
 
     public static string Sha256Hex(string tekst) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(tekst)));
@@ -355,7 +518,9 @@ public class PadplanningLicenties
         {
             var r = doc.RootElement;
             if (r.ValueKind != JsonValueKind.Object) throw new PpFout("Dit is geen aanvraagbestand van MPR PathPlanning.");
-            if (T(r, "Format") != "1") throw new PpFout($"Onbekend formaat van het aanvraagbestand (Format {T(r, "Format")}; verwacht 1).");
+            if (T(r, "Format") == "1")
+                throw new PpFout("Deze aanvraag komt van een oude MPR PathPlanning (formaat 1); die accepteert alleen licenties in het oude formaat, en die worden niet meer uitgegeven. Werk MPR PathPlanning bij op die pc en stuur een nieuwe aanvraag.");
+            if (T(r, "Format") != "2") throw new PpFout($"Onbekend formaat van het aanvraagbestand (Format {T(r, "Format")}; verwacht 2).");
             var id = Guid36(T(r, "MachineId"));
             if (id.Length == 0) throw new PpFout("In het aanvraagbestand staat geen geldige Machine ID.");
             var f = r.TryGetProperty("Fingerprint", out var fp) ? fp : default;
@@ -363,11 +528,25 @@ public class PadplanningLicenties
             var om = r.TryGetProperty("Environment", out var e) ? e : default;
             int.TryParse(T(f, "MachineIdVersion"), out var versie);
             var verzoek = Guid36(T(r, "RequestId"));
+            // de drie onderdelen waar een licentie aan gebonden wordt: leeg = de pc heeft het niet
+            string Onderdeel(string veld, string naam)
+            {
+                var h = T(f, veld).Trim().ToUpperInvariant();
+                if (h.Length > 0 && !HashVorm.IsMatch(h)) throw new PpFout($"In het aanvraagbestand is de waarde van {naam} geen geldige hash (64 hexadecimale tekens).");
+                return h;
+            }
+            var tpm = Onderdeel("TpmEkHash", "de TPM");
+            var poorten = Onderdeel("OnboardMacHash", "de netwerkpoorten");
+            var schijf = Onderdeel("PhysicalDiskSerialHash", "de schijf");
+            if (tpm.Length + poorten.Length + schijf.Length == 0)
+                throw new PpFout("In het aanvraagbestand staat geen enkel hardware-onderdeel (TPM, netwerkpoorten, schijf); daar is geen licentie aan te binden.");
+            int.TryParse(T(f, "OnboardMacCount"), out var aantalPoorten);
             return new PpAanvraagGelezen
             {
+                TpmHash = tpm, OnboardMacHash = poorten, OnboardMacAantal = aantalPoorten,
                 Json = json, VerzoekId = verzoek.Length > 0 ? verzoek : null, Gemaakt = T(r, "CreatedAt"), Vingerafdruk = id, Versie = versie,
                 SmbiosHash = T(f, "SmbiosUuidHash"), GuidHash = T(f, "MachineGuidHash"), SysDiskHash = T(f, "SystemDiskSerialHash"),
-                FysDiskHash = T(f, "PhysicalDiskSerialHash"), MacHash = T(f, "MacAddressHash"), Bron = T(f, "Source"),
+                FysDiskHash = schijf, MacHash = T(f, "MacAddressHash"), Bron = T(f, "Source"),
                 Vm = T(vm, "Detected") == "true", VmHypervisor = T(vm, "Hypervisor"), VmFabrikant = T(vm, "Manufacturer"), VmModel = T(vm, "Model"),
                 Computernaam = T(om, "ComputerName"), OsVersie = T(om, "OsVersion"), AppVersie = T(om, "ApplicationVersion"), IniVersie = T(om, "IniVersion"),
                 Integrator = T(r, "Integrator").Trim(), MachineNaam = T(r, "MachineName").Trim(), Locatie = T(r, "Location").Trim(), Opmerking = T(r, "Remarks").Trim(),
@@ -375,25 +554,78 @@ public class PadplanningLicenties
         }
     }
 
+    private static bool Zelfde(string a, string b) => a.Length > 0 && string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Per andere machine (zijn pc's samen): is het dezelfde Windows-installatie, en zo ja een kloon (een pc die
+    /// al formaat 2 stuurde) of de pc zelf van voor de update (alleen bekend met een oudere Machine ID-rekenwijze).</summary>
+    private static IEnumerable<(PpMachine Machine, List<PpHardware> Pcs, bool Kloon, bool Update)> AndereMachines(PpAanvraagGelezen a, PpStand s)
+    {
+        var eigen = s.OpVingerafdruk(a.Vingerafdruk)?.MachineRef;
+        foreach (var groep in s.Hardware.Where(h => h.MachineRef != eigen).GroupBy(h => h.MachineRef))
+        {
+            if (s.Machine(groep.Key) is not { } machine) continue;
+            var pcs = groep.ToList();
+            var zelfdeWindows = pcs.Where(h => Zelfde(h.GuidHash, a.GuidHash)).ToList();
+            var kloon = zelfdeWindows.Any(h => h.Versie >= 3);
+            yield return (machine, pcs, kloon, zelfdeWindows.Count > 0 && !kloon);
+        }
+    }
+
     /// <summary>
-    /// Waar je bij deze pc op moet letten voor je een licentie geeft. Rood = waarschijnlijk een gekopieerde Windows-
-    /// installatie of een virtuele pc. (De precieze regels van het bureaubladprogramma had ik niet; dit zijn de gevallen
-    /// die uit de gegevens zelf volgen.)
+    /// Waar je bij deze pc op moet letten voor je een licentie geeft (RQ-6), één regel per andere machine. Rood = een
+    /// gekopieerde Windows-installatie of een virtuele pc. De update van MPR PathPlanning geeft elke pc een nieuwe
+    /// Machine ID; de eerste formaat 2-aanvraag van een bekende pc is dan alleen aan zijn Windows-installatie te herkennen.
     /// </summary>
     public static List<(string Tekst, bool Rood)> Waarschuwingen(PpAanvraagGelezen a, PpStand s)
     {
         var uit = new List<(string, bool)>();
         if (a.Vm)
             uit.Add(($"Dit is een virtuele pc ({string.Join(" ", new[] { a.VmHypervisor, a.VmFabrikant, a.VmModel }.Where(t => t.Length > 0))}). Een licentie werkt daar niet.", true));
-        var anderen = s.Hardware.Where(h => !string.Equals(h.Vingerafdruk, a.Vingerafdruk, StringComparison.OrdinalIgnoreCase)).ToList();
-        string Waar(PpHardware h) => s.Machine(h.MachineRef) is { } m ? $"{m.Naam} ({h.Computernaam})" : h.Computernaam;
-        if (a.GuidHash.Length > 0 && anderen.FirstOrDefault(h => h.GuidHash == a.GuidHash) is { } kloon)
-            uit.Add(($"Dezelfde Windows-installatie (MachineGuid) is al bekend als een andere pc: {Waar(kloon)}. Mogelijk een gekopieerde installatie.", true));
-        if (a.SmbiosHash.Length > 0 && anderen.FirstOrDefault(h => h.SmbiosHash == a.SmbiosHash) is { } zelfde)
-            uit.Add(($"Hetzelfde moederbord (SMBIOS) is al bekend met een andere Machine ID: {Waar(zelfde)}. Mogelijk dezelfde pc na een herinstallatie.", false));
-        if (a.Versie < 2)
-            uit.Add(($"De Machine ID is gemaakt met een oudere rekenwijze (versie {a.Versie}). Een nieuwere versie van de applicatie geeft een andere Machine ID.", false));
+        var heeft = a.Onderdelen.Select(o => o.Naam).ToList();
+        var mist = OnderdeelVolgorde.Where(c => !heeft.Contains(c)).ToList();
+        if (mist.Count > 0)
+            uit.Add(($"Deze pc meldt geen {string.Join(" en geen ", mist.Select(OnderdeelNaam))}. De licentie kan alleen gebonden worden aan: {OnderdelenTekst(heeft)}.", false));
+        if (s.OpVingerafdruk(a.Vingerafdruk) is { Versie: >= 3 } vorige)
+        {
+            var anders = new List<string>();
+            if (!string.Equals(vorige.TpmHash, a.TpmHash, StringComparison.OrdinalIgnoreCase)) anders.Add("TPM");
+            if (!string.Equals(vorige.OnboardMacHash, a.OnboardMacHash, StringComparison.OrdinalIgnoreCase)) anders.Add("netwerkpoorten");
+            if (!string.Equals(vorige.FysDiskHash, a.FysDiskHash, StringComparison.OrdinalIgnoreCase)) anders.Add("schijf");
+            if (anders.Count > 0)
+                uit.Add(($"Sinds de vorige aanvraag van deze pc is veranderd: {string.Join(", ", anders)} (een gerepareerde pc?). De bewaarde gegevens worden vervangen door die uit deze aanvraag; een nieuwe licentie wordt aan de hardware van nu gebonden.", false));
+        }
+        string Naam(PpMachine m) { var p = s.Project(m.ProjectId); return $"{s.Klant(p?.KlantId)?.Naam} · {p?.Naam} · {m.Naam}"; }
+        foreach (var (machine, pcs, kloon, update) in AndereMachines(a, s))
+        {
+            var namen = string.Join(", ", pcs.Select(h => h.Computernaam).Where(n => n.Length > 0).Distinct());
+            if (kloon)
+                uit.Add(($"Dezelfde Windows-installatie als een pc van {Naam(machine)} ({namen}) die al een aanvraag in formaat 2 stuurde: een gekopieerde Windows-installatie. Controleer de pc-naam voor je een licentie geeft.", true));
+            else if (update)
+                uit.Add(($"Waarschijnlijk de pc van {Naam(machine)} ({namen}) na de update van MPR PathPlanning (zelfde Windows-installatie): kies die machine. Controleer de pc-naam: een kloon van die pc die als eerste een aanvraag stuurt, ziet er hetzelfde uit.", false));
+            var gelijk = new List<string>();
+            if (pcs.Any(h => Zelfde(h.TpmHash, a.TpmHash))) gelijk.Add("TPM");
+            if (pcs.Any(h => Zelfde(h.OnboardMacHash, a.OnboardMacHash))) gelijk.Add("netwerkpoorten");
+            if (pcs.Any(h => Zelfde(h.FysDiskHash, a.FysDiskHash))) gelijk.Add("schijf");
+            if (pcs.Any(h => Zelfde(h.SmbiosHash, a.SmbiosHash))) gelijk.Add("SMBIOS-UUID (moederbordserie)");
+            if (gelijk.Count > 0)
+                uit.Add(($"Zelfde {string.Join(", ", gelijk)} als een pc van {Naam(machine)} ({namen})"
+                         + (update ? ": dat past bij dezelfde pc van voor de update." : ". Dezelfde hardware onder een andere Machine ID, of een onderdeel dat uit die pc komt."), false));
+        }
         return uit;
+    }
+
+    /// <summary>
+    /// De machine waar deze aanvraag waarschijnlijk bij hoort na de update van MPR PathPlanning: precies één machine met
+    /// dezelfde Windows-installatie die alleen met een oudere Machine ID bekend is, en nergens een kloon. Anders null.
+    /// Het scherm kiest die machine alvast voor; de gebruiker kan nog anders kiezen.
+    /// </summary>
+    public static PpMachine? Voorstel(PpAanvraagGelezen a, PpStand s)
+    {
+        if (s.OpVingerafdruk(a.Vingerafdruk) is not null) return null;
+        var andere = AndereMachines(a, s).ToList();
+        if (andere.Any(x => x.Kloon)) return null;
+        var kandidaten = andere.Where(x => x.Update).ToList();
+        return kandidaten.Count == 1 ? kandidaten[0].Machine : null;
     }
 
     // ============================================================================================ lezen
@@ -419,7 +651,20 @@ public class PadplanningLicenties
         }
         await using var cn = new MySqlConnection(_cs);
         await cn.OpenAsync();
-        return await LaadAsync(cn, null);
+        return await LaadAsync(cn, null, await Formaat2Async(cn, null));
+    }
+
+    /// <summary>Kan de app licenties in formaat 2 bewaren (de kolommen staan er, of alles staat in het geheugen)?</summary>
+    public bool Formaat2Aanwezig => _geheugen || _formaat2;
+
+    private async Task<bool> Formaat2Async(MySqlConnection cn, MySqlTransaction? tx)
+    {
+        if (_formaat2) return true;
+        await using var cmd = new MySqlCommand(
+            "SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND " +
+            "((TABLE_NAME = 'PpLicHardware' AND COLUMN_NAME IN ('TpmHash', 'OnboardMacHash', 'OnboardMacAantal')) OR " +
+            " (TABLE_NAME = 'PpLicLicenties' AND COLUMN_NAME IN ('Onderdelen', 'Vereist')))", cn, tx);
+        return _formaat2 = Convert.ToInt32(await cmd.ExecuteScalarAsync()) == 5;
     }
 
     private static PpStand Kopie(PpStand s) => new()
@@ -428,7 +673,7 @@ public class PadplanningLicenties
         Aanvragen = s.Aanvragen.ToList(), Licenties = s.Licenties.ToList(), Sleutels = s.Sleutels.ToList(), Logboek = s.Logboek.ToList(),
     };
 
-    private static async Task<PpStand> LaadAsync(MySqlConnection cn, MySqlTransaction? tx)
+    private static async Task<PpStand> LaadAsync(MySqlConnection cn, MySqlTransaction? tx, bool formaat2)
     {
         var s = new PpStand();
         static string S(MySqlDataReader r, int i) => r.IsDBNull(i) ? "" : Convert.ToString(r.GetValue(i), CultureInfo.InvariantCulture) ?? "";
@@ -448,18 +693,25 @@ public class PadplanningLicenties
         await Lees("SELECT `MachineID`, `ProjectID`, `Naam`, `Notities`, `Gemaakt`, `GemaaktDoor` FROM `PpLicMachines` ORDER BY `Naam`",
             r => s.Machines.Add(new(S(r, 0), S(r, 1), S(r, 2), S(r, 3), D(r, 4), S(r, 5))));
         await Lees("SELECT `HardwareID`, `MachineID`, `Vingerafdruk`, `Versie`, `SmbiosHash`, `GuidHash`, `SysDiskHash`, `FysDiskHash`, `MacHash`, `Bron`, " +
-                   "`Computernaam`, `Vm`, `VmHypervisor`, `VmFabrikant`, `VmModel`, `Status`, `EerstGezien`, `Vervangen` FROM `PpLicHardware` ORDER BY `EerstGezien`",
-            r => s.Hardware.Add(new(S(r, 0), S(r, 1), S(r, 2), r.IsDBNull(3) ? 0 : r.GetInt32(3), S(r, 4), S(r, 5), S(r, 6), S(r, 7), S(r, 8), S(r, 9),
-                                    S(r, 10), B(r, 11), S(r, 12), S(r, 13), S(r, 14), S(r, 15), D(r, 16), D(r, 17))));
+                   "`Computernaam`, `Vm`, `VmHypervisor`, `VmFabrikant`, `VmModel`, `Status`, `EerstGezien`, `Vervangen`" +
+                   (formaat2 ? ", `TpmHash`, `OnboardMacHash`, `OnboardMacAantal`" : "") + " FROM `PpLicHardware` ORDER BY `EerstGezien`",
+            r => s.Hardware.Add(new PpHardware(S(r, 0), S(r, 1), S(r, 2), r.IsDBNull(3) ? 0 : r.GetInt32(3), S(r, 4), S(r, 5), S(r, 6), S(r, 7), S(r, 8), S(r, 9),
+                                    S(r, 10), B(r, 11), S(r, 12), S(r, 13), S(r, 14), S(r, 15), D(r, 16), D(r, 17))
+            {
+                TpmHash = formaat2 ? S(r, 18) : "", OnboardMacHash = formaat2 ? S(r, 19) : "", OnboardMacAantal = formaat2 && !r.IsDBNull(20) ? r.GetInt32(20) : 0,
+            }));
         await Lees("SELECT `AanvraagID`, `HardwareID`, `VerzoekID`, `Ontvangen`, `OntvangenDoor`, `Json`, `AppVersie`, `IniVersie`, `OsVersie`, `Opmerking`, `Handmatig` " +
                    "FROM `PpLicAanvragen` ORDER BY `Ontvangen`",
             r => s.Aanvragen.Add(new(S(r, 0), S(r, 1), N(r, 2), D(r, 3), S(r, 4), S(r, 5), S(r, 6), S(r, 7), S(r, 8), S(r, 9), B(r, 10))));
         await Lees("SELECT `SleutelID`, `PubliekeSleutel`, `Gemaakt`, `GemaaktDoor`, `Status` FROM `PpLicSleutels` ORDER BY `Gemaakt`",
             r => s.Sleutels.Add(new(S(r, 0), S(r, 1), D(r, 2), S(r, 3), S(r, 4))));
         await Lees("SELECT `ID`, `LicentieID`, `HardwareID`, `AanvraagID`, `Type`, `Uitgegeven`, `GeldigTot`, `Vm`, `SleutelID`, `Payload`, `Sha256`, `Handtekening`, " +
-                   "`Bestand`, `Status`, `Door`, `Reden`, `Notities`, `Map` FROM `PpLicLicenties` ORDER BY `Uitgegeven`",
-            r => s.Licenties.Add(new(S(r, 0), S(r, 1), S(r, 2), N(r, 3), S(r, 4), r.GetDateTime(5), D(r, 6), B(r, 7), S(r, 8), S(r, 9), S(r, 10), S(r, 11),
-                                     r.IsDBNull(12) ? Array.Empty<byte>() : (byte[])r.GetValue(12), S(r, 13), S(r, 14), S(r, 15), S(r, 16), S(r, 17))));
+                   "`Bestand`, `Status`, `Door`, `Reden`, `Notities`, `Map`" + (formaat2 ? ", `Onderdelen`, `Vereist`" : "") + " FROM `PpLicLicenties` ORDER BY `Uitgegeven`",
+            r => s.Licenties.Add(new PpLicentie(S(r, 0), S(r, 1), S(r, 2), N(r, 3), S(r, 4), r.GetDateTime(5), D(r, 6), B(r, 7), S(r, 8), S(r, 9), S(r, 10), S(r, 11),
+                                     r.IsDBNull(12) ? Array.Empty<byte>() : (byte[])r.GetValue(12), S(r, 13), S(r, 14), S(r, 15), S(r, 16), S(r, 17))
+            {
+                Onderdelen = formaat2 ? S(r, 18) : "", Vereist = formaat2 && !r.IsDBNull(19) ? r.GetInt32(19) : 0,
+            }));
         await Lees("SELECT `LogID`, `Op`, `Door`, `Gebeurtenis`, `LicentieID`, `Vingerafdruk`, `KlantID`, `Tekst` FROM `PpLicLogboek` ORDER BY `LogID`",
             r => s.Logboek.Add(new(r.GetInt64(0), r.GetDateTime(1), S(r, 2), S(r, 3), N(r, 4), N(r, 5), N(r, 6), S(r, 7))));
         return s;
@@ -479,7 +731,7 @@ public class PadplanningLicenties
         await cmd.ExecuteNonQueryAsync();
     }
 
-    private static async Task Schrijf(MySqlConnection cn, MySqlTransaction tx, PpMutatie m)
+    private static async Task Schrijf(MySqlConnection cn, MySqlTransaction tx, PpMutatie m, bool formaat2)
     {
         // ouders voor kinderen (de tabellen verwijzen naar elkaar)
         foreach (var k in m.Klanten)
@@ -490,10 +742,17 @@ public class PadplanningLicenties
         foreach (var x in m.Machines)
             await Zet(cn, tx, "PpLicMachines", "MachineID", ("MachineID", x.Id), ("ProjectID", x.ProjectId), ("Naam", x.Naam), ("Notities", Db(x.Notities)), ("Gemaakt", x.Gemaakt), ("GemaaktDoor", Db(x.Door)));
         foreach (var h in m.Hardware)
-            await Zet(cn, tx, "PpLicHardware", "HardwareID", ("HardwareID", h.Id), ("MachineID", h.MachineRef), ("Vingerafdruk", h.Vingerafdruk), ("Versie", h.Versie),
-                      ("SmbiosHash", Db(h.SmbiosHash)), ("GuidHash", Db(h.GuidHash)), ("SysDiskHash", Db(h.SysDiskHash)), ("FysDiskHash", Db(h.FysDiskHash)), ("MacHash", Db(h.MacHash)),
-                      ("Bron", Db(h.Bron)), ("Computernaam", Db(h.Computernaam)), ("Vm", h.Vm ? 1 : 0), ("VmHypervisor", Db(h.VmHypervisor)), ("VmFabrikant", Db(h.VmFabrikant)),
-                      ("VmModel", Db(h.VmModel)), ("Status", h.Status), ("EerstGezien", h.EerstGezien), ("Vervangen", h.Vervangen));
+        {
+            var velden = new List<(string, object?)>
+            {
+                ("HardwareID", h.Id), ("MachineID", h.MachineRef), ("Vingerafdruk", h.Vingerafdruk), ("Versie", h.Versie),
+                ("SmbiosHash", Db(h.SmbiosHash)), ("GuidHash", Db(h.GuidHash)), ("SysDiskHash", Db(h.SysDiskHash)), ("FysDiskHash", Db(h.FysDiskHash)), ("MacHash", Db(h.MacHash)),
+                ("Bron", Db(h.Bron)), ("Computernaam", Db(h.Computernaam)), ("Vm", h.Vm ? 1 : 0), ("VmHypervisor", Db(h.VmHypervisor)), ("VmFabrikant", Db(h.VmFabrikant)),
+                ("VmModel", Db(h.VmModel)), ("Status", h.Status), ("EerstGezien", h.EerstGezien), ("Vervangen", h.Vervangen),
+            };
+            if (formaat2) velden.AddRange(new (string, object?)[] { ("TpmHash", Db(h.TpmHash)), ("OnboardMacHash", Db(h.OnboardMacHash)), ("OnboardMacAantal", h.OnboardMacAantal) });
+            await Zet(cn, tx, "PpLicHardware", "HardwareID", velden.ToArray());
+        }
         foreach (var a in m.Aanvragen)
             await Zet(cn, tx, "PpLicAanvragen", "AanvraagID", ("AanvraagID", a.Id), ("HardwareID", a.HardwareId), ("VerzoekID", Db(a.VerzoekId)), ("Ontvangen", a.Ontvangen),
                       ("OntvangenDoor", Db(a.Door)), ("Json", a.Json), ("AppVersie", Db(a.AppVersie)), ("IniVersie", Db(a.IniVersie)), ("OsVersie", Db(a.OsVersie)),
@@ -501,10 +760,17 @@ public class PadplanningLicenties
         foreach (var s in m.Sleutels)
             await Zet(cn, tx, "PpLicSleutels", "SleutelID", ("SleutelID", s.Id), ("PubliekeSleutel", s.PubliekeSleutel), ("Gemaakt", s.Gemaakt), ("GemaaktDoor", Db(s.Door)), ("Status", s.Status));
         foreach (var l in m.Licenties)
-            await Zet(cn, tx, "PpLicLicenties", "ID", ("ID", l.Id), ("LicentieID", l.LicentieId), ("HardwareID", l.HardwareId), ("AanvraagID", Db(l.AanvraagId)), ("Type", l.Type),
-                      ("Uitgegeven", l.Uitgegeven.Date), ("GeldigTot", l.GeldigTot?.Date), ("Vm", l.Vm ? 1 : 0), ("SleutelID", l.SleutelId), ("Payload", l.Payload),
-                      ("Sha256", l.Sha256), ("Handtekening", l.Handtekening), ("Bestand", l.Bestand), ("Status", l.Status), ("Door", Db(l.Door)), ("Reden", Db(l.Reden)),
-                      ("Notities", Db(l.Notities)), ("Map", Db(l.Map)));
+        {
+            var velden = new List<(string, object?)>
+            {
+                ("ID", l.Id), ("LicentieID", l.LicentieId), ("HardwareID", l.HardwareId), ("AanvraagID", Db(l.AanvraagId)), ("Type", l.Type),
+                ("Uitgegeven", l.Uitgegeven.Date), ("GeldigTot", l.GeldigTot?.Date), ("Vm", l.Vm ? 1 : 0), ("SleutelID", l.SleutelId), ("Payload", l.Payload),
+                ("Sha256", l.Sha256), ("Handtekening", l.Handtekening), ("Bestand", l.Bestand), ("Status", l.Status), ("Door", Db(l.Door)), ("Reden", Db(l.Reden)),
+                ("Notities", Db(l.Notities)), ("Map", Db(l.Map)),
+            };
+            if (formaat2) velden.AddRange(new (string, object?)[] { ("Onderdelen", l.Onderdelen), ("Vereist", l.Vereist) });
+            await Zet(cn, tx, "PpLicLicenties", "ID", velden.ToArray());
+        }
         foreach (var id in m.WisProjecten)
         {
             await using var cmd = new MySqlCommand("DELETE FROM `PpLicProjecten` WHERE `ProjectID` = @id", cn, tx);
@@ -562,16 +828,18 @@ public class PadplanningLicenties
             var m = new PpMutatie();
             if (_geheugen)
             {
+                _formaat2 = true;
                 var uit = werk(Kopie(_mem), m);
                 SchrijfGeheugen(m);
                 return uit;
             }
             await using var cn = new MySqlConnection(_cs);
             await cn.OpenAsync();
+            var formaat2 = await Formaat2Async(cn, null);
             await using var tx = await cn.BeginTransactionAsync();
-            var stand = await LaadAsync(cn, tx);
+            var stand = await LaadAsync(cn, tx, formaat2);
             var resultaat = werk(stand, m);
-            await Schrijf(cn, tx, m);
+            await Schrijf(cn, tx, m, formaat2);
             await tx.CommitAsync();
             return resultaat;
         }
@@ -621,7 +889,7 @@ public class PadplanningLicenties
         if (naam.Length == 0) throw new PpFout("Een project heeft een naam nodig.");
         if (locatie.Length == 0 || integrator.Length == 0) throw new PpFout("Locatie en integrator zijn nodig: ze komen in de licentie.");
         if (!VeiligeTekst(locatie) || !VeiligeTekst(integrator))
-            throw new PpFout("Locatie en integrator komen in de licentie en mogen alleen gewone letters, cijfers en leestekens bevatten (geen é, ü, \" of \\).");
+            throw new PpFout("Locatie en integrator komen in de licentie en mogen geen regeleinden of tabs bevatten.");
         if (s.Project(id) is { } oud)
         {
             m.Projecten.Add(oud with { KlantId = klantId, Naam = naam, Locatie = locatie, Integrator = integrator, Notities = (notities ?? "").Trim() });
@@ -649,7 +917,7 @@ public class PadplanningLicenties
         var oud = s.Machine(id) ?? throw new PpFout("Deze machine bestaat niet meer.");
         naam = Kort(naam, 100);
         if (naam.Length == 0) throw new PpFout("Een machine heeft een naam nodig.");
-        if (!VeiligeTekst(naam)) throw new PpFout("De machinenaam komt in de licentie en mag alleen gewone letters, cijfers en leestekens bevatten (geen é, ü, \" of \\).");
+        if (!VeiligeTekst(naam)) throw new PpFout("De machinenaam komt in de licentie en mag geen regeleinden of tabs bevatten.");
         var project = s.Project(projectId) ?? throw new PpFout("Kies een project.");
         m.Machines.Add(oud with { Naam = naam, ProjectId = projectId, Notities = (notities ?? "").Trim() });
         var vinger = s.ActievePc(id)?.Vingerafdruk;
@@ -670,13 +938,22 @@ public class PadplanningLicenties
     public Task<(string MachineId, string HardwareId, string AanvraagId)> NeemAanvraagInAsync(string json, PpInname waar, string door) => Wijzig((s, m) =>
     {
         var a = LeesAanvraag(json);
+        if (!_formaat2) throw new PpFout(ScriptNodig);
         var nu = Nu();
         PpHardware pc;
         PpMachine machine;
         string klantId;
         if (s.OpVingerafdruk(a.Vingerafdruk) is { } bekend)
         {
-            pc = bekend;
+            // RQ-7: de bewaarde onderdelen worden die uit deze aanvraag, ook als er een weg is: de volgende licentie
+            // wordt gebonden aan de hardware zoals die nu is
+            pc = bekend with
+            {
+                Versie = a.Versie, TpmHash = a.TpmHash, OnboardMacHash = a.OnboardMacHash, OnboardMacAantal = a.OnboardMacAantal, FysDiskHash = a.FysDiskHash,
+                SmbiosHash = a.SmbiosHash, GuidHash = a.GuidHash, SysDiskHash = a.SysDiskHash, Bron = Kort(a.Bron, 100), Computernaam = Kort(a.Computernaam, 100),
+                Vm = a.Vm, VmHypervisor = Kort(a.VmHypervisor, 100), VmFabrikant = Kort(a.VmFabrikant, 100), VmModel = Kort(a.VmModel, 100),
+            };
+            m.Hardware.Add(pc);
             machine = s.Machine(bekend.MachineRef) ?? throw new PpFout("De machine van deze pc ontbreekt in de gegevens.");
             klantId = s.Project(machine.ProjectId)?.KlantId ?? "";
         }
@@ -710,7 +987,7 @@ public class PadplanningLicenties
                     if (pn.Length == 0) throw new PpFout("Kies een project of typ de naam van een nieuw project.");
                     if (loc.Length == 0 || integ.Length == 0) throw new PpFout("Locatie en integrator van het nieuwe project zijn nodig: ze komen in de licentie.");
                     if (!VeiligeTekst(loc) || !VeiligeTekst(integ))
-                        throw new PpFout("Locatie en integrator komen in de licentie en mogen alleen gewone letters, cijfers en leestekens bevatten (geen é, ü, \" of \\).");
+                        throw new PpFout("Locatie en integrator komen in de licentie en mogen geen regeleinden of tabs bevatten.");
                     var np = new PpProject(Nieuw(), klantId, pn, loc, integ, "", nu, Kort(door, 64));
                     m.Projecten.Add(np);
                     m.Log.Add(Log(door, "ProjectCreated", $"{pn} ({loc}, {integ})", klant: klantId));
@@ -718,7 +995,7 @@ public class PadplanningLicenties
                 }
                 var mn = Kort(waar.MachineNaam, 100);
                 if (mn.Length == 0) throw new PpFout("Geef de machine een naam.");
-                if (!VeiligeTekst(mn)) throw new PpFout("De machinenaam komt in de licentie en mag alleen gewone letters, cijfers en leestekens bevatten (geen é, ü, \" of \\).");
+                if (!VeiligeTekst(mn)) throw new PpFout("De machinenaam komt in de licentie en mag geen regeleinden of tabs bevatten.");
                 machine = new PpMachine(Nieuw(), projectId, mn, "", nu, Kort(door, 64));
                 m.Machines.Add(machine);
                 m.Log.Add(Log(door, "MachineCreated", $"{a.Computernaam} {mn}", vingerafdruk: a.Vingerafdruk, klant: klantId));
@@ -730,7 +1007,10 @@ public class PadplanningLicenties
                 m.Log.Add(Log(door, "HardwareReplaced", $"{machine.Naam}: {vorige.Computernaam} ({vorige.Vingerafdruk}) vervangen door {a.Computernaam}", vingerafdruk: a.Vingerafdruk, klant: klantId));
             }
             pc = new PpHardware(Nieuw(), machine.Id, a.Vingerafdruk, a.Versie, a.SmbiosHash, a.GuidHash, a.SysDiskHash, a.FysDiskHash, a.MacHash, Kort(a.Bron, 100),
-                                Kort(a.Computernaam, 100), a.Vm, Kort(a.VmHypervisor, 100), Kort(a.VmFabrikant, 100), Kort(a.VmModel, 100), "Active", nu, null);
+                                Kort(a.Computernaam, 100), a.Vm, Kort(a.VmHypervisor, 100), Kort(a.VmFabrikant, 100), Kort(a.VmModel, 100), "Active", nu, null)
+            {
+                TpmHash = a.TpmHash, OnboardMacHash = a.OnboardMacHash, OnboardMacAantal = a.OnboardMacAantal,
+            };
             m.Hardware.Add(pc);
         }
         var aanvraag = new PpAanvraag(Nieuw(), pc.Id, a.VerzoekId, nu, Kort(door, 64), a.Json, Kort(a.AppVersie, 100), Kort(a.IniVersie, 100), Kort(a.OsVersie, 100), a.Opmerking, false);
@@ -745,7 +1025,8 @@ public class PadplanningLicenties
     public const int MaxProefDagen = 365;
 
     /// <summary>Wat een uitgifte tegenhoudt, of null. Zelfde regels als bij het ondertekenen zelf.</summary>
-    public static string? UitgifteProbleem(PpStand s, string machineId, string type, DateTime? geldigTot, string sleutelId, DateTime vandaag)
+    public static string? UitgifteProbleem(PpStand s, string machineId, string type, DateTime? geldigTot, string sleutelId, DateTime vandaag,
+                                           IReadOnlyCollection<string> onderdelen, int vereist)
     {
         var machine = s.Machine(machineId);
         if (machine is null) return "Deze machine bestaat niet meer.";
@@ -763,46 +1044,84 @@ public class PadplanningLicenties
         }
         if (project.Integrator.Length == 0 || project.Locatie.Length == 0) return "Het project heeft nog geen integrator en locatie; vul die eerst in.";
         if (!VeiligeTekst(project.Integrator) || !VeiligeTekst(project.Locatie) || !VeiligeTekst(machine.Naam))
-            return "Integrator, locatie en machinenaam komen in de licentie en mogen alleen gewone letters, cijfers en leestekens bevatten (geen é, ü, \" of \\). Pas ze eerst aan.";
+            return "Integrator, locatie en machinenaam komen in de licentie en mogen geen regeleinden of tabs bevatten. Pas ze eerst aan.";
+        // de hardware waar de licentie aan hangt (IS-10, BR-9)
+        var heeft = pc.Onderdelen.Select(o => o.Naam).ToList();
+        if (heeft.Count == 0)
+            return "Van deze pc is alleen een aanvraag in formaat 1 bekend, en een licentie in formaat 1 wordt niet meer uitgegeven. Werk MPR PathPlanning bij op die pc en neem de nieuwe aanvraag in.";
+        if (onderdelen.Count == 0) return "Vink minstens één hardware-onderdeel aan.";
+        if (onderdelen.Any(c => !heeft.Contains(c))) return "Een aangevinkt onderdeel staat niet in de aanvraag van deze pc.";
+        if (vereist < 1) return "Minstens één onderdeel moet kloppen.";
+        if (vereist > onderdelen.Count) return $"Er zijn {onderdelen.Count} onderdelen aangevinkt; er kunnen er niet {vereist} moeten kloppen.";
         var sleutel = s.Sleutels.FirstOrDefault(k => k.Id == sleutelId);
         if (sleutel is null) return "Er is geen ondertekensleutel gekozen.";
         if (!sleutel.Actief) return $"De sleutel {sleutelId} is ingetrokken.";
         return null;
     }
 
-    /// <summary>De actieve licentie van hetzelfde type op deze pc, die door een nieuwe vervangen zou worden.</summary>
-    public static PpLicentie? WordtVervangen(PpStand s, string machineId, string type)
-        => s.ActievePc(machineId) is { } pc ? s.Licenties.FirstOrDefault(l => l.HardwareId == pc.Id && l.Actief && l.Type == type) : null;
+    /// <summary>Standaard moeten 2 onderdelen kloppen (of het ene dat er is).</summary>
+    public static int StandaardVereist(int aantal) => Math.Min(2, aantal);
+
+    /// <summary>Een waarschuwing bij een keuze die afwijkt van de standaard (houdt niets tegen), of null.</summary>
+    public static string? UitgifteWaarschuwing(int aantal, int vereist)
+    {
+        if (aantal <= 0 || vereist < 1 || vereist > aantal) return null;
+        if (aantal == 1) return "De licentie hangt aan één onderdeel: wordt dat vervangen of uitgezet, dan is een nieuwe licentie nodig.";
+        if (vereist == 1) return "Zwakker dan de standaard: een andere pc die één van deze onderdelen deelt, wordt ook geaccepteerd.";
+        if (vereist == aantal) return "Alle aangevinkte onderdelen moeten kloppen: wordt er één vervangen of uitgezet, dan is een nieuwe licentie nodig.";
+        return null;
+    }
+
+    /// <summary>
+    /// De licenties die door een nieuwe licentie op Superseded gaan: de actieve van hetzelfde type op deze pc (IS-9) en
+    /// elke actieve licentie op de vervangen pc's van deze machine, welk type ook (IS-11).
+    /// </summary>
+    public static List<PpLicentie> WordtVervangen(PpStand s, string machineId, string type)
+    {
+        if (s.ActievePc(machineId) is not { } pc) return new();
+        var oud = s.Hardware.Where(h => h.MachineRef == machineId && !h.Actief).Select(h => h.Id).ToHashSet();
+        return s.Licenties.Where(l => l.Actief && ((l.HardwareId == pc.Id && l.Type == type) || oud.Contains(l.HardwareId))).ToList();
+    }
 
     /// <summary>
     /// Een licentie uitgeven: payload maken, ondertekenen, met de publieke sleutel controleren, bewaren (met het bestand),
     /// de vorige actieve licentie van hetzelfde type op deze pc op Superseded zetten en loggen: alles in een transactie.
     /// </summary>
-    public Task<PpLicentie> GeefUitAsync(string machineId, string type, DateTime? geldigTot, string sleutelId, string wachtwoord, string door) => Wijzig((s, m) =>
+    public Task<PpLicentie> GeefUitAsync(string machineId, string type, DateTime? geldigTot, IReadOnlyCollection<string> onderdelen, int vereist,
+                                         string sleutelId, string wachtwoord, string door) => Wijzig((s, m) =>
     {
         var vandaag = DateTime.Today;
-        if (UitgifteProbleem(s, machineId, type, geldigTot, sleutelId, vandaag) is { } probleem) throw new PpFout(probleem);
+        if (!_formaat2) throw new PpFout(ScriptNodig);
+        if (UitgifteProbleem(s, machineId, type, geldigTot, sleutelId, vandaag, onderdelen, vereist) is { } probleem) throw new PpFout(probleem);
         var machine = s.Machine(machineId)!;
         var project = s.Project(machine.ProjectId)!;
         var pc = s.ActievePc(machineId)!;
         var sleutel = s.Sleutels.First(k => k.Id == sleutelId);
         var licentieId = Nieuw();
-        var payload = MaakPayload(licentieId, type, pc.Vingerafdruk, project.Integrator, machine.Naam, project.Locatie, vandaag, type == "Trial" ? geldigTot : null, false, sleutelId);
+        var gebonden = pc.Onderdelen.Where(o => onderdelen.Contains(o.Naam)).ToList();
+        var hardware = $"{vereist} van {gebonden.Count} ({OnderdelenTekst(gebonden.Select(o => o.Naam))})";
+        var payload = MaakPayload(licentieId, type, pc.Vingerafdruk, gebonden, vereist, project.Integrator, machine.Naam, project.Locatie, vandaag,
+                                  type == "Trial" ? geldigTot : null, false, sleutelId);
         var handtekening = Onderteken(payload, sleutelId, wachtwoord);
         if (!Controleer(payload, handtekening, sleutel.PubliekeSleutel))
             throw new PpFout($"De handtekening klopt niet met de publieke sleutel van {sleutelId}: het sleutelbestand op de server hoort niet bij deze sleutel. Er is niets uitgegeven.");
         var bestand = MaakBestand(payload, handtekening);
         if (LeesBestand(bestand).Payload != payload) throw new PpFout("Het licentiebestand komt niet overeen met de ondertekende tekst. Er is niets uitgegeven.");
         var aanvraag = s.Aanvragen.Where(a => a.HardwareId == pc.Id).OrderByDescending(a => a.Ontvangen).FirstOrDefault();
-        foreach (var oud in s.Licenties.Where(l => l.HardwareId == pc.Id && l.Actief && l.Type == type))
+        foreach (var oud in WordtVervangen(s, machineId, type))
         {
+            var oudePc = s.Pc(oud.HardwareId);
             m.Licenties.Add(oud with { Status = "Superseded" });
-            m.Log.Add(Log(door, "LicenseSuperseded", $"{machine.Naam}: vervangen door {licentieId}", oud.LicentieId, pc.Vingerafdruk, project.KlantId));
+            m.Log.Add(Log(door, "LicenseSuperseded", $"{machine.Naam}: {(oudePc is { Actief: false } ? "licentie van de vervangen pc, " : "")}vervangen door {licentieId}",
+                          oud.LicentieId, oudePc?.Vingerafdruk ?? pc.Vingerafdruk, project.KlantId));
         }
         var lic = new PpLicentie(Nieuw(), licentieId, pc.Id, aanvraag?.Id, type, vandaag, type == "Trial" ? geldigTot!.Value.Date : null, false, sleutelId, payload,
-                                 Sha256Hex(payload), handtekening, bestand, "Active", Kort(door, 64), "", "", "");
+                                 Sha256Hex(payload), handtekening, bestand, "Active", Kort(door, 64), "", "", "")
+        {
+            Onderdelen = string.Join(",", gebonden.Select(o => o.Naam)), Vereist = vereist,
+        };
         m.Licenties.Add(lic);
-        m.Log.Add(Log(door, "LicenseIssued", $"{(type == "Full" ? "Full" : $"Trial tot {geldigTot:yyyy-MM-dd}")} voor {machine.Naam} ({project.Naam}), sleutel {sleutelId}", licentieId, pc.Vingerafdruk, project.KlantId));
+        m.Log.Add(Log(door, "LicenseIssued", $"{(type == "Full" ? "Full" : $"Trial tot {geldigTot:yyyy-MM-dd}")} voor {machine.Naam} ({project.Naam}), hardware {hardware}, sleutel {sleutelId}", licentieId, pc.Vingerafdruk, project.KlantId));
         return lic;
     });
 
