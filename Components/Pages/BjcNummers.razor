@@ -1,0 +1,423 @@
+@page "/artikelen/bjc-nummers"
+@using System.Globalization
+@using System.Text.RegularExpressions
+@inject IArtikelRepository Repo
+@inject IRelatieRepository Relaties
+@inject HuidigeGebruiker Ik
+@inject IJSRuntime JS
+@inject ILogger<BjcNummers> Log
+
+@* BJC-nummers (Artikelen ▸ Prijsonderhoud; wens Peter 8-12-2026). Onze leveranciersregels dragen vaak nog het oude
+   artikelnummer van BJC; hun prijslijst werkt met Mavis-nummers. Kies de Excel-lijst: het scherm toont de regels
+   waarvan ons bestelnummer niet als Mavis-nummer in de lijst staat. Staat ons nummer in hun kolom "Oud artikel nummer",
+   dan is het nieuwe nummer bekend (voorstel, aangevinkt). Anders zoek je per regel in hun omschrijvingen (elk woord
+   moet voorkomen) en kies je het Mavis-nummer. Na de melding vooraf wordt alleen het artikelnummer van de
+   leveranciersregel vervangen; de prijs werk je daarna bij in BJC-prijzen. Omnummeren mag wie artikelen mag beheren. *@
+
+<PageTitle>BJC-nummers — MDE</PageTitle>
+
+<div class="page">
+    <header class="topbar">
+        <h1>BJC-nummers</h1>
+        @if (_rijen.Count > 0) { <span class="weeklabel">@_rijen.Count.ToString("N0", Nl) om te nummeren bij @_lev?.Naam</span> }
+    </header>
+
+    @if (!Repo.Beschikbaar)
+    {
+        <section class="module-placeholder"><p>Dit scherm werkt alleen met de live database.</p></section>
+    }
+    else
+    {
+        @if (_melding is not null) { <p class="melding @(_meldingFout ? "fout" : "")" style="position:static">@_melding</p> }
+
+        <div style="display:grid; grid-template-columns:max-content max-content 1fr; gap:.4rem .8rem; align-items:center; margin:.4rem 0 .8rem">
+            <b>Bestand</b>
+            <span><button class="klein" style="width:100%" disabled="@(_bezig || _leest)" onclick="document.getElementById('bjcnr-bestand').click()">Bestand kiezen…</button><InputFile @key="_invoerNr" id="bjcnr-bestand" OnChange="BestandGekozen" accept=".xlsx,.xls" class="bon-verborgen" /></span>
+            <span>@(_leest ? "Lezen…" : _regels.Count == 0 ? "— nog geen bestand —" : $"{_bestandsnaam} · {_regels.Count.ToString("N0", Nl)} regels")</span>
+
+            <b>Leverancier</b>
+            <button class="klein" disabled="@_bezig" @onclick="() => { _levWijzig = !_levWijzig; _levZoek = string.Empty; _levTreffers = new(); }">Leverancier kiezen…</button>
+            <span style="display:flex; gap:.4rem; align-items:center; flex-wrap:wrap">
+                @if (_levWijzig)
+                {
+                    <input placeholder="Zoek op naam…" value="@_levZoek" @oninput="LeverancierZoek" style="max-width:16rem" />
+                    @foreach (var t in _levTreffers)
+                    {
+                        var keuze = t;
+                        <button class="klein" @onclick="() => KiesLeverancier(keuze)">@keuze.Naam</button>
+                    }
+                }
+                else { <span>@(_lev?.Naam ?? "— nog geen leverancier —")</span> }
+            </span>
+        </div>
+
+        @if (_regels.Count == 0)
+        {
+            <p class="uitleg">Kies de Excel-prijslijst. Daarna zie je de artikelen bij deze leverancier waarvan ons bestelnummer niet als Mavis-nummer in de
+                lijst staat. Er wordt pas iets omgenummerd nadat je de melding vooraf hebt bevestigd.</p>
+        }
+        else if (_lev is null)
+        {
+            <p class="uitleg">Kies de leverancier van deze lijst.</p>
+        }
+        else
+        {
+            <div class="wn-tabs stuk-filter" style="margin-bottom:.5rem">
+                <button class="@(_toon == "oud" ? "actief" : "")" title="Ons nummer staat in hun kolom Oud artikel nummer: het Mavis-nummer is bekend" @onclick="@(() => _toon = "oud")">Oud nummer herkend (@_rijen.Count(r => r.Herkend))</button>
+                <button class="@(_toon == "zoek" ? "actief" : "")" title="Ons nummer staat nergens in de lijst: zoek het Mavis-nummer op de omschrijving" @onclick="@(() => _toon = "zoek")">Zelf zoeken (@_rijen.Count(r => !r.Herkend))</button>
+                <button class="@(_toon == "gekozen" ? "actief" : "")" @onclick="@(() => _toon = "gekozen")">Aangevinkt (@Gekozen.Count)</button>
+            </div>
+            <div class="zoekregel" style="align-items:center; gap:.6rem; flex-wrap:wrap">
+                <input data-zoeklijst placeholder="Zoek in onze code, omschrijving of bestelnummer" value="@_zoek" @oninput="e => _zoek = (string?)e.Value ?? string.Empty" style="flex:1; min-width:16rem" />
+                <button class="klein" disabled="@_bezig" @onclick="() => VinkAlle(true)">✓ Alle aanvinken</button>
+                <button class="klein" disabled="@_bezig" @onclick="() => VinkAlle(false)">Vinkjes weg</button>
+                <button class="primair" disabled="@(_bezig || Gekozen.Count == 0)" @onclick="() => _bevestig = true">Omnummeren (@Gekozen.Count)…</button>
+            </div>
+            <p class="uitleg">
+                @(_toon switch
+                {
+                    "oud" => "Ons bestelnummer is hun oude nummer; het Mavis-nummer komt uit de lijst en staat aangevinkt.",
+                    "zoek" => "Ons bestelnummer staat niet in de lijst. Klik Zoeken… en kies het Mavis-nummer op hun omschrijving; de regel is daarna aangevinkt.",
+                    _ => "Deze regels worden omgenummerd.",
+                })
+                @(Zichtbaar.Count < Bron.Count ? $"De eerste {Zichtbaar.Count} van {Bron.Count.ToString("N0", Nl)} in beeld; zoek om minder over te houden." : "")
+                @(_alGoed > 0 ? $"{_alGoed.ToString("N0", Nl)} regels hebben al een Mavis-nummer uit de lijst en staan hier niet." : "")
+                @if (!MagOmnummeren) { <b> Je hebt het recht Artikelbeheer nodig om om te nummeren.</b> }
+            </p>
+            @if (_bezig) { <p class="uitleg"><b>Omnummeren: @_gedaan van @_totaal…</b> <button class="klein" @onclick="() => _stop = true">Stoppen</button></p> }
+
+            <div style="overflow:auto; max-height:calc(100vh - 23rem)">
+                <table class="kiezer-tabel">
+                    <thead>
+                        <tr>
+                            <th style="width:2rem"></th>
+                            <th style="width:5rem">Artikel</th>
+                            <th>Onze code en omschrijving</th>
+                            <th style="width:10rem">Bestelnummer nu</th>
+                            <th style="width:8rem">Mavis-nummer</th>
+                            <th>Omschrijving BJC</th>
+                            <th style="width:13rem"></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var rij in Zichtbaar)
+                        {
+                            var r = rij;
+                            var dubbel = r.Nieuw is not null && !r.Klaar ? Dubbel(r) : null;
+                            <tr @key="r.A.Id">
+                                <td><input type="checkbox" checked="@r.Aan" disabled="@(_bezig || r.Klaar || r.Nieuw is null)" @onchange="e => r.Aan = e.Value is true" aria-label="Omnummeren" /></td>
+                                <td><a href="artikelen?nr=@r.A.ArtikelId" target="_blank" rel="noopener">#@r.A.ArtikelId</a></td>
+                                <td>@r.A.Code<br /><span class="uitleg">@r.A.Omschrijving</span></td>
+                                <td>@(r.A.Artikelnummer.Length > 0 ? r.A.Artikelnummer : "—")</td>
+                                <td><b>@r.Nieuw?.Nummer</b></td>
+                                <td>@r.Nieuw?.Omschrijving</td>
+                                <td>
+                                    @if (r.Klaar) { <span style="color:#1E8C35">✓ omgenummerd</span> }
+                                    else
+                                    {
+                                        <button class="klein" disabled="@_bezig" @onclick="() => OpenZoek(r)">@(r.Nieuw is null ? "Zoeken…" : "Ander…")</button>
+                                        @if (r.Nieuw is not null && !r.Herkend) { <button class="klein" disabled="@_bezig" title="Keuze weghalen" @onclick="() => { r.Nieuw = null; r.Aan = false; }">✕</button> }
+                                        @if (r.Fout is not null) { <br /><span style="color:#c00">@r.Fout</span> }
+                                        else if (dubbel is not null) { <br /><span style="color:#c00">@dubbel</span> }
+                                    }
+                                </td>
+                            </tr>
+                        }
+                        @if (Bron.Count == 0) { <tr><td colspan="7" class="kiezer-info">Geen regels.</td></tr> }
+                    </tbody>
+                </table>
+            </div>
+        }
+    }
+</div>
+
+@* ----- venster: het Mavis-nummer zoeken op hun omschrijving ----- *@
+@if (_zoekVoor is { } voor)
+{
+    var treffers = ZoekTreffers();
+    <div class="cmdk-overlay midden">
+        <div class="factuurvenster km-venster" style="width:min(62rem,96vw)" role="dialog" aria-label="Mavis-nummer zoeken">
+            <header class="bijlagekop"><h2>Mavis-nummer zoeken</h2><button class="klein" @onclick="() => _zoekVoor = null">✕</button></header>
+            <div class="factuurvenster-inhoud">
+                <p><b>#@voor.A.ArtikelId · @voor.A.Code</b><br /><span class="uitleg">@voor.A.Omschrijving · bestelnummer nu: @(voor.A.Artikelnummer.Length > 0 ? voor.A.Artikelnummer : "—")</span></p>
+                <div class="zoekregel">
+                    <input data-zoeklijst placeholder="Elk woord moet in hun omschrijving voorkomen, bv. din912 a2 m8x35" value="@_lijstZoek"
+                           @oninput="e => _lijstZoek = (string?)e.Value ?? string.Empty" style="flex:1" />
+                    <button class="klein" disabled="@(_lijstZoek.Length == 0)" @onclick="() => _lijstZoek = string.Empty">✕</button>
+                </div>
+                <p class="uitleg">@(LeveranciersLijst.Woorden(_lijstZoek).Length == 0 ? "Typ een paar woorden."
+                    : $"{treffers.Count.ToString("N0", Nl)} gevonden{(treffers.Count > 100 ? ", de eerste 100 in beeld" : "")}.") Het voorstel in het zoekvak komt uit onze code en omschrijving; pas het aan als er niets uitkomt.</p>
+                <div style="max-height:52vh; overflow:auto">
+                    <table class="kiezer-tabel">
+                        <thead><tr><th style="width:7.5rem">Mavis-nummer</th><th>Omschrijving BJC</th><th style="width:6.5rem">Per</th><th class="r" style="width:6.5rem">Netto / stuk</th><th style="width:11rem"></th></tr></thead>
+                        <tbody>
+                            @foreach (var regel in treffers.Take(100))
+                            {
+                                var l = regel;
+                                var inGebruik = _inGebruik.TryGetValue(l.Nummer, out var bij) ? bij : (int?)null;
+                                <tr @key="l.Nummer" style="@(inGebruik is not null ? "color:#999" : "")">
+                                    <td>@l.Nummer</td>
+                                    <td>@l.Omschrijving</td>
+                                    <td>@l.Prijseenheid</td>
+                                    <td class="r">@l.NettoPerStuk.ToString("#,##0.0000", Nl)</td>
+                                    <td>
+                                        @if (inGebruik is int id) { <a href="artikelen?nr=@id" target="_blank" rel="noopener" title="Dit Mavis-nummer staat al bij een ander artikel van ons">al bij #@id</a> }
+                                        else { <button class="klein" @onclick="() => Kies(voor, l)">Kiezen</button> }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+                <div class="btngroep-rand"><button class="klein" @onclick="() => _zoekVoor = null">Sluiten</button></div>
+            </div>
+        </div>
+    </div>
+}
+
+@* ----- venster: wat gaat er gebeuren ----- *@
+@if (_bevestig)
+{
+    var g = Gekozen;
+    var botsing = g.Where(r => Dubbel(r) is not null).ToList();
+    var goed = g.Count - botsing.Count;
+    <div class="cmdk-overlay midden">
+        <div class="factuurvenster km-venster" style="width:min(46rem,96vw)" role="dialog" aria-label="Omnummeren">
+            <header class="bijlagekop"><h2>Omnummeren</h2><button class="klein" @onclick="() => _bevestig = false">✕</button></header>
+            <div class="factuurvenster-inhoud">
+                <p><b>@goed bestelnummer@(goed == 1 ? " wordt" : "s worden") vervangen</b> door het Mavis-nummer, bij <b>@_lev?.Naam</b>.</p>
+                <ul>
+                    <li>@g.Count(r => r.Herkend && Dubbel(r) is null) via het oude nummer in de lijst, @g.Count(r => !r.Herkend && Dubbel(r) is null) door jou gekozen.</li>
+                    <li>Alleen het artikelnummer van de leveranciersregel verandert. Prijs, korting en verpakking blijven staan; de prijs werk je daarna bij in BJC-prijzen.</li>
+                    <li>Het oude nummer wordt niet bewaard in het artikel; het komt wel in het logboek van de app.</li>
+                </ul>
+                @if (botsing.Count > 0)
+                {
+                    <p class="melding fout" style="position:static"><b>@botsing.Count regel@(botsing.Count == 1 ? " wordt" : "s worden") overgeslagen:</b> het Mavis-nummer staat al bij een ander artikel of twee keer in je selectie.</p>
+                    <ul>
+                        @foreach (var r in botsing.Take(10)) { <li>#@r.A.ArtikelId · @r.A.Code → @r.Nieuw?.Nummer: @Dubbel(r)</li> }
+                        @if (botsing.Count > 10) { <li>… en nog @(botsing.Count - 10)</li> }
+                    </ul>
+                }
+                <p class="uitleg">Dit is niet in één keer terug te draaien.</p>
+                @if (!MagOmnummeren) { <p class="melding fout" style="position:static">Je hebt het recht Artikelbeheer nodig om om te nummeren.</p> }
+                <div class="btngroep-rand">
+                    <button class="primair" disabled="@(!MagOmnummeren || goed == 0)" @onclick="Omnummeren">@goed nummer@(goed == 1 ? "" : "s") omnummeren</button>
+                    <button class="klein" @onclick="() => _bevestig = false">Terug</button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private static readonly CultureInfo Nl = new("nl-NL");
+    private const int MaxInBeeld = 300;
+    private const string SleutelLev = "mde-levlijst-leverancier";      // dezelfde keuze als de andere prijslijstschermen
+
+    /// <summary>Een leveranciersregel van ons waarvan het nummer geen Mavis-nummer uit de lijst is.</summary>
+    private sealed class Rij
+    {
+        public LeverancierArtikel A = default!;
+        public LijstRegel? Nieuw;           // de regel uit de lijst waarvan we het nummer overnemen
+        public bool Herkend;                // ons nummer is hun oude nummer
+        public bool Aan, Klaar;
+        public string? Fout;
+    }
+
+    private List<LijstRegel> _regels = new();
+    private List<Rij> _rijen = new();
+    /// <summary>Mavis-nummers die al bij een artikel van ons staan (nummer → artikel).</summary>
+    private Dictionary<string, int> _inGebruik = new(StringComparer.OrdinalIgnoreCase);
+    private string _bestandsnaam = "", _zoek = "", _levZoek = "", _toon = "oud", _lijstZoek = "";
+    private string? _melding;
+    private bool _meldingFout, _leest, _bezig, _stop, _levWijzig, _bevestig;
+    private int _invoerNr, _gedaan, _totaal, _alGoed;
+    private Keuze? _lev;
+    private List<Keuze> _levTreffers = new();
+    private Rij? _zoekVoor;
+
+    private bool MagOmnummeren => Ik.Mag("Artikelbeheer") || Ik.Mag("Directie");
+    private void Meld(string tekst, bool fout = false) { _melding = tekst; _meldingFout = fout; }
+
+    private List<Rij> Bron
+    {
+        get
+        {
+            var woorden = LeveranciersLijst.Woorden(_zoek);
+            return _rijen.Where(r => (_toon == "gekozen" ? r.Aan || r.Klaar : _toon == "oud" ? r.Herkend : !r.Herkend) && woorden.All(w =>
+                r.A.Code.Contains(w, StringComparison.OrdinalIgnoreCase) || r.A.Omschrijving.Contains(w, StringComparison.OrdinalIgnoreCase)
+                || r.A.Artikelnummer.Contains(w, StringComparison.OrdinalIgnoreCase))).ToList();
+        }
+    }
+    private List<Rij> Zichtbaar => Bron.Take(MaxInBeeld).ToList();
+    private List<Rij> Gekozen => _rijen.Where(r => r.Aan && !r.Klaar && r.Nieuw is not null).ToList();
+
+    /// <summary>Waarom deze regel niet omgenummerd kan worden: het nummer is al van een ander artikel, of staat twee keer in de selectie.</summary>
+    private string? Dubbel(Rij r)
+    {
+        // Via het oude nummer herkend: het Mavis-nummer staat vast, ook als twee artikelen van ons hetzelfde nummer hebben
+        // (dat was dan al zo). De controle is er voor wat je zelf kiest.
+        if (r.Nieuw is not { } n || r.Herkend) return null;
+        if (_inGebruik.TryGetValue(n.Nummer, out var id) && id != r.A.ArtikelId) return $"staat al bij #{id}";
+        var zelfde = _rijen.FirstOrDefault(x => x != r && !x.Klaar && x.Aan && x.Nieuw?.Nummer == n.Nummer && x.A.ArtikelId != r.A.ArtikelId);
+        return zelfde is null ? null : $"ook gekozen voor #{zelfde.A.ArtikelId}";
+    }
+
+    protected override async Task OnInitializedAsync() => await Ik.ZorgGeladenAsync();
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        try
+        {
+            if (await JS.InvokeAsync<string?>("localStorage.getItem", SleutelLev) is { Length: > 0 } lev && lev.Split('|', 2) is [var id, var naam] && int.TryParse(id, out var levId))
+                _lev = new Keuze(levId, naam);
+        }
+        catch { }
+        if (_lev is null) { try { _lev = (await Relaties.ZoekAsync("BJC Tools", false, true, 0, 1)).FirstOrDefault(); } catch { } }
+        StateHasChanged();
+    }
+
+    private async Task BestandGekozen(InputFileChangeEventArgs e)
+    {
+        _melding = null;
+        if (e.File.Size > LeveranciersLijst.MaxBestand) { Meld("Dit bestand is groter dan 25 MB.", true); return; }
+        _leest = true; StateHasChanged();
+        try
+        {
+            using var geheugen = new MemoryStream();
+            await e.File.OpenReadStream(LeveranciersLijst.MaxBestand).CopyToAsync(geheugen);
+            var bytes = geheugen.ToArray();
+            var (regels, _) = await Task.Run(() => LeveranciersLijst.Lees(bytes));
+            _regels = regels; _bestandsnaam = e.File.Name; _zoek = "";
+            await Vergelijk();
+        }
+        catch (InvalidOperationException ex) { Meld(ex.Message, true); }
+        catch (Exception ex) { Meld("Het bestand is niet te lezen: " + ex.GetBaseException().Message, true); }
+        finally { _leest = false; _invoerNr++; }
+    }
+
+    private async Task LeverancierZoek(ChangeEventArgs e)
+    {
+        _levZoek = (string?)e.Value ?? "";
+        if (_levZoek.Trim().Length < 2) { _levTreffers = new(); return; }
+        try { _levTreffers = await Relaties.ZoekAsync(_levZoek.Trim(), false, true, 0, 8); } catch { _levTreffers = new(); }
+    }
+
+    private async Task KiesLeverancier(Keuze k)
+    {
+        _lev = k; _levZoek = ""; _levTreffers = new(); _levWijzig = false;
+        try { await JS.InvokeVoidAsync("localStorage.setItem", SleutelLev, $"{k.Id}|{k.Naam}"); } catch { }
+        await Vergelijk();
+    }
+
+    /// <summary>Onze leveranciersregels naast de lijst leggen: wat geen Mavis-nummer uit de lijst heeft komt in beeld. Leest alleen.</summary>
+    private async Task Vergelijk()
+    {
+        _rijen = new(); _inGebruik = new(StringComparer.OrdinalIgnoreCase); _alGoed = 0; _toon = "oud";
+        if (_lev is null || _regels.Count == 0) return;
+        List<LeverancierArtikel> onze;
+        try { onze = await Repo.ArtikelenVanLeverancierAsync(_lev.Id); }
+        catch (Exception ex) { Meld("De artikelen van deze leverancier zijn niet op te halen: " + ex.GetBaseException().Message, true); return; }
+
+        var mavis = new Dictionary<string, LijstRegel>(StringComparer.OrdinalIgnoreCase);
+        foreach (var r in _regels) mavis.TryAdd(r.Nummer, r);
+        var oud = new Dictionary<string, LijstRegel>(StringComparer.OrdinalIgnoreCase);
+        foreach (var r in _regels.Where(r => r.OudNummer.Length > 0)) oud.TryAdd(r.OudNummer, r);
+
+        foreach (var a in onze)
+        {
+            if (a.Artikelnummer.Length > 0 && mavis.ContainsKey(a.Artikelnummer)) { _inGebruik.TryAdd(a.Artikelnummer, a.ArtikelId); _alGoed++; continue; }
+            var rij = new Rij { A = a };
+            if (a.Artikelnummer.Length > 0 && oud.TryGetValue(a.Artikelnummer, out var nieuw)) { rij.Nieuw = nieuw; rij.Herkend = true; rij.Aan = true; }
+            _rijen.Add(rij);
+        }
+        _rijen = _rijen.OrderBy(r => r.A.Code, StringComparer.OrdinalIgnoreCase).ToList();
+        if (onze.Count == 0) Meld($"We hebben nog geen artikelen bij {_lev.Naam}.");
+        else if (_rijen.Count == 0) Meld($"Alle {_alGoed} artikelen bij {_lev.Naam} hebben al een Mavis-nummer uit de lijst.");
+        else if (!_rijen.Any(r => r.Herkend)) _toon = "zoek";
+    }
+
+    private void VinkAlle(bool aan)
+    {
+        foreach (var r in Bron.Where(r => !r.Klaar && r.Nieuw is not null)) r.Aan = aan;
+    }
+
+    // ------------------------------------------------------------------ zoeken in hun omschrijvingen
+
+    private static readonly Regex NormRx = new(@"\b(DIN|ISO|EN)\s?-?\s?(\d{2,5})", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    private static readonly Regex MaatRx = new(@"\bM\s?(\d+(?:[.,]\d+)?)(?:\s?[xX*]\s?(\d+(?:[.,]\d+)?))?", RegexOptions.Compiled);
+    private static readonly Regex KlasseRx = new(@"\b(A2|A4|8\.8|10\.9|12\.9)\b", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+    /// <summary>
+    /// Een eerste zoektekst uit onze code en omschrijving: de norm ("din912"), de maat ("m8x35") en de klasse ("a2"),
+    /// geschreven zoals BJC ze in zijn omschrijving zet. RVS zonder klasse wordt a2. Vindt het niets, dan past de
+    /// gebruiker de tekst aan.
+    /// </summary>
+    private static string Zoekvoorstel(LeverancierArtikel a)
+    {
+        var tekst = a.Code + " " + a.Omschrijving;
+        var delen = new List<string>();
+        if (NormRx.Match(tekst) is { Success: true } n) delen.Add((n.Groups[1].Value + n.Groups[2].Value).ToLowerInvariant());
+        if (KlasseRx.Match(tekst) is { Success: true } k) delen.Add(k.Groups[1].Value.ToLowerInvariant());
+        else if (tekst.Contains("rvs", StringComparison.OrdinalIgnoreCase)) delen.Add("a2");
+        if (MaatRx.Match(tekst) is { Success: true } m)
+            delen.Add(("m" + m.Groups[1].Value + (m.Groups[2].Success ? "x" + m.Groups[2].Value : "")).Replace(',', '.').ToLowerInvariant());
+        return string.Join(" ", delen);
+    }
+
+    private void OpenZoek(Rij r)
+    {
+        _zoekVoor = r;
+        _lijstZoek = Zoekvoorstel(r.A);
+    }
+
+    private List<LijstRegel> ZoekTreffers()
+    {
+        var woorden = LeveranciersLijst.Woorden(_lijstZoek);
+        return woorden.Length == 0 ? new() : _regels.Where(l => LeveranciersLijst.Past(l, woorden)).ToList();
+    }
+
+    private void Kies(Rij r, LijstRegel l)
+    {
+        r.Nieuw = l; r.Aan = true; r.Fout = null;
+        _zoekVoor = null;
+    }
+
+    // ------------------------------------------------------------------ omnummeren
+
+    private async Task Omnummeren()
+    {
+        if (!MagOmnummeren || _bezig || _lev is not { } lev) return;
+        var werk = Gekozen.Where(r => Dubbel(r) is null).ToList();
+        _bevestig = false;
+        _bezig = true; _stop = false; _gedaan = 0; _totaal = werk.Count; _toon = "gekozen";
+        int goed = 0, fout = 0;
+        try
+        {
+            foreach (var r in werk)
+            {
+                if (_stop) break;
+                _gedaan++;
+                try
+                {
+                    var nieuw = r.Nieuw!.Nummer;
+                    if (!r.Herkend && _inGebruik.TryGetValue(nieuw, out var bij) && bij != r.A.ArtikelId) throw new InvalidOperationException($"staat al bij #{bij}");
+                    await Repo.ZetLeveranciersnummerAsync(r.A.Id, nieuw);
+                    Log.LogInformation("Omnummeren {Leverancier}: artikel {Artikel}, regel {Regel}, bestelnummer van {Oud} naar {Nieuw}, door {Door}",
+                                       lev.Naam, r.A.ArtikelId, r.A.Id, r.A.Artikelnummer, nieuw, Ik.WerknemerId);
+                    _inGebruik[nieuw] = r.A.ArtikelId;
+                    r.Klaar = true; r.Aan = false; r.Fout = null; goed++;
+                }
+                catch (Exception ex) { r.Fout = ex.GetBaseException().Message; fout++; }
+                if (_gedaan % 10 == 0) { StateHasChanged(); await Task.Yield(); }
+            }
+        }
+        finally { _bezig = false; }
+        var rest = werk.Count - goed - fout;
+        Meld($"{goed} bestelnummer{(goed == 1 ? "" : "s")} omgenummerd bij {lev.Naam}"
+             + (fout > 0 ? $", {fout} niet (zie de regel)" : "")
+             + (_stop && rest > 0 ? $", gestopt: {rest} niet meer gedaan" : "") + ".", fout > 0);
+    }
+}

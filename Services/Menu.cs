@@ -125,7 +125,9 @@ public static class Menu
             // prijzen van bestaande artikelen bijwerken uit de bron van de leverancier (wens Peter 8-12-2026)
             new MenuGroep("Prijsonderhoud",
                 new MenuItem("Solar-prijzen", "/artikelen/solar-prijzen", Icoon: "package"),
-                new MenuItem("BJC-prijzen", "/artikelen/bjc-prijzen", Icoon: "tags")),
+                new MenuItem("BJC-prijzen", "/artikelen/bjc-prijzen", Icoon: "tags"),
+                // oude bestelnummers van BJC vervangen door hun Mavis-nummers (wens Peter 8-12-2026)
+                new MenuItem("BJC-nummers", "/artikelen/bjc-nummers", Icoon: "hash")),
             new MenuGroep("Rapporten",
                 new MenuItem("Laatst bestelde artikelen", Icoon: "history"))),
 

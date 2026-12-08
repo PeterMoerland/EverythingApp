@@ -98,6 +98,8 @@ public interface IArtikelRepository
     Task<int> BewaarLeverancierAsync(ArtikelLeverancier l);
     /// <summary>Alleen de brutoprijs per verpakking en de korting (fractie) van een leveranciersregel vervangen (prijslijst van een leverancier).</summary>
     Task ZetLeveranciersprijsAsync(int artikelSupplierId, decimal prijsPerVe, decimal korting);
+    /// <summary>Alleen het artikelnummer van de leverancier in een leveranciersregel vervangen (omnummeren naar het nieuwe nummer van de leverancier).</summary>
+    Task ZetLeveranciersnummerAsync(int artikelSupplierId, string artikelnummer);
     Task VerwijderLeverancierAsync(int artikelSupplierId);
     /// <summary>Verpakkingseenheden (tabel VE): id en afkorting, bv. 2 = st.</summary>
     Task<List<Keuze>> VerpakkingseenhedenAsync();
@@ -176,6 +178,7 @@ public class GeenArtikelRepository : IArtikelRepository
     public Task<Dictionary<string, int>> BestaandeCodesAsync(IReadOnlyCollection<string> codes) => Task.FromResult(new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase));
     public Task<int> BewaarLeverancierAsync(ArtikelLeverancier l) => Task.FromResult(0);
     public Task ZetLeveranciersprijsAsync(int artikelSupplierId, decimal prijsPerVe, decimal korting) => Task.CompletedTask;
+    public Task ZetLeveranciersnummerAsync(int artikelSupplierId, string artikelnummer) => Task.CompletedTask;
     public Task VerwijderLeverancierAsync(int artikelSupplierId) => Task.CompletedTask;
     public Task<List<Keuze>> VerpakkingseenhedenAsync() => Task.FromResult(new List<Keuze>());
     public Task<ArtikelLaatstBesteld?> LaatstBesteldAsync(int artikelId) => Task.FromResult<ArtikelLaatstBesteld?>(null);
@@ -1122,6 +1125,18 @@ public class MySqlArtikelRepository : IArtikelRepository
         await using var cmd = new MySqlCommand("UPDATE `ArtikelSupplier` SET `PrijsPerVE` = @p, `Korting` = @k WHERE `ArtikelSupplierID` = @id", cn);
         cmd.Parameters.AddWithValue("@p", (double)prijsPerVe);
         cmd.Parameters.AddWithValue("@k", (double)korting);
+        cmd.Parameters.AddWithValue("@id", artikelSupplierId);
+        await cmd.ExecuteNonQueryAsync();
+    }
+
+    public async Task ZetLeveranciersnummerAsync(int artikelSupplierId, string artikelnummer)
+    {
+        var nr = (artikelnummer ?? "").Trim();
+        if (artikelSupplierId <= 0) throw new ArgumentException("Deze regel heeft geen id.");
+        if (nr.Length is 0 or > 100) throw new ArgumentException("Het nieuwe artikelnummer is leeg of te lang.");
+        await using var cn = await OpenAsync();
+        await using var cmd = new MySqlCommand("UPDATE `ArtikelSupplier` SET `ArtikelNummerSupplier` = @nr WHERE `ArtikelSupplierID` = @id", cn);
+        cmd.Parameters.AddWithValue("@nr", nr);
         cmd.Parameters.AddWithValue("@id", artikelSupplierId);
         await cmd.ExecuteNonQueryAsync();
     }
