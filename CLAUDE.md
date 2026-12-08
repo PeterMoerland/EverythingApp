@@ -4800,3 +4800,114 @@ JSON-bestand (`CalculatieData.NaarExport`, zelfde formaat) via de link ⭳ Expor
 Geheugen: importeren → exporteren → wissen → de export weer importeren, zelfde totalen. Getest: bestand van Edwin (M-Pede casepacker cel, 9 groepen, 24
 regels, kost 645.894,90, verkoop 1.024.389,31, 3.750 uur; met de hand nagerekend), foute bestanden, en de hele import
 lokaal met `Calculaties__Geheugen=true`. Niet getest tegen de echte tabel.
+
+## Uitgaande facturen: eigen mailtekst bij 1e en 2e herinnering (7/8-12-2026, verzoek Edwin)
+
+In het venster Factuur versturen (`Components/FactuurVersturenVenster.razor`) krijgt een factuur met `Herinnering` 1 of 2
+een eigen mailtekst; gewoon, 3e herinnering, credit en proforma houden `eInvoiceMailTekst_NL/_EN`.
+- `Services/FactuurHerinneringTekst.cs` (statisch, zonder database): `Velden` (de vier kolommen
+  `eInvoiceHerinnering1_NL/_EN`, `eInvoiceHerinnering2_NL/_EN` in `General_settings`), `Standaard(kolom)` (de ingebouwde
+  tekst; geldt als de kolom leeg is of niet bestaat), `Maak(g, instellingen, eersteHerinnering, naam, vandaag)` en `Vul`.
+  Invulvelden: `{fn}`, `{factuurdatum}`, `{bedrag}` (incl. btw, `€ 1.210,00`), `{contact}`, `{herinnering1}`, `{uiterlijk}`
+  (vandaag + 7 dagen, vast), `{iban}`, `{bedrijf}`, `{naam}` (`Ik.Naam`).
+- `{contact}` = `Relations.InvoiceContactperson1` (`FactuurAdres.Tav`; bij 130 van de 3.348 relaties gevuld). Leeg of een
+  afdeling ("Administratie", "Crediteuren…") wordt heer/mevrouw (sir/madam).
+- **Datum van de eerste herinnering**: de factuur bewaart alleen de eerste verzenddatum. `EersteHerinneringAsync` neemt de
+  vroegste `Toegevoegd` van een filestore-bestand (soort 5, MasterID = factuur) met "1e herinnering" in de naam
+  (`FactuurPdfService.Bestandsnaam`). Niet gevonden: "Op {herinnering1}" wordt "Eerder" ("On {herinnering1}" → "Earlier");
+  staat het veld elders in de tekst, dan "een eerdere datum".
+- Aanpassen: Beheer ▸ Instellingen ▸ tab Facturen, blok Betalingsherinneringen (`Components/Pages/Instellingen.razor`). Een
+  leeg vak toont de ingebouwde tekst met "(ingebouwde tekst)"; leegmaken = terug naar ingebouwd. Zonder de kolommen staat er
+  dat het script nodig is. Script `Factuur_Herinneringsteksten_MariaDB.sql` (kolommen + de teksten in lege vakken) is op
+  8-12-2026 door de gebruiker gedraaid; de vier teksten staan erin (nagelezen).
+- De ondertekening in het sjabloon is naam + BV; functie, telefoon en mail komen uit de Gmail-handtekening. De Engelse
+  teksten zijn een eigen vertaling. Het openstaande bedrag is altijd het hele factuurbedrag (geen deelbetalingen).
+- **Niet in de app getest** (lokaal geen recht Financiën/Beheer): het venster met een 1e/2e herinnering en de tab in
+  Instellingen.
+
+## Activity board: bijlagen lezen via de API (7-12-2026, verzoek Gerard)
+
+Aanleiding: kaart 215 verwijst in Details naar "zie afbeelding"; via de API was die niet op te halen. Let op bij een
+volgende vraag hierover: er zijn **twee soorten** bijlagen. (1) Afbeeldingen onder een tekstveld van een kaartje:
+`Services/ActAfbeeldingen.cs`, tabel `ActivityBoardAfbeeldingen`, filestore-soort 344, met geheugenmodus. (2) Plaatjes en
+bestanden bij een onderwerp: filestore-soort 342, MasterID = ProbleemID, zonder eigen tabel (op 7-12 stond er nog geen
+enkele in de database).
+- `Services/ActivityBoardApi.cs`: `GET /activiteiten/{id}/bijlagen`, `GET /bijlagen/{id}` (id = AfbeeldingID),
+  `GET /bijlagen/onderwerp/{id}` (id = FileStoreID; alleen soort 342, zodat de rest van de filestore niet te lezen is), en
+  `GET /activiteiten/{id}` geeft `bijlagen` als er iets is. Hulpfunctie `Bijlagen(v, a, d)`: per bijlage `id`, `bij`
+  (kaart/onderwerp), `naam`, `type`, `grootte`, `toegevoegdOp`, `toegevoegdDoor`, `adres`; bij een kaartje ook `veld`,
+  `titel`, `commentaar`. Twee adressen omdat de twee soorten elk hun eigen nummering hebben. Alleen lezen.
+- Uitleg (`GET /api/activityboard`, veld `bijlagen` en de adressen), `ActivityBoard-API.md` en
+  `Skills/mde-activity-board/SKILL.md` bijgewerkt; de skill zegt dat Claude de afbeelding ophaalt als een tekstveld
+  ernaar verwijst. Collega's halen de nieuwe skill op via de download in de app.
+- Getest lokaal (geheugen, met `ActivityBoardApi__Sleutels__0__Sleutel` = een verzonnen sleutel van 32+ tekens en
+  `__WerknemerId=1`): uitleg, lege lijst, 404, 401. **Niet getest**: een lijst met een echte bijlage en het bestand zelf
+  (lokaal kan er geen afbeelding bij: het uploadadres wil een aangemelde gebruiker).
+
+## Activity board: klaar-kolommen ingeklapt (7-12-2026, voorstel Gerard)
+
+De kolommen van `ActStatus.GroepKlaar` (Opgelost, Wordt niet opgelost, Geannuleerd) staan standaard ingeklapt: per cel
+alleen een knop "n kaartjes ▸" (`ab-ingeklapt`), zodat de lopende kaartjes de hoogte van een onderwerp bepalen. Knop in de
+kolomkop (`ab-klaarknop`, "▸ tonen" / "▾ inklappen"), `_klaarOpen` + `WisselKlaar` in
+`Components/Pages/ActivityBoard.razor`, per pc bewaard als `mdeOpslag "ab-klaar"` (komma-lijst van statuscodes). Met
+`FiltersActief` staan de kaartjes er altijd. Getest lokaal: inklappen, openklappen, onthouden na herladen. Niet getest:
+slepen naar een ingeklapte cel, donker thema.
+
+## Planning: weekenden, lijnen, Esc (7-12-2026, punten van Freek)
+
+`Components/Pages/PlanbordPagina.razor` en `mdePlan` in `Components/App.razor`.
+- **Weekenden** staan standaard niet in de tijdbalk (vinkje, `_weekend`, bewaard als "w" achter het aantal weken in de
+  voorkeur). De tijdas rekent in kolommen: `PerWeek` 5/7, `Kol(dagen)`, `DagVan(kolom)`; slepen schuift per werkdag;
+  `data-dagen` = kolommen, `data-perweek` voor de browser.
+- **Lijnen van afhankelijkheden**: de tekening is zo hoog als de hele lijst en de plekken tellen `scrollTop` mee (ze stonden
+  na schuiven naast de balken). Een lijn aanklikken (`gekozenAfh`, brede onzichtbare raaklijn `plb-afhraak`) en Delete =
+  `WisAfhPaar` (JSInvokable); Ctrl+Z zet hem terug.
+- De vlag van de lineaal is `position: sticky`; het venster van een balk sluit met Esc.
+- Getest in geheugenmodus (`Planbord__Geheugen`). Niet getest: rand verslepen, Alt-kopie, lineaal slepen, Ctrl+V,
+  meerdere balken slepen.
+
+## Klein, 7-12-2026
+
+- **Artikelen ▸ Samenstelling**: het MDE-nummer is een ovaal dat het artikel toont (`SamenstellingTak.OpArtikel`,
+  `ArtikelVenster`), en een filter Alles / INV / Hand (`_stukBron`). Een filter op See kan niet: `ArtikelSamenstelling` kent
+  alleen `InventorImport`.
+- **Producten**: de keuzelijst Producttype volgt mee na hernoemen, toevoegen of verwijderen van een producttype.
+- **Licenties Padplanning**: `PadplanningLicenties.LeesSleutel` herkent een versleutelde sleutel zonder PEM-kop en geeft een
+  duidelijke melding. In `appsettings.json` staat bij `Licenties:PadplanningSleutels` voor `mde-mpr-pp-2026` nog de
+  versleutelde sleutel; oplossing voor de gebruiker: die regel weghalen, dan vraagt het venster het wachtwoord.
+
+## Offertes: prijzen controleren (7-12-2026)
+
+Tab Materiaal van een offerte: knop Prijzen controleren vergelijkt de regels met de artikelprijzen en werkt de aangevinkte
+bij; filter bovenaan (wijkt af, gelijk, zonder prijs, vrije regels, alles) met aantallen; knop Besteld per regel toont de
+laatste bestelregels met een link naar de PO. Het artikel staat in een ovaal; een vraagteken koppelt een vrije regel aan
+een artikel of maakt een nieuw artikel (`NieuwArtikelVenster`, met Eerder besteld, PO-kolom, eenheid bij de prijs en
+knoppen Overnemen; dezelfde uitbreiding in het formulier Nieuw artikel van de Inventor-boom). Miniatuur per artikel.
+Offertes hebben geen geheugenmodus: niet lokaal getest.
+
+## Projecten: materiaallijst per werkorder (5-12-2026, stap 1 t/m 5)
+
+Tab Materiaal op een werkorder (`WerkorderMateriaal.razor`, `IMateriaalLijstRepository`, geheugenmodus
+`Materiaal__Geheugen`) en op het project (alle werkorders bij elkaar). De oude `ProjectMaterials` blijft "uit voorraad
+uitgegeven"; de nacalculatie verandert niet.
+- Stap 1: tabellen `MateriaalLijst`, `MateriaalRegel` (`Materiaallijst_MariaDB.sql`): stand per artikel (aangevraagd,
+  besteld, binnen, uit voorraad), handmatig toevoegen, prijzen bevriezen, tekort naar de orderbatch.
+- Stap 2: vullen uit een Inventor-export of een .sep van SEE Electrical (`Materiaallijst_Import_MariaDB.sql`): eerst een
+  concept met het verschil, regels zonder artikel koppelen of negeren, pas na goedkeuren verandert de lijst; een import
+  intrekken kan.
+- Stap 3: reserveren uit vrije voorraad (`Materiaallijst_Reservering_MariaDB.sql`); Artikelvoorraad toont de reserveringen
+  en waarschuwt bij uitboeken van meer dan er vrij is.
+- Stap 4: samen bestellen over werkorders: het tekort gaat als één regel de orderbatch in, op de werkorder met het grootste
+  tekort; `MateriaalDekking` (`Materiaallijst_Dekking_MariaDB.sql`) legt vast welk deel voor de andere werkorders is.
+- Stap 5: kostenoverzicht (begroot, besteld, verwacht, verschil) per artikel en per werkorder; geen nieuwe tabel.
+- Zonder een script staan de bijbehorende knoppen uit. Getest in geheugenmodus; SEE, echt uitboeken en het schrijven naar
+  de echte tabellen zijn niet getest.
+
+## Klein, 4 en 5-12-2026
+
+- **Projecten** onthoudt in de browser welk project het laatst open stond (een link naar een project gaat voor).
+- **Facturen** (uitgaand en inkomend): het zijpaneel loopt mee bij het scrollen (verzoek Edwin).
+- **Tools ▸ Labels ▸ PCB-serienummers**: een .lblx voor NiceLabel (15 x 8 mm, drie op een rij). **Tools ▸ Configurator**:
+  Kabelconfigurator en Omron Servo Configurator (1S-servoselector; tabel en regels in `Services/OmronServo.cs`).
+- **Planning**: een nieuwe export uit Tom's Planner overzetten met behoud van kleur, koppeling en werknemers
+  (`Planbord.NeemOver`); de knop is er voor de Directie, ook bij een gevulde planning.
