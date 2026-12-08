@@ -68,6 +68,37 @@
                 }
             </div>
             <p class="uitleg"><code>{fn}</code> in de tekst wordt vervangen door het factuurnummer.</p>
+
+            @* De mail bij een 1e en 2e herinnering (verzoek Edwin 7-12-2026); een 3e herinnering houdt de gewone tekst hierboven. *@
+            <h3>Betalingsherinneringen</h3>
+            @if (!_velden.ContainsKey(FactuurHerinneringTekst.Velden[0].Kolom))
+            {
+                <p class="uitleg">De teksten van de 1e en 2e herinnering zijn hier aan te passen nadat
+                    <code>Factuur_Herinneringsteksten_MariaDB.sql</code> is uitgevoerd. Tot dan gelden de ingebouwde teksten.</p>
+            }
+            else
+            {
+                <div class="wn-velden een-kolom">
+                    @foreach (var veld in FactuurHerinneringTekst.Velden)
+                    {
+                        var eigen = Tekst(veld.Kolom).Trim().Length > 0;
+                        <div class="wn-veld breed" @key="veld.Kolom">
+                            <label>@veld.Label @if (!eigen) { <small class="zij-extra">(ingebouwde tekst)</small> }</label>
+                            <textarea rows="@(veld.Herinnering == 2 ? 16 : 5)" value="@(eigen ? Tekst(veld.Kolom) : FactuurHerinneringTekst.Standaard(veld.Kolom))"
+                                      @onchange="e => Bewaar(veld.Kolom, e)"></textarea>
+                        </div>
+                    }
+                </div>
+                <p class="uitleg">
+                    In deze teksten worden ingevuld:
+                    @foreach (var iv in FactuurHerinneringTekst.Invulvelden)
+                    {
+                        <span @key="iv.Veld"><code>@iv.Veld</code> @iv.Uitleg; </span>
+                    }
+                    Maak een vak helemaal leeg om terug te gaan naar de ingebouwde tekst. Bij het versturen staat de ingevulde
+                    tekst in het venster en is hij voor die ene mail nog aan te passen.
+                </p>
+            }
         }
 
         @* ===== OFFERTES ===== *@

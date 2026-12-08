@@ -5,6 +5,8 @@
 @inject FactuurPdfService Pdf
 @inject GoogleHerstel Herstel
 @inject IVerkoopFactuurRepository Repo
+@inject IWerknemerRepository Bestanden
+@inject IInstellingRepository Instellingen
 @inject FilestoreService Filestore
 @inject MailService Post
 @inject IConfiguration Config
@@ -217,11 +219,33 @@
                                              await Pdf.NaarPdfAsync(Pdf.BijlageHtml(_g))));
 
             VulMail(await Repo.MailTekstAsync(_g.Factuur.Engels));
+            // eerste en tweede herinnering hebben een eigen tekst (verzoek Edwin 7-12-2026)
+            // De sjablonen staan in Beheer > Instellingen > Facturen; niet te lezen of leeg = de ingebouwde tekst.
+            Dictionary<string, object?>? instellingen = null;
+            if (FactuurHerinneringTekst.Kolom(_g.Factuur.Herinnering, _g.Factuur.Engels) is not null)
+                try { instellingen = await Instellingen.GetAsync(); }
+                catch (Exception ex) { Log.LogWarning(ex, "Instellingen voor de herinneringstekst niet gelezen"); }
+            if (FactuurHerinneringTekst.Maak(_g, instellingen, await EersteHerinneringAsync(_g.Factuur), Ik.Naam, DateTime.Today) is { } herinnering)
+                _tekst = herinnering;
             await ToonPdf(_bijlagen[0]);
             _handtekening ??= await Post.HandtekeningAsync(MailService.Eigen(Ik.Email));
         }
         catch (Exception ex) { Toon("PDF maken mislukt: " + ex.Message, true); }
         finally { _bezig = ""; }
+    }
+
+    /// <summary>Wanneer de eerste herinnering verstuurd is: de dag waarop de PDF "… 1e herinnering" bewaard is (de factuur
+    /// zelf onthoudt alleen de eerste verzenddatum). Alleen nodig voor de tweede herinnering; niet gevonden = null.</summary>
+    private async Task<DateTime?> EersteHerinneringAsync(VerkoopFactuur f)
+    {
+        if (f.Herinnering != 2) return null;
+        try
+        {
+            return (await Bestanden.GetBestandenAsync(StoreTypeVerkoopfactuur, f.Id))
+                .Where(b => b.Toegevoegd is not null && b.Bestandsnaam.Contains("1e herinnering", StringComparison.OrdinalIgnoreCase))
+                .Min(b => b.Toegevoegd);
+        }
+        catch (Exception ex) { Log.LogWarning(ex, "Datum van de eerste herinnering van factuur {Id} niet gevonden", f.Id); return null; }
     }
 
     /// <summary>Onderwerp en tekst zoals Access ze maakte; {fn} in de tekst wordt het factuurnummer.</summary>

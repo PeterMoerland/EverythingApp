@@ -394,7 +394,7 @@ public class FactuurPdfService
     internal static string Plaats(string postcode, string plaats) => $"{postcode}  {plaats}".Trim();
 
     /// <summary>NL46RABO0314367594 → NL46 RABO 0314 3675 94.</summary>
-    private static string IbanLeesbaar(string iban)
+    public static string IbanLeesbaar(string iban)
     {
         var kaal = new string(iban.Where(char.IsLetterOrDigit).ToArray()).ToUpperInvariant();
         return string.Join(" ", Enumerable.Range(0, (kaal.Length + 3) / 4)
