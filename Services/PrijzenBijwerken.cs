@@ -7,7 +7,7 @@ namespace EverythingApp.Services;
 /// alleen Directie). Dezelfde regel als de knop Kostprijs bijwerken bij een artikel (Access: UpdatePartVerkoopPrijs en
 /// de bulkversie "Auto update max", laatst gedraaid 9-8-2022):
 ///   kostprijs = de hoogste prijs per stuk na korting over de leveranciers (afgekapt op 3 decimalen),
-///   verkoopprijs project = kostprijs × (1 + toeslag/100), toeslag uit General_settings,
+///   verkoopprijs project = kostprijs × (1 + toeslag/100), toeslag uit General_settings (overhead en marge, ToeslagOpbouw),
 ///   beide in ArtikelPrijsHistory (prijstype 0 en 1).
 /// Samenstellingen doen niet mee (die rekenen hun prijs uit de stuklijst), artikelen zonder leverancier ook niet.
 /// </summary>
@@ -36,7 +36,10 @@ public class PrijzenBijwerken
             : Nieuw > Nu ? Soort.Hoger : Soort.Lager;
     }
 
-    public sealed record Overzicht(List<Regel> Regels, int Ongewijzigd, int ZonderPrijs, decimal Toeslag);
+    public sealed record Overzicht(List<Regel> Regels, int Ongewijzigd, int ZonderPrijs, ToeslagOpbouw Opbouw)
+    {
+        public decimal Toeslag => Opbouw.Totaal;
+    }
 
     public sealed record Uitkomst(int Bijgewerkt, List<(Regel Regel, string Reden)> Overgeslagen);
 
@@ -45,7 +48,7 @@ public class PrijzenBijwerken
     {
         await using var cn = new MySqlConnection(_cs);
         await cn.OpenAsync();
-        var toeslag = await ToeslagAsync(cn);
+        var toeslag = await ToeslagOpbouw.LeesAsync(cn);
 
         var regels = new List<Regel>();
         int ongewijzigd = 0, zonderPrijs = 0;
@@ -97,7 +100,7 @@ public class PrijzenBijwerken
         var bijgewerkt = 0;
         await using var cn = new MySqlConnection(_cs);
         await cn.OpenAsync();
-        var toeslag = await ToeslagAsync(cn);
+        var toeslag = (await ToeslagOpbouw.LeesAsync(cn)).Totaal;
         if (toeslag <= 0) throw new InvalidOperationException("De toeslag inkoop/verkoop is niet ingesteld (Beheer ▸ Algemene instellingen); er is niets bijgewerkt.");
 
         for (var start = 0; start < regels.Count; start += 200)
@@ -144,10 +147,4 @@ public class PrijzenBijwerken
         return new Uitkomst(bijgewerkt, overgeslagen);
     }
 
-    private static async Task<decimal> ToeslagAsync(MySqlConnection cn)
-    {
-        await using var cmd = new MySqlCommand("SELECT `ToeslagInkoopVerkoop` FROM `General_settings` ORDER BY `SettingsID` LIMIT 1", cn);
-        var res = await cmd.ExecuteScalarAsync();
-        return res is null or DBNull ? 0 : Convert.ToDecimal(res);
-    }
 }

@@ -9,7 +9,7 @@
 <div class="page">
     <header class="topbar">
         <h1>Prijzen bijwerken</h1>
-        <span class="weeklabel">kostprijs = hoogste leveranciersprijs per stuk, verkoopprijs = kostprijs + @(_overzicht?.Toeslag.ToString("0.##") ?? "…") % toeslag</span>
+        <span class="weeklabel">kostprijs = hoogste leveranciersprijs per stuk, verkoopprijs = kostprijs + @(_overzicht?.Opbouw.Tekst ?? "…") toeslag</span>
     </header>
 
     @if (!Prijzen.Beschikbaar)
@@ -208,7 +208,7 @@
         int Tel(PrijzenBijwerken.Soort s) => regels.Count(r => r.Soort == s);
         var tekst = $"{regels.Count} kostprijzen bijwerken naar de hoogste leveranciersprijs: {Tel(PrijzenBijwerken.Soort.Hoger)} hoger, " +
                     $"{Tel(PrijzenBijwerken.Soort.Nieuw)} nieuw, {Tel(PrijzenBijwerken.Soort.Lager)} lager, {Tel(PrijzenBijwerken.Soort.Opvallend)} opvallend. " +
-                    $"De verkoopprijs project wordt kostprijs + {_overzicht.Toeslag:0.##} %. Elke wijziging komt in de prijshistorie van het artikel; " +
+                    $"De verkoopprijs project wordt kostprijs + {_overzicht.Opbouw.Tekst}. Elke wijziging komt in de prijshistorie van het artikel; " +
                     "terugzetten gaat alleen met de hand per artikel.";
         try
         {

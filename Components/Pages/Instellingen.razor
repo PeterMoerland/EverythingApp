@@ -33,11 +33,28 @@
             }
         </div>
 
-        @* ===== INKOOP / VERKOOP ===== *@
-        @if (_tab == "Inkoop en verkoop")
+        @* ===== FINANCIEEL ===== *@
+        @if (_tab == "Financieel")
         {
             <div class="wn-velden een-kolom">
-                @foreach (var veld in Getalvelden)
+                @if (HeeftOpbouw)
+                {
+                    <div class="wn-veld">
+                        <label>Overhead (%)</label>
+                        <input class="r smal" value="@Deel(ToeslagOpbouw.KolomOverhead)"
+                               @onchange="e => BewaarDeel(ToeslagOpbouw.KolomOverhead, e)" />
+                    </div>
+                    <div class="wn-veld">
+                        <label>Marge (%)</label>
+                        <input class="r smal" value="@Deel(ToeslagOpbouw.KolomMarge)"
+                               @onchange="e => BewaarDeel(ToeslagOpbouw.KolomMarge, e)" />
+                    </div>
+                    <div class="wn-veld">
+                        <label>Toeslag inkoop → verkoop</label>
+                        <span class="alleen-lezen" title="Overhead en marge gestapeld: (1 + overhead) × (1 + marge)">@ToeslagOpbouw.Procent(Toeslag())</span>
+                    </div>
+                }
+                @foreach (var veld in Getalvelden.Where(v => !HeeftOpbouw || v.Kolom != ToeslagOpbouw.KolomToeslag))
                 {
                     <div class="wn-veld" @key="veld.Kolom">
                         <label>@veld.Label</label>
@@ -48,9 +65,23 @@
             </div>
 
             <p class="uitleg">
-                De toeslag bepaalt de verkoopprijs van een artikel: bij @Toeslag() %
-                wordt een inkoopprijs van € 100,00 een verkoopprijs van @Voorbeeld().
-                Dit wordt gebruikt zodra je in een stuklijst een inkoopprijs invoert.
+                @if (HeeftOpbouw)
+                {
+                    <text>
+                        De toeslag bestaat uit overhead en marge, gestapeld: eerst de overhead op de inkoopprijs,
+                        daarna de marge over dat bedrag. Bij @Opbouw().Tekst wordt een inkoopprijs van € 100,00
+                        een verkoopprijs van @Voorbeeld().
+                    </text>
+                }
+                else
+                {
+                    <text>
+                        De toeslag bepaalt de verkoopprijs van een artikel: bij @ToeslagOpbouw.Procent(Toeslag())
+                        wordt een inkoopprijs van € 100,00 een verkoopprijs van @Voorbeeld().
+                    </text>
+                }
+                Dit wordt gebruikt voor de verkoopprijs van artikelen, in stuklijsten, verkooporders en offertes.
+                Bestaande verkoopprijzen veranderen niet vanzelf.
             </p>
         }
 
@@ -287,7 +318,7 @@
 @code {
     private static readonly string[] Tabs =
     {
-        "Inkoop en verkoop", "Facturen", "Offertes", "Werkorders", "Sleutelwoorden",
+        "Financieel", "Facturen", "Offertes", "Werkorders", "Sleutelwoorden",
         "Voorraadorders", "Mijlpalen",
     };
 
@@ -331,7 +362,7 @@
         ("KeywordNettoprijs", "Nettoprijs"),
     };
 
-    private string _tab = "Inkoop en verkoop";
+    private string _tab = "Financieel";
     private Dictionary<string, object?> _velden = new(StringComparer.OrdinalIgnoreCase);
     private List<Keuze> _werkorders = new();
     private List<SpeciaalUur> _specialeUren = new();
@@ -368,12 +399,41 @@
     private string Tekst(string kolom)
         => _velden.TryGetValue(kolom, out var v) && v is not null ? v.ToString() ?? "" : "";
 
-    private decimal Toeslag()
-        => decimal.TryParse(Tekst("ToeslagInkoopVerkoop"), System.Globalization.NumberStyles.Any,
-                            System.Globalization.CultureInfo.InvariantCulture, out var v) ? v : 0;
+    // Overhead en marge (ToeslagOpbouw): alleen als het script ToeslagOverheadMarge_MariaDB.sql gedraaid is.
+    private bool HeeftOpbouw
+        => _velden.ContainsKey(ToeslagOpbouw.KolomOverhead) && _velden.ContainsKey(ToeslagOpbouw.KolomMarge);
+
+    private ToeslagOpbouw Opbouw() => ToeslagOpbouw.Uit(_velden);
+
+    private decimal Toeslag() => Opbouw().Totaal;
 
     private string Voorbeeld()
-        => (100m * (1 + Toeslag() / 100m)).ToString("C2", new System.Globalization.CultureInfo("nl-NL"));
+        => Opbouw().Verkoop(100m).ToString("C2", new System.Globalization.CultureInfo("nl-NL"));
+
+    private string Deel(string kolom)
+        => _velden.TryGetValue(kolom, out var v) && v is not null
+            ? Convert.ToDecimal(v).ToString("0.###", new System.Globalization.CultureInfo("nl-NL")) : "";
+
+    /// <summary>Overhead of marge bewaren; zijn ze allebei ingevuld, dan ook de toeslag zelf (voor Access en de rest).</summary>
+    private async Task BewaarDeel(string kolom, ChangeEventArgs e)
+    {
+        object? waarde = Bedragen.Lees((string?)e.Value ?? "");
+        try
+        {
+            await Repo.ZetAsync(kolom, waarde);
+            _velden[kolom] = waarde;
+            var opbouw = Opbouw();
+            if (opbouw.Gesplitst)
+            {
+                await Repo.ZetAsync(ToeslagOpbouw.KolomToeslag, opbouw.Totaal);
+                _velden[ToeslagOpbouw.KolomToeslag] = opbouw.Totaal;
+                Toon($"Opgeslagen. De toeslag is nu {opbouw.Tekst}.", false);
+            }
+            else Toon("Opgeslagen. Vul overhead en marge allebei in; tot dan geldt de toeslag van " +
+                      ToeslagOpbouw.Procent(opbouw.Totaal) + ".", false);
+        }
+        catch (Exception ex) { Toon("Opslaan mislukt: " + ex.Message, true); }
+    }
 
     private async Task Bewaar(string kolom, ChangeEventArgs e)
     {

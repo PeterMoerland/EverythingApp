@@ -17,7 +17,7 @@ public partial interface IOfferteRepository
     /// <summary>De kortingen die met deze klant zijn afgesproken (RelationKorting).</summary>
     Task<List<(decimal Korting, string Omschrijving)>> KlantkortingenAsync(int klantId);
 
-    /// <summary>General_settings.ToeslagInkoopVerkoop als fractie (43 → 0,43).</summary>
+    /// <summary>De toeslag inkoop → verkoop als fractie (58,6 → 0,586): overhead en marge gestapeld, anders ToeslagInkoopVerkoop.</summary>
     Task<decimal> StandaardOpslagAsync();
 }
 
@@ -97,8 +97,7 @@ public partial class MySqlOfferteRepository
     public async Task<decimal> StandaardOpslagAsync()
     {
         await using var cn = await OpenAsync();
-        await using var cmd = new MySqlCommand("SELECT `ToeslagInkoopVerkoop` FROM `General_settings` LIMIT 1", cn);
-        var res = await cmd.ExecuteScalarAsync();
-        return res is null or DBNull ? 0.43m : Convert.ToDecimal(res) / 100;
+        var toeslag = (await ToeslagOpbouw.LeesAsync(cn)).Totaal;
+        return toeslag == 0 ? 0.43m : toeslag / 100;
     }
 }

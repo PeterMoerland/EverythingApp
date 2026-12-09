@@ -5,6 +5,11 @@ app staat hij meestal dezelfde of de volgende werkdag. Ideeën of fouten? Gebrui
 
 Opbouw van een regel: `- **Onderdeel** — Nieuw/Verbeterd/Opgelost: wat er veranderd is (verzoek van …)`.
 
+## 9-12-2026
+
+- **Algemene instellingen** — Nieuw: de toeslag van inkoop naar verkoop bestaat uit overhead en marge, gestapeld (inkoop × (1 + overhead) × (1 + marge); 22 % en 30 % geeft 58,6 %). De opbouw staat ook bij de prijs van een artikel, Prijzen bijwerken, verkooporders en offertes (verzoek van Peter).
+- **Algemene instellingen** — Verbeterd: het tabblad Inkoop en verkoop heet nu Financieel (verzoek van Peter).
+
 ## 8-12-2026
 
 - **Samenstellingen** — Verbeterd: de kolom Aantal staat gecentreerd (verzoek van Peter).

@@ -1001,7 +1001,7 @@
                     </div>
                     <div class="wn-veld">
                         <label>Toeslag</label>
-                        <span class="alleen-lezen">@_toeslag.ToString("0.##") %</span>
+                        <span class="alleen-lezen">@_toeslagTekst</span>
                     </div>
                     <div class="wn-veld">
                         <label>Wordt verkoopprijs</label>
@@ -1534,7 +1534,8 @@
         _levBezig = true;
         try
         {
-            var toeslag = await Instellingen.ToeslagAsync();
+            var opbouw = await Instellingen.ToeslagOpbouwAsync();
+            var toeslag = opbouw.Totaal;
             if (toeslag == 0)
             {
                 Toon("Let op: de toeslag inkoop/verkoop is niet ingesteld (Beheer ▸ Instellingen); er is niets bijgewerkt.", true);
@@ -1547,7 +1548,7 @@
             await Repo.LogPrijsAsync(_artikel.Id, verkoop, $"Manueel Inkoop + toeslag ({uit})", 1, Ik.WerknemerId);
             _artikel = await Repo.GetAsync(_artikel.Id) ?? _artikel;
             var andere = bron is not null && _leveranciers.Count(l => l.LeverancierId != 0) > 1 ? $" (hoogste leverancier: {h.Naam})" : "";
-            Toon($"{voor}{(voor.Length > 0 ? " " : "")}Kostprijs {h.Prijs.ToString("C2", AlNl)}{andere}, verkoopprijs {verkoop.ToString("C2", AlNl)} ({toeslag:0.##} % toeslag).", false);
+            Toon($"{voor}{(voor.Length > 0 ? " " : "")}Kostprijs {h.Prijs.ToString("C2", AlNl)}{andere}, verkoopprijs {verkoop.ToString("C2", AlNl)} ({opbouw.Tekst} toeslag).", false);
         }
         catch (Exception ex) { Toon("Bijwerken mislukt: " + ex.Message, true); }
         finally { _levBezig = false; }
@@ -2021,14 +2022,15 @@
     private Samenstellingregel? _prijsRegel;
     private string _prijsInvoer = "";
     private decimal _toeslag;
+    private string _toeslagTekst = "";
 
     private async Task VraagPrijs(Samenstellingregel regel)
     {
         _prijsRegel = regel;
         _prijsInvoer = regel.Kostprijs is null or 0 ? "" : regel.Kostprijs.Value.ToString("0.00");
 
-        try { _toeslag = await Instellingen.ToeslagAsync(); }
-        catch { _toeslag = 0; }
+        try { var t = await Instellingen.ToeslagOpbouwAsync(); _toeslag = t.Totaal; _toeslagTekst = t.Tekst; }
+        catch { _toeslag = 0; _toeslagTekst = "0 %"; }
     }
 
     private void SluitPrijs() => _prijsRegel = null;
@@ -2055,7 +2057,7 @@
             await HerlaadStuklijst();
             if (_artikelId is not null) _artikel = await Repo.GetAsync(_artikelId.Value);
 
-            Toon($"Prijs van {code} vastgelegd; verkoopprijs berekend met {_toeslag:0.##} %.", false);
+            Toon($"Prijs van {code} vastgelegd; verkoopprijs berekend met {_toeslagTekst}.", false);
         }
         catch (Exception ex) { Toon("Opslaan mislukt: " + ex.Message, true); }
     }

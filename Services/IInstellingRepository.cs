@@ -43,6 +43,9 @@ public interface IInstellingRepository
     /// <summary>Het opslagpercentage van inkoop naar verkoop, bijvoorbeeld 43.</summary>
     Task<decimal> ToeslagAsync();
 
+    /// <summary>De toeslag met zijn opbouw (overhead en marge), zie <see cref="ToeslagOpbouw"/>.</summary>
+    Task<ToeslagOpbouw> ToeslagOpbouwAsync();
+
     Task<List<SpeciaalUur>> GetSpecialeUrenAsync();
     Task<int> BewaarSpeciaalUurAsync(SpeciaalUur regel);
     Task VerwijderSpeciaalUurAsync(int id);
@@ -63,6 +66,7 @@ public class GeenInstellingRepository : IInstellingRepository
     public Task<Dictionary<string, object?>> GetAsync() => Task.FromResult(new Dictionary<string, object?>());
     public Task ZetAsync(string kolom, object? waarde) => Task.CompletedTask;
     public Task<decimal> ToeslagAsync() => Task.FromResult(0m);
+    public Task<ToeslagOpbouw> ToeslagOpbouwAsync() => Task.FromResult(new ToeslagOpbouw(null, null, 0));
     public Task<List<SpeciaalUur>> GetSpecialeUrenAsync() => Task.FromResult(new List<SpeciaalUur>());
     public Task<int> BewaarSpeciaalUurAsync(SpeciaalUur regel) => Task.FromResult(0);
     public Task VerwijderSpeciaalUurAsync(int id) => Task.CompletedTask;
@@ -128,19 +132,19 @@ public class MySqlInstellingRepository : IInstellingRepository
     }
 
     /// <summary>
-    /// Het percentage dat inkoop naar verkoop brengt: 43 betekent maal 1,43.
+    /// Het percentage dat inkoop naar verkoop brengt: 58,6 betekent maal 1,586. Met overhead en marge ingevuld
+    /// is het die twee gestapeld, anders ToeslagInkoopVerkoop (zie <see cref="ToeslagOpbouw"/>).
     /// </summary>
-    public async Task<decimal> ToeslagAsync()
+    public async Task<decimal> ToeslagAsync() => (await ToeslagOpbouwAsync()).Totaal;
+
+    public async Task<ToeslagOpbouw> ToeslagOpbouwAsync()
     {
         try
         {
             await using var cn = await OpenAsync();
-            await using var cmd = new MySqlCommand(
-                "SELECT `ToeslagInkoopVerkoop` FROM `General_settings` ORDER BY `SettingsID` LIMIT 1", cn);
-            var res = await cmd.ExecuteScalarAsync();
-            return res is null or DBNull ? 0 : Convert.ToDecimal(res);
+            return await ToeslagOpbouw.LeesAsync(cn);
         }
-        catch { return 0; }
+        catch { return new ToeslagOpbouw(null, null, 0); }
     }
 
     // ============================================================

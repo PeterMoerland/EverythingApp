@@ -184,7 +184,7 @@
                                     <th>Omschrijving</th>
                                     <th style="width:4rem" class="c">Aantal</th>
                                     <th style="width:5rem" class="r" title="Inkoopprijs per stuk (kostprijs van het artikel)">Inkoop/st</th>
-                                    <th style="width:5rem" class="r" title="Verkoopprijs per stuk (voorstel: inkoop + @Getal(_toeslag) %)">Verkoop/st</th>
+                                    <th style="width:5rem" class="r" title="Verkoopprijs per stuk (voorstel: inkoop + @_toeslagTekst toeslag)">Verkoop/st</th>
                                     <th style="width:5rem" class="r">Totaal</th>
                                     <th style="width:3.5rem" class="r" title="Marge op de verkoopprijs">Marge</th>
                                     <th style="width:7rem">Leverancier</th>
@@ -529,6 +529,7 @@
     private List<Contactpersoon> _contacten = new();
     private List<Administratie> _bvs = new();
     private decimal _toeslag;
+    private string _toeslagTekst = "";
     private string _zoek = "", _status = "open";
     private string? _melding;
     private bool _fout;
@@ -550,7 +551,7 @@
             if (!_tabel) return;
             try { _bvs = await Facturen.GetFacturerendeBvsAsync(); } catch { }
             if (_bvs.Count == 0) try { _bvs = await Facturen.GetAdministratiesAsync(); } catch { }
-            try { _toeslag = await Instellingen.ToeslagAsync(); } catch { }
+            try { var t = await Instellingen.ToeslagOpbouwAsync(); _toeslag = t.Totaal; _toeslagTekst = t.Tekst; } catch { }
             await LaadLijst();
             if (OrderUitUrl is int id) await Kies(id);
         }
