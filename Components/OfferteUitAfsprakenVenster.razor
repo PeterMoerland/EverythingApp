@@ -1,0 +1,200 @@
+@* Een offerte maken uit aangevinkte prijsafspraken (wens Freek, 9-12-2026; Prijsafspraken ▸ Producten): project van de
+   klant kiezen, een nieuwe offerte of een bestaande die nog op Aanmaken staat, per regel het aantal. De artikelen komen
+   als materiaalregels tegen de afgesproken prijs (methode Vast) in de offerte; daarna gaat alles zoals bij een gewone
+   offerte (Projecten ▸ Offertes). Regels = null: dicht. *@
+@inject IOfferteRepository Offertes
+@inject HuidigeGebruiker Ik
+@inject NavigationManager Nav
+
+@if (Regels is not null && KlantId is int klantId)
+{
+    <div class="cmdk-overlay midden">
+        <div class="factuurvenster ou-venster">
+            <header class="bijlagekop">
+                <h2>Offerte maken voor @KlantNaam</h2>
+                <button class="klein" @onclick="Sluit">✕</button>
+            </header>
+            <div class="factuurvenster-inhoud">
+                @if (_melding is not null) { <div class="melding fout">@_melding</div> }
+                @if (_laden)
+                {
+                    <p class="uitleg">Projecten ophalen…</p>
+                }
+                else if (_projecten.Count == 0)
+                {
+                    <div class="melding fout">
+                        @KlantNaam heeft nog geen project. Een offerte hoort bij een project: maak er eerst een bij
+                        <a href="projecten">Projecten</a>.
+                    </div>
+                }
+                else
+                {
+                    <div class="wn-velden een-kolom">
+                        <div class="wn-veld">
+                            <label>Project</label>
+                            <select value="@(_projectId?.ToString() ?? "")" @onchange="ProjectGekozen">
+                                @foreach (var p in _projecten)
+                                {
+                                    <option value="@p.Id">@p.Nummer · @p.Omschrijving@(p.Open ? "" : " (gesloten)")</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="wn-veld">
+                            <label>Offerte</label>
+                            <select value="@(_offerteId?.ToString() ?? "nieuw")" @onchange="OfferteGekozen">
+                                <option value="nieuw">Nieuwe offerte</option>
+                                @foreach (var o in _openOffertes)
+                                {
+                                    <option value="@o.Id">Toevoegen aan @o.OfferteNr · @o.Omschrijving</option>
+                                }
+                            </select>
+                        </div>
+                        @if (_offerteId is null)
+                        {
+                            <div class="wn-veld">
+                                <label>Omschrijving</label>
+                                <input value="@_omschrijving" maxlength="250" @oninput='e => _omschrijving = (string?)e.Value ?? ""' />
+                            </div>
+                            <div class="wn-veld">
+                                <label>Contactpersoon</label>
+                                <select value="@(_contactId?.ToString() ?? "")" @onchange="e => _contactId = int.TryParse((string?)e.Value, out var c) ? c : null">
+                                    <option value="">—</option>
+                                    @foreach (var c in _contacten.Where(c => !c.UitDienst))
+                                    {
+                                        <option value="@c.Id">@c.Naam@(c.Mail.Length == 0 ? " · geen mail" : "")</option>
+                                    }
+                                </select>
+                            </div>
+                        }
+                    </div>
+
+                    <table class="kiezer-tabel ou-regels">
+                        <thead><tr><th>Artikel</th><th>Omschrijving</th><th class="r" style="width:6rem">Aantal</th><th class="r" style="width:7rem">Prijs</th><th class="r" style="width:8rem">Totaal</th></tr></thead>
+                        <tbody>
+                            @foreach (var r in Regels)
+                            {
+                                var regel = r;
+                                <tr @key="regel.Id">
+                                    <td><b>@regel.Code</b></td>
+                                    <td class="pa-tekst pa-oms" title="@regel.Omschrijving">@regel.Omschrijving
+                                        @if (regel.Verouderd) { <span class="pa-oud" title="De inkoop is gestegen sinds deze afspraak"> ⚠</span> }</td>
+                                    <td class="r"><input class="r ou-aantal" value="@Aantal(regel).ToString("0.##", Nl)" @onchange="e => ZetAantal(regel, e)" /></td>
+                                    <td class="r">@Geld(regel.Prijs)</td>
+                                    <td class="r">@Geld(Math.Round(regel.Prijs, 2) * Aantal(regel))</td>
+                                </tr>
+                            }
+                        </tbody>
+                        <tfoot><tr><td colspan="4" class="r"><b>Totaal</b></td><td class="r"><b>@Geld(Regels.Sum(r => Math.Round(r.Prijs, 2) * Aantal(r)))</b></td></tr></tfoot>
+                    </table>
+                    @if (Regels.Any(r => r.Verouderd))
+                    {
+                        <p class="uitleg">⚠ = de inkoop is gestegen sinds de afspraak; kijk of de prijs nog klopt voor je de offerte verstuurt.</p>
+                    }
+                    <p class="uitleg">De artikelen komen als materiaalregels in de offerte, tegen de afgesproken prijs (methode Vast). Daarna kun je de offerte gewoon verder aanpassen, als PDF bekijken en mailen.</p>
+                }
+            </div>
+            <div class="bijlagevoet">
+                <button class="klein" @onclick="Sluit">Annuleren</button>
+                <button class="primair" disabled="@(_bezig || _laden || _projectId is null || (_offerteId is null && _omschrijving.Trim().Length == 0))" @onclick="Maak">
+                    @(_offerteId is null ? "Offerte maken" : "Toevoegen aan de offerte")
+                </button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public int? KlantId { get; set; }
+    [Parameter] public string KlantNaam { get; set; } = "";
+    /// <summary>De aangevinkte afspraken; null = venster dicht.</summary>
+    [Parameter] public List<Prijsafspraak>? Regels { get; set; }
+    [Parameter] public EventCallback OpGesloten { get; set; }
+
+    private static readonly System.Globalization.CultureInfo Nl = new("nl-NL");
+    private List<Prijsafspraak>? _geladenVoor;
+    private bool _laden, _bezig;
+    private string? _melding;
+    private List<OfferteProject> _projecten = new();
+    private List<OfferteRegel> _openOffertes = new();
+    private List<OfferteContact> _contacten = new();
+    private int? _projectId, _offerteId, _contactId;
+    private string _omschrijving = "";
+    private readonly Dictionary<int, decimal> _aantallen = new();
+
+    private static string Geld(decimal d) => d.ToString("€ #,##0.00", Nl);
+    private decimal Aantal(Prijsafspraak r) => _aantallen.TryGetValue(r.Id, out var a) ? a : 1;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (Regels is null || ReferenceEquals(Regels, _geladenVoor) || KlantId is not int klant) return;
+        _geladenVoor = Regels;
+        _laden = true; _melding = null; _aantallen.Clear();
+        _omschrijving = $"Aanbieding {DateTime.Today:d-M-yyyy}";
+        try
+        {
+            // ProjectenAsync zoekt op klantnaam; daarna precies deze klant, open projecten eerst
+            _projecten = (await Offertes.ProjectenAsync(KlantNaam, null, false, 300))
+                .Where(p => p.KlantId == klant).OrderByDescending(p => p.Open).ThenByDescending(p => p.Nummer).ToList();
+            _contacten = await Offertes.ContactenAsync(klant);
+            _projectId = _projecten.FirstOrDefault()?.Id;
+            await LaadOffertes();
+        }
+        catch (Exception ex) { _melding = "Ophalen mislukt: " + ex.GetBaseException().Message; }
+        _laden = false;
+    }
+
+    private async Task LaadOffertes()
+    {
+        _offerteId = null;
+        _openOffertes = _projectId is int p
+            ? (await Offertes.VanProjectAsync(p)).Where(o => o.Status == OfferteStatus.Aanmaken).ToList()
+            : new();
+    }
+
+    private async Task ProjectGekozen(ChangeEventArgs e)
+    {
+        _projectId = int.TryParse((string?)e.Value, out var p) ? p : null;
+        await LaadOffertes();
+    }
+
+    private void OfferteGekozen(ChangeEventArgs e) => _offerteId = int.TryParse((string?)e.Value, out var o) ? o : null;
+
+    private void ZetAantal(Prijsafspraak r, ChangeEventArgs e)
+    {
+        if (Bedragen.Lees((string?)e.Value ?? "") is decimal a && a > 0) _aantallen[r.Id] = a;
+    }
+
+    private async Task Maak()
+    {
+        if (Regels is null || _projectId is not int project) return;
+        _bezig = true; _melding = null;
+        try
+        {
+            var offerteId = _offerteId ?? 0;
+            if (offerteId == 0)
+            {
+                offerteId = await Offertes.NieuwAsync(project, _omschrijving.Trim(), _contactId, Ik.WerknemerId);
+                try { await Offertes.ImporteerTarievenAsync(offerteId); } catch { /* tarieven kunnen later ook */ }
+            }
+            foreach (var r in Regels)
+            {
+                var code = r.Code.Length > 45 ? r.Code[..45] : r.Code;
+                var oms = r.Omschrijving.Length > 260 ? r.Omschrijving[..260] : r.Omschrijving;
+                await Offertes.BewaarMateriaalAsync(offerteId, new OfferteMateriaalRegel
+                {
+                    ArtikelId = r.ArtikelId, ArtikelNr = code, Omschrijving = oms, Aantal = Aantal(r),
+                    Prijs = Math.Round(r.Prijs, 2), Korting = 0, Methode = OffertePrijs.Vast, Kostprijs = r.KostNu,
+                });
+            }
+            Nav.NavigateTo($"projecten/offertes/{offerteId}");
+        }
+        catch (Exception ex) { _melding = "Offerte maken mislukt: " + ex.GetBaseException().Message; }
+        finally { _bezig = false; }
+    }
+
+    private async Task Sluit()
+    {
+        _geladenVoor = null;
+        await OpGesloten.InvokeAsync();
+    }
+}

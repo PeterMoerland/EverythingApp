@@ -7,6 +7,7 @@ Opbouw van een regel: `- **Onderdeel** — Nieuw/Verbeterd/Opgelost: wat er vera
 
 ## 9-12-2026
 
+- **Prijsafspraken** — Nieuw: producten aanvinken en met Offerte maken… een offerte maken (of een open offerte aanvullen) bij een project van de klant, met per regel het aantal; de artikelen komen tegen de afgesproken prijs in de offerte (wens van Freek).
 - **Prijsafspraken** — Nieuw: dubbelklik op de marge van een product opent een venster waarin je een marge invult (bijvoorbeeld een rond getal); de app rekent de prijs uit (kostprijs × overhead × marge) en neemt hem over (verzoek van Peter).
 - **Gebouw** — Opgelost: als de gebouw-PLC even niet antwoordde, kon de hele app omvallen (iedereen moest dan opnieuw laden). Een time-out bij het lezen of schrijven van een lamp of schakelaar geeft nu alleen een melding.
 - **Algemeen** — Verbeterd: na een herstart van de app (nieuwe versie, of de server was even weg) laadt de pagina zichzelf opnieuw zodra de server er weer is, in plaats van de melding "Reload the page" te tonen (verzoek van Peter).

@@ -80,6 +80,8 @@ else
             <button class="klein" @onclick="() => _zoekOpen = true">＋ Artikel</button>
             <button class="klein" title="Een PDF met de lopende prijsafspraken om naar de klant te sturen (zonder inkoop of marge)"
                     @onclick="() => _documentVoor = KlantId">📄 Document voor de klant…</button>
+            <button class="klein" disabled="@(_voorOfferte.Count == 0)" title="Een offerte maken (of aanvullen) met de aangevinkte regels, tegen de afgesproken prijs"
+                    @onclick="OpenOfferte">📝 Offerte maken… @(_voorOfferte.Count > 0 ? $"({_voorOfferte.Count})" : "")</button>
         }
         <label class="vink"><input type="checkbox" checked="@_ookVerlopen" @onchange="e => _ookVerlopen = e.Value is true" /> Ook verlopen afspraken</label>
         @if (_afspraken.Count(a => a.Verouderd && Lopend(a)) is var oud && oud > 0)
@@ -99,6 +101,12 @@ else
             <table class="kiezer-tabel pa-tabel">
                 <thead>
                     <tr>
+                        @if (MagWijzigen)
+                        {
+                            <th style="width:2rem"><input type="checkbox" title="Alle regels in beeld aan- of uitvinken (voor een offerte)"
+                                                          checked="@(lijst.Count > 0 && lijst.All(x => _voorOfferte.Contains(x.Id)))"
+                                                          @onchange="e => { if (e.Value is true) _voorOfferte.UnionWith(lijst.Select(x => x.Id)); else _voorOfferte.ExceptWith(lijst.Select(x => x.Id)); }" /></th>
+                        }
                         <th style="width:2.2rem"></th>
                         <th style="width:5.5rem">MDE-nr</th>
                         <th style="width:9rem">Artikelcode</th>
@@ -122,6 +130,11 @@ else
                         var afspraak = a;
                         var berekend = Prijsafspraken.Bereken(afspraak.KostNu, _opbouw, MargeNu?.Marge);
                         <tr @key="afspraak.Id" class="@(Lopend(afspraak) ? (afspraak.Verouderd ? "pa-rij-oud" : "") : "pa-rij-verlopen")">
+                            @if (MagWijzigen)
+                            {
+                                <td><input type="checkbox" title="Meenemen in een offerte" checked="@_voorOfferte.Contains(afspraak.Id)"
+                                           @onchange="e => { if (e.Value is true) _voorOfferte.Add(afspraak.Id); else _voorOfferte.Remove(afspraak.Id); }" /></td>
+                            }
                             <td class="pa-foto">
                                 @* miniatuur, groot bij aanwijzen (zoals bij offertes en bestellingen); geen foto = leeg *@
                                 <img class="best-mini" src="@($"artikelfoto/{afspraak.ArtikelId}")" alt="" loading="lazy" onerror="this.style.visibility='hidden'"
@@ -194,6 +207,7 @@ else
     </div>
 }
 <PrijsafsprakenDocumentVenster KlantId="_documentVoor" KlantNaam="@KlantNaam" OpGesloten="_ => _documentVoor = null" />
+<OfferteUitAfsprakenVenster KlantId="KlantId" KlantNaam="@KlantNaam" Regels="_offerteRegels" OpGesloten="() => _offerteRegels = null" />
 
 @* ---- dubbelklik op Marge: een marge invullen, de app rekent de prijs uit (verzoek Peter 9-12-2026) ---- *@
 @if (_margeVoor is { } mv)
@@ -245,6 +259,12 @@ else
 
     private int? _documentVoor;
     private Prijsafspraak? _margeVoor;
+    /// <summary>Aangevinkte afspraken voor een offerte (wens Freek 9-12-2026) en de regels voor het venster (null = dicht).</summary>
+    private readonly HashSet<int> _voorOfferte = new();
+    private List<Prijsafspraak>? _offerteRegels;
+
+    private void OpenOfferte()
+        => _offerteRegels = _afspraken.Where(a => _voorOfferte.Contains(a.Id)).OrderBy(a => a.Code, StringComparer.OrdinalIgnoreCase).ToList();
     private string _margeInvoer = "";
     /// <summary>De foto die groot getoond wordt (muis op de miniatuur) en waar de muis staat.</summary>
     private (int ArtikelId, int X, int Y)? _fotoGroot;
