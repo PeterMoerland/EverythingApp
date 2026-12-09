@@ -221,6 +221,7 @@
                                 <div class="btngroup">
                                     <button class="klein" disabled="@_receptTabelOntbreekt" @onclick="NieuwRecept">+ Recept</button>
                                     <button class="klein" disabled="@_receptTabelOntbreekt" @onclick="VoorbeeldRecept" title="Een recept met alle bouwstenen als voorbeeld (Swivel) toevoegen, om aan te passen">+ Voorbeeld</button>
+                                    <button class="klein" disabled="@_receptTabelOntbreekt" @onclick="OpenImport" title="Testrecepten van een ander controllertype kopiëren naar dit type">⤓ Uit ander type…</button>
                                 </div>
                             </div>
 
@@ -319,7 +320,142 @@
     }
 </div>
 
+@* ---- testrecepten kopiëren van een ander type (verzoek Peter 9-12-2026) ---- *@
+@if (_importOpen && _type is { } doelType)
+{
+    <div class="cmdk-overlay midden">
+        <div class="factuurvenster drv-importvenster">
+            <header class="bijlagekop">
+                <h2>Testrecepten kopiëren naar @doelType.Naam</h2>
+                <button class="klein" @onclick="() => _importOpen = false">✕</button>
+            </header>
+            <div class="factuurvenster-inhoud">
+                <div class="wn-velden een-kolom">
+                    <div class="wn-veld">
+                        <label>Van type</label>
+                        <select value="@(_importVan?.ToString() ?? "")" @onchange="ImportTypeGekozen">
+                            <option value="">— kies een controllertype —</option>
+                            @foreach (var t in _typen.Where(t => t.Id != doelType.Id).OrderBy(t => t.Naam))
+                            {
+                                var aantal = _importAantallen.TryGetValue(t.Id, out var n) ? n : 0;
+                                <option value="@t.Id" disabled="@(aantal == 0)">@t.Naam (@aantal recept@(aantal == 1 ? "" : "en"))</option>
+                            }
+                        </select>
+                    </div>
+                </div>
+                @if (_importRecepten.Count > 0)
+                {
+                    <div class="drv-importlijst">
+                        @foreach (var r in _importRecepten)
+                        {
+                            var rec = r;
+                            <label class="vink" @key="rec.Id">
+                                <input type="checkbox" checked="@_importKeuze.Contains(rec.Id)"
+                                       @onchange="e => { if (e.Value is true) _importKeuze.Add(rec.Id); else _importKeuze.Remove(rec.Id); }" />
+                                <b>@rec.Volgorde. @rec.Naam</b> <small class="uitleg">@rec.StapNamen().Count stappen@(rec.Verplicht ? " · verplicht" : "")</small>
+                            </label>
+                        }
+                    </div>
+                    <label class="vink" title="In de stap 'identiteit' de fabrikantcode en productcode van @doelType.Naam zetten, zodat het recept bij dit type hoort">
+                        <input type="checkbox" checked="@_importIdentiteit" @onchange="e => _importIdentiteit = e.Value is true" />
+                        Identiteit aanpassen aan dit type (@(doelType.VendorId.Length > 0 ? doelType.VendorId + " / " : "")@doelType.ProductCode)
+                    </label>
+                }
+                @if (_importMelding is not null) { <div class="melding fout">@_importMelding</div> }
+                <p class="uitleg">De recepten worden gekopieerd: wijzigingen daarna gelden alleen voor dit type. Een naam die hier al bestaat krijgt "(kopie)" erachter.</p>
+            </div>
+            <div class="bijlagevoet">
+                <button class="klein" @onclick="() => _importOpen = false">Annuleren</button>
+                <button class="primair" disabled="@(_importKeuze.Count == 0 || _importBezig)" @onclick="Importeer">Kopiëren (@_importKeuze.Count)</button>
+            </div>
+        </div>
+    </div>
+}
+
 @code {
+    // ---- testrecepten kopiëren van een ander type ----
+    private bool _importOpen, _importBezig, _importIdentiteit = true;
+    private int? _importVan;
+    private string? _importMelding;
+    private Dictionary<int, int> _importAantallen = new();
+    private List<DriveRecept> _importRecepten = new();
+    private readonly HashSet<int> _importKeuze = new();
+
+    private async Task OpenImport()
+    {
+        if (_type is null) return;
+        _importVan = null; _importRecepten = new(); _importKeuze.Clear(); _importMelding = null; _importIdentiteit = true;
+        try
+        {
+            var alle = await Drives.GetReceptenVoorTypenAsync(_typen.Where(t => t.Id != _type.Id).Select(t => t.Id));
+            _importAantallen = alle.GroupBy(r => r.DriveTypeId).ToDictionary(g => g.Key, g => g.Count());
+        }
+        catch (Exception ex) { _importMelding = "Recepten ophalen mislukt: " + ex.Message; }
+        _importOpen = true;
+    }
+
+    private async Task ImportTypeGekozen(ChangeEventArgs e)
+    {
+        _importVan = int.TryParse((string?)e.Value, out var id) ? id : null;
+        _importKeuze.Clear(); _importRecepten = new(); _importMelding = null;
+        if (_importVan is not int van) return;
+        try
+        {
+            _importRecepten = (await Drives.GetReceptenAsync(van)).OrderBy(r => r.Volgorde).ThenBy(r => r.Naam).ToList();
+            _importKeuze.UnionWith(_importRecepten.Select(r => r.Id));
+        }
+        catch (Exception ex) { _importMelding = "Recepten ophalen mislukt: " + ex.Message; }
+    }
+
+    /// <summary>In elke stap "identiteit" de fabrikantcode en productcode van dit type zetten; lukt het lezen niet, dan blijft het zoals het was.</summary>
+    private static string MetIdentiteit(string stappen, DriveSoort doel)
+    {
+        try
+        {
+            if (System.Text.Json.Nodes.JsonNode.Parse(stappen) is not System.Text.Json.Nodes.JsonArray lijst) return stappen;
+            var gewijzigd = false;
+            foreach (var stap in lijst.OfType<System.Text.Json.Nodes.JsonObject>())
+            {
+                if (!string.Equals(stap["stap"]?.GetValue<string>(), "identiteit", StringComparison.OrdinalIgnoreCase)) continue;
+                if (stap.ContainsKey("vendor") || doel.VendorId.Length > 0) stap["vendor"] = doel.VendorId;
+                stap["productcode"] = doel.ProductCode;
+                gewijzigd = true;
+            }
+            return gewijzigd ? lijst.ToJsonString(new System.Text.Json.JsonSerializerOptions { WriteIndented = true }) : stappen;
+        }
+        catch { return stappen; }
+    }
+
+    private async Task Importeer()
+    {
+        if (_type is not { } doel || _importKeuze.Count == 0) return;
+        _importBezig = true; _importMelding = null;
+        var gedaan = 0;
+        try
+        {
+            var namen = _recepten.Select(r => r.Naam).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var volgorde = _recepten.Count == 0 ? 0 : _recepten.Max(r => r.Volgorde);
+            foreach (var bron in _importRecepten.Where(r => _importKeuze.Contains(r.Id)))
+            {
+                var naam = bron.Naam;
+                while (namen.Contains(naam)) naam += " (kopie)";
+                namen.Add(naam);
+                await Drives.BewaarReceptAsync(new DriveRecept
+                {
+                    DriveTypeId = doel.Id, Naam = naam, Omschrijving = bron.Omschrijving, Verplicht = bron.Verplicht,
+                    Volgorde = ++volgorde, Stappen = _importIdentiteit ? MetIdentiteit(bron.Stappen, doel) : bron.Stappen,
+                }, Ik.WerknemerId);
+                gedaan++;
+            }
+            _importOpen = false;
+            await LaadRecepten();
+            var vanNaam = _typen.FirstOrDefault(t => t.Id == _importVan)?.Naam ?? "het andere type";
+            Toon($"{gedaan} testrecept{(gedaan == 1 ? "" : "en")} gekopieerd van {vanNaam}.", false);
+        }
+        catch (Exception ex) { _importMelding = $"{gedaan} gekopieerd; daarna mislukt: {ex.Message}"; }
+        finally { _importBezig = false; }
+    }
+
     private List<DriveSoort> _typen = new();
     private DriveSoort? _type;
     private List<DriveFirmware> _firmwares = new();

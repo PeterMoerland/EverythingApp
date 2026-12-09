@@ -7,6 +7,7 @@ Opbouw van een regel: `- **Onderdeel** — Nieuw/Verbeterd/Opgelost: wat er vera
 
 ## 9-12-2026
 
+- **Controllertypen** — Nieuw: testrecepten kopiëren van een ander type (knop ⤓ Uit ander type… bij Testrecepten): type kiezen, recepten aanvinken; de identiteitsstap krijgt desgewenst de fabrikant- en productcode van het nieuwe type (verzoek van Peter).
 - **Controllertypen** — Opgelost: + Type gaf "Duplicate entry '0x00000000'" omdat een bestaand type (MPRA2-IO) die tijdelijke productcode nog had. Een nieuw type krijgt nu een vrije tijdelijke code, een nog niet ingevuld "(nieuw type)" wordt geopend, en een dubbele productcode geeft een leesbare melding (melding van Peter).
 - **Bestellingen** — Verbeterd: zoeken op een onderdeel (Uit andere bestelling, en In regels…) kijkt nu ook naar het artikel achter de regel (artikelcode, fabrikantcode, omschrijving, merk) en negeert streepjes, spaties en punten: "Microfit" vindt nu ook "Micro-Fit" (PO-17895) (verzoek van Peter).
 - **Bestellingen** — Nieuw: filteren op project of werkorder. Typ een projectnummer, werkordernummer, omschrijving of klant; een project toont de bestellingen van al zijn werkorders (verzoek van Peter).
