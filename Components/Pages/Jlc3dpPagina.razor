@@ -22,6 +22,11 @@
                 <option value="2">Laatste 6 maanden</option>
                 <option value="3">Laatste 12 maanden</option>
             </select>
+            @if (!_laden && Batches().Count > 0)
+            {
+                var allesDicht = Batches().All(IsDicht);
+                <button class="klein" title="Alle bestellingen in- of uitklappen" @onclick="() => ZetAlles(!allesDicht)">@(allesDicht ? "▾ Alles uitvouwen" : "▸ Alles invouwen")</button>
+            }
             <button class="klein" disabled="@_laden" @onclick="Laad">↻ Vernieuwen</button>
         }
     </header>
@@ -294,6 +299,20 @@
     private List<Jlc3dpStap> _stappen = new();
     /// <summary>Ingeklapte batches (W-nummers).</summary>
     private readonly HashSet<string> _dicht = new();
+
+    /// <summary>De batches die nu in de lijst staan.</summary>
+    private List<string> Batches() =>
+        _opdrachten.Where(o => Gereed ? o.Verzonden : o.Lopend).Select(o => o.BatchNum).Distinct().ToList();
+
+    // _dicht keert de beginstand om: Gereed begint ingeklapt, Lopende Orders uitgeklapt
+    private bool IsDicht(string batch) => Gereed != _dicht.Contains(batch);
+
+    /// <summary>Alle bestellingen in- of uitklappen (wens Peter 9-12-2026).</summary>
+    private void ZetAlles(bool dicht)
+    {
+        _dicht.Clear();
+        if (dicht != Gereed) foreach (var b in Batches()) _dicht.Add(b);
+    }
 
     /// <summary>Hoe ver een status is, om per batch de opdracht te tonen die het minst ver is.</summary>
     private static int Volgorde(int status) => status switch { 0 => 0, 1 => 1, 31 => 2, 3 => 3, 30 => 3, 4 => 4, 5 => 5, _ => 1 };
