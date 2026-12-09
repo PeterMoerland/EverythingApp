@@ -16,6 +16,7 @@
         <div class="kiezer nb-venster" @onclick:stopPropagation @onkeydown="VensterToets" role="dialog" aria-modal="true" aria-label="Nieuwe bestelling">
             <div class="kiezer-kop">
                 <b>Nieuwe bestelling</b>
+                @if (Toelichting is { Length: > 0 }) { <span class="zij-extra" style="margin-left:.6rem">@Toelichting</span> }
                 <span style="flex:1"></span>
                 <button class="klein" title="Sluiten (Esc)" @onclick="Sluit">✕</button>
             </div>
@@ -187,6 +188,10 @@
     private bool VraagOpen => _standaard is { HeeftAfleveradres: true } && _aflever is null;
     private bool KanAanmaken => _lev is not null && !_bezig && !VraagOpen;
     [Parameter] public EventCallback OpGesloten { get; set; }
+    /// <summary>Bij het openen deze leverancier al kiezen (bv. JLCPCB voor een PO uit een JLC-bestelling).</summary>
+    [Parameter] public int? BeginLeverancier { get; set; }
+    /// <summary>Korte uitleg naast de titel (bv. "voor JLC-bestelling W…").</summary>
+    [Parameter] public string? Toelichting { get; set; }
 
     private const int Max = 40;
     private bool _wasOpen, _bezig, _kiezerOpen;
@@ -219,6 +224,7 @@
             _bv = StandaardBv();
             VulLev(); VulWo();
             _focus = "lev";
+            if (BeginLeverancier is int bl && Leveranciers.FirstOrDefault(k => k.Id == bl) is { } begin) await KiesLeverancier(begin);
         }
         else if (!Open && _wasOpen) _wasOpen = false;
     }

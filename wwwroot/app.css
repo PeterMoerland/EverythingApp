@@ -5199,6 +5199,16 @@ html[data-thema="donker"] .ib-impchip.anders { color: #f0b860; }
 .j3-groep td { background: rgba(127,127,127,.12); border-top: 2px solid rgba(127,127,127,.35); padding-top: .45rem; padding-bottom: .45rem; }
 .j3-tnt { white-space: nowrap; }
 .j3-tnt code { margin: 0 .5rem; user-select: all; }
+.j3-po-blok { display: inline-flex; align-items: center; gap: .35rem; margin-left: .8rem; flex-wrap: wrap; font-weight: normal; }
+a.j3-po { padding: 0 .45rem; border: 1px solid var(--accent); border-radius: 999px; color: var(--accent); text-decoration: none; font-size: .85em; white-space: nowrap; }
+a.j3-po.j3-po-voorstel { border-style: dashed; }
+.j3-po-geen { padding: 0 .45rem; border: 1px solid #b35c00; border-radius: 999px; color: #b35c00; font-size: .85em; white-space: nowrap; }
+html[data-thema="donker"] .j3-po-geen { color: #f0b45a; border-color: #f0b45a; }
+.j3-po-let { color: #b35c00; cursor: help; }
+html[data-thema="donker"] .j3-po-let { color: #f0b45a; }
+.j3-po-los, .j3-po-plus { border: none; background: none; padding: 0 .2rem; color: #6b7480; cursor: pointer; font-size: .85em; }
+.j3-po-los:hover, .j3-po-plus:hover { color: var(--accent); }
+.j3-po-invoer { width: 7rem; padding: 1px 6px; }
 .j3-pijl { display: inline-block; width: 1.1rem; color: #6b7480; }
 .j3-tabel td.j3-inspring { padding-left: 1.8rem; white-space: nowrap; }
 .j3-rij.actief td { background: var(--selected); }

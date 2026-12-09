@@ -2,6 +2,8 @@
 @page "/3dprinten/jlc3dp/{Soort}"
 @using System.Globalization
 @inject Jlc3dp Jlc
+@inject ExterneOrders Ext
+@inject HuidigeGebruiker Ik
 
 @* 3D printen ▸ JLC3DP (wens Peter 9-12-2026): de opdrachten bij JLC3DP met status en voortgang, via de API
    (Services/Jlc3dp.cs). Klik op een opdracht voor de productiestappen en de verzending. Alleen lezen. *@
@@ -36,6 +38,7 @@
     else
     {
         @if (_fout is not null) { <div class="melding fout">@_fout</div> }
+        @if (_poFout is not null) { <div class="melding fout">@_poFout</div> }
         @if (_laden) { <p class="uitleg">Opdrachten ophalen bij JLC3DP…</p> }
         else
         {
@@ -71,6 +74,7 @@
                                         <span class="j3-pijl">@(dicht ? "▸" : "▾")</span>
                                         <b>@(batch.Length > 0 ? batch : "zonder batchnummer")</b>
                                         <span class="uitleg"> · @groep.Count() opdracht@(groep.Count() == 1 ? "" : "en")@(groep.Min(o => o.Gewijzigd) is DateTime d ? " · " + d.ToString("d-M-yyyy") : "")</span>
+                                        @PoInfo(batch)
                                     </td>
                                     @if (Gereed)
                                     {
@@ -182,6 +186,99 @@
 
 @code {
     private static readonly CultureInfo Nl = new("nl-NL");
+
+    // ---- koppeling met PO's (wens Peter 9-12-2026; Services/ExterneOrders.cs) ----
+    private Dictionary<string, PoKoppeling> _po = new();
+    private bool _poTabel, _poLaden;
+    private string? _poFout, _invoerVoor, _invoerTekst;
+
+    /// <summary>De PO('s) bij een bestelling in de kopregel: gekoppeld, voorstel of geen PO, met de knoppen.</summary>
+    private RenderFragment PoInfo(string batch) => __builder =>
+    {
+        if (batch.Length == 0) return;
+        var k = _po.GetValueOrDefault(batch);
+        <span class="j3-po-blok" @onclick:stopPropagation="true">
+            @if (_poLaden && k is null) { <span class="uitleg">PO zoeken…</span> }
+            else if (k is not null)
+            {
+                @foreach (var m in k.Gekoppeld)
+                {
+                    var mm = m;
+                    <a class="j3-po" href="@($"bestellingen?order={mm.OrderId}")" title="@($"Gekoppeld: {mm.SoortTekst}{(mm.Afwijking.Length > 0 ? ". Let op: " + mm.Afwijking : "")}")">PO-@mm.OrderId</a>
+                    @if (mm.Afwijking.Length > 0) { <span class="j3-po-let" title="@mm.Afwijking">⚠</span> }
+                    @if (mm.Bewaard && Ik.Gekoppeld)
+                    {
+                        <button class="j3-po-los" title="Loskoppelen" @onclick="() => Los(batch, mm.OrderId)">✕</button>
+                    }
+                }
+                @if (k.Voorstel is { } v)
+                {
+                    <a class="j3-po j3-po-voorstel" href="@($"bestellingen?order={v.OrderId}")" title="@($"Voorstel: {v.SoortTekst}. {v.Afwijking}")">PO-@v.OrderId?</a>
+                    <span class="uitleg">(@v.Gevonden van @v.Totaal)</span>
+                    @if (_poTabel && Ik.Gekoppeld) { <button class="klein" @onclick="() => Koppel(batch, v.OrderId, true)">Koppelen</button> }
+                }
+                else if (k.GeenPo) { <span class="j3-po-geen" title="Geen PO gevonden met dit W-nummer of deze artikelen">geen PO</span> }
+                @if (k.GeenPo && Ik.Gekoppeld)
+                {
+                    @* een PO maken met de regels van deze bestelling (wens Peter 9-12-2026): Bestellingen opent Nieuwe bestelling *@
+                    <a class="knopje" href="@($"bestellingen?jlc={batch}")" title="Een nieuwe PO maken met de opdrachten en de verzending van deze JLC-bestelling">PO aanmaken</a>
+                }
+            }
+            @if (_poTabel && Ik.Gekoppeld)
+            {
+                @if (_invoerVoor == batch)
+                {
+                    <input class="j3-po-invoer" placeholder="PO-nummer" value="@_invoerTekst" @oninput="e => _invoerTekst = e.Value?.ToString()"
+                           @onkeydown="e => InvoerToets(batch, e)" />
+                    <button class="klein" @onclick="() => KoppelHand(batch)">Koppelen</button>
+                    <button class="klein" @onclick="() => _invoerVoor = null">Annuleren</button>
+                }
+                else
+                {
+                    <button class="j3-po-plus" title="Met de hand aan een PO koppelen" @onclick="() => OpenInvoer(batch)">＋ PO</button>
+                }
+            }
+        </span>
+    };
+
+    private async Task LaadPo()
+    {
+        if (!Ext.Beschikbaar) return;
+        _poLaden = true; _poFout = null; StateHasChanged();
+        try
+        {
+            _poTabel = await Ext.TabelAanwezigAsync();
+            _po = await Ext.BepaalAsync("JLC3DP", Jlc3dp.Regels(_opdrachten));
+        }
+        catch (Exception ex) { _poFout = "PO's zoeken mislukt: " + ex.Message; }
+        finally { _poLaden = false; StateHasChanged(); }
+    }
+
+    private async Task Koppel(string batch, int orderId, bool voorstel)
+    {
+        _poFout = await Ext.KoppelAsync("JLC3DP", batch, orderId, voorstel ? "voorstel" : "hand", Ik.WerknemerId);
+        if (_poFout is null) { _invoerVoor = null; await LaadPo(); }
+    }
+
+    private void OpenInvoer(string batch) { _invoerVoor = batch; _invoerTekst = null; }
+
+    private async Task InvoerToets(string batch, KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter") await KoppelHand(batch);
+        else if (e.Key == "Escape") _invoerVoor = null;
+    }
+
+    private async Task KoppelHand(string batch)
+    {
+        if (ExterneOrders.LeesPoNummer(_invoerTekst) is not int po) { _poFout = "Typ een PO-nummer, bijvoorbeeld 18748."; return; }
+        await Koppel(batch, po, false);
+    }
+
+    private async Task Los(string batch, int orderId)
+    {
+        await Ext.LoskoppelenAsync("JLC3DP", batch, orderId);
+        await LaadPo();
+    }
     private List<Jlc3dpOpdracht> _opdrachten = new();
     /// <summary>"gereed" = de tegel Gereed (verzonden, met track &amp; trace); leeg = Lopende Orders.</summary>
     [Parameter] public string? Soort { get; set; }
@@ -231,6 +328,7 @@
         }
         catch (Exception ex) { _fout = "Ophalen mislukt: " + ex.Message; }
         finally { _laden = false; StateHasChanged(); }
+        await LaadPo();
         if (Gereed) await LaadVerzendingen();
     }
 
@@ -269,11 +367,7 @@
     private (int ArtikelId, int X, int Y)? _fotoGroot;
 
     /// <summary>Het MDE-artikelnummer voor in de bestandsnaam ("56959 Roller guide3b MPR.stp"), of null.</summary>
-    private static int? ArtikelVan(string bestand)
-    {
-        var m = System.Text.RegularExpressions.Regex.Match(bestand ?? "", @"^\s*(\d{4,6})(?!\d)");
-        return m.Success && int.TryParse(m.Groups[1].Value, out var id) && id < 150000 ? id : null;
-    }
+    private static int? ArtikelVan(string bestand) => ExterneOrders.ArtikelUitBestand(bestand);
 
     private static string Maat(Jlc3dpOpdracht o)
         => o.X > 0 ? $"{o.X.ToString("0.#", Nl)} × {o.Y.ToString("0.#", Nl)} × {o.Z.ToString("0.#", Nl)}" : "";

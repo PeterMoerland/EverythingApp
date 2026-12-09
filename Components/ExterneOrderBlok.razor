@@ -1,0 +1,76 @@
+@inject Jlc3dp Jlc
+@inject ExterneOrders Ext
+
+@* Bestellingen, zijpaneel (wens Peter 9-12-2026): bij een PO van een JLC-leverancier de JLC3DP-bestellingen die erbij
+   horen, met status en track & trace. Bij andere leveranciers niets. Alleen lezen; koppelen gebeurt in JLC3DP. *@
+
+@if (_tonen)
+{
+    <ZijBlok Titel="JLC3DP" Leeg="@(!_laden && _fout is null && _rijen.Count == 0)" LeegTekst="Nog geen JLC3DP-bestelling gekoppeld aan deze PO.">
+        @if (_laden) { <p class="zij-leeg">Ophalen bij JLC3DP…</p> }
+        else if (_fout is not null) { <p class="zij-leeg">@_fout</p> }
+        else
+        {
+            @foreach (var r in _rijen)
+            {
+                <div class="zij-regel">
+                    <a class="zij-naam" href="@(r.Verzonden ? "3dprinten/jlc3dp/gereed" : "3dprinten/jlc3dp")" title="Naar JLC3DP">@r.Nummer</a>
+                    <span class="zij-extra">@r.Aantal opdracht@(r.Aantal == 1 ? "" : "en") · @r.Status</span>
+                    @if (r.Match.Afwijking.Length > 0) { <span class="zij-extra j3-po-let" title="@r.Match.SoortTekst">⚠ @r.Match.Afwijking</span> }
+                    @if (r.Verzending is { Trackingnummer.Length: > 0 } v)
+                    {
+                        <span class="zij-extra">@v.Methode <code>@v.Trackingnummer</code>
+                            <a class="knopje" href="@v.VolgUrl" target="_blank" rel="noopener noreferrer">Volgen ↗</a></span>
+                    }
+                </div>
+            }
+        }
+    </ZijBlok>
+}
+
+@code {
+    [Parameter] public int? OrderId { get; set; }
+    [Parameter] public int? LeverancierId { get; set; }
+
+    private sealed record Rij(string Nummer, int Aantal, string Status, bool Verzonden, PoMatch Match, Jlc3dpVerzending? Verzending);
+
+    private (int?, int?) _vorige = (-1, -1);
+    private bool _tonen, _laden;
+    private string? _fout;
+    private List<Rij> _rijen = new();
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_vorige == (OrderId, LeverancierId)) return;
+        _vorige = (OrderId, LeverancierId);
+        _rijen = new(); _fout = null;
+        _tonen = OrderId is not null && Jlc.Beschikbaar && await Veilig(() => Ext.IsPlatformRelatieAsync("JLC3DP", LeverancierId));
+        if (!_tonen) return;
+        _laden = true;
+        StateHasChanged();
+        var po = OrderId!.Value;
+        try
+        {
+            var (lijst, fout) = await Jlc.OpdrachtenAsync(2);
+            if (fout is not null) { _fout = "JLC3DP is nu niet bereikbaar."; return; }
+            var gevonden = await Ext.BijPoAsync("JLC3DP", po, Jlc3dp.Regels(lijst));
+            var rijen = new List<Rij>();
+            foreach (var (nummer, match) in gevonden)
+            {
+                var opdrachten = lijst.Where(o => o.BatchNum == nummer).ToList();
+                var minst = opdrachten.OrderBy(o => o.Status == 5 ? 9 : o.Status == 4 ? 8 : o.Status).First();
+                var verzonden = opdrachten.All(o => o.Verzonden);
+                var verzending = verzonden ? (await Jlc.VerzendingAsync(nummer)).Verzending : null;
+                rijen.Add(new Rij(nummer, opdrachten.Count, minst.StatusTekst, verzonden, match, verzending));
+            }
+            if (OrderId == po) _rijen = rijen;
+        }
+        catch (Exception ex) { _fout = "Ophalen mislukt: " + ex.Message; }
+        finally { _laden = false; }
+    }
+
+    private static async Task<bool> Veilig(Func<Task<bool>> f)
+    {
+        try { return await f(); } catch { return false; }
+    }
+}

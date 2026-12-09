@@ -18,6 +18,8 @@
 @inject FactuurPrijsLezer PrijsLezer
 @inject InkoopOrderPdfService Inkoop
 @inject IConfiguration Config
+@inject Jlc3dpPo JlcPo
+@inject ExterneOrders Extern
 
 <div class="page">
     <header class="topbar">
@@ -122,7 +124,8 @@
 
                 <NieuweBestellingVenster Open="_nieuwOpen" Leveranciers="_leveranciers" Werkorders="NieuwWerkorders"
                                          Bvs="BestelBvs" WerkorderBv="_werkorderBv"
-                                         WerknemerId="Ik.WerknemerId" OpAanmaken="MaakBestelling" OpGesloten="SluitNieuw" />
+                                         WerknemerId="Ik.WerknemerId" OpAanmaken="MaakBestelling" OpGesloten="SluitNieuw"
+                                         BeginLeverancier="_jlcLeverancier" Toelichting="@(_jlcVoorPo is null ? null : $"voor JLC-bestelling {_jlcVoorPo}: de regels komen er vanzelf in")" />
                 <BestelZoekVenster Open="_zoekRegelsOpen" OpGekozen="ZoekRegelGekozen" OpGesloten="SluitZoekRegels" />
 
                 @* tabindex maakt de lijst zelf bereikbaar, zodat de pijltjestoetsen
@@ -470,6 +473,9 @@
                                         }
                                     </div>
                                 </ZijBlok>
+
+                                @* bij een PO van een JLC-leverancier: de JLC3DP-bestellingen erbij, met status en track & trace (wens Peter 9-12-2026) *@
+                                <ExterneOrderBlok OrderId="_orderId" LeverancierId="LeverancierVanOrder" />
 
                                 <ZijBlok Titel="Werkorder" Leeg="@(_werkorder is null)" LeegTekst="Geen werkorder gekozen.">
                                     @if (_werkorder is { } wo)
@@ -957,6 +963,12 @@
     /// <summary>bestellingen?order=123: die bestelling meteen openen (bv. vanuit de bel, in een nieuw tabblad).</summary>
     [SupplyParameterFromQuery(Name = "order")] public int? OrderParam { get; set; }
 
+    /// <summary>bestellingen?jlc=W…: een nieuwe PO maken voor die JLC3DP-bestelling (wens Peter 9-12-2026). Het venster Nieuwe
+    /// bestelling opent met de JLC-leverancier gekozen; na Aanmaken komen de regels erin (Services/Jlc3dpPo.cs).</summary>
+    [SupplyParameterFromQuery(Name = "jlc")] public string? JlcParam { get; set; }
+    private string? _jlcVoorPo;
+    private int? _jlcLeverancier;
+
     protected override async Task OnInitializedAsync()
     {
         await Ik.ZorgGeladenAsync();
@@ -1010,6 +1022,7 @@
             await Laad();
             await TelBevestigingen();
             if (OrderParam is int teOpenen) await OpenOrder(teOpenen);
+            else if (!string.IsNullOrWhiteSpace(JlcParam)) await OpenVoorJlc(JlcParam.Trim());
         }
         catch (Exception ex) { Toon("Ophalen mislukt: " + ex.Message, true); }
     }
@@ -1736,7 +1749,7 @@
     // Popup: Components/NieuweBestellingVenster.razor (leverancier en werkorder kiezen)
     private void OpenNieuw() => _nieuwOpen = true;
 
-    private void SluitNieuw() => _nieuwOpen = false;
+    private void SluitNieuw() { _nieuwOpen = false; _jlcVoorPo = null; _jlcLeverancier = null; }
 
     // Popup: Components/BestelZoekVenster.razor (zoeken door de regels van alle bestellingen)
     private bool _zoekRegelsOpen;
@@ -1750,6 +1763,20 @@
         await OpenOrder(orderId);
     }
 
+    /// <summary>Het venster Nieuwe bestelling voor een JLC-bestelling: met JLCPCB (of de eerste JLC-leverancier) gekozen.</summary>
+    private async Task OpenVoorJlc(string batch)
+    {
+        _jlcVoorPo = batch;
+        try
+        {
+            var relaties = await Extern.RelatiesAsync("JLC3DP");
+            var kandidaten = _leveranciers.Where(l => relaties.Contains(l.Id)).ToList();
+            _jlcLeverancier = (kandidaten.FirstOrDefault(l => l.Naam.Trim().Equals("JLCPCB", StringComparison.OrdinalIgnoreCase)) ?? kandidaten.FirstOrDefault())?.Id;
+        }
+        catch { _jlcLeverancier = null; }
+        _nieuwOpen = true;
+    }
+
     private async Task MaakBestelling((int Leverancier, int? Werkorder, bool AfleverenBijStandaard, int? Bv) keuze)
     {
         try
@@ -1760,11 +1787,18 @@
             // standaardwaarden van de leverancier, zoals FillInDefaults_Order in Access
             if (await Repo.LeverancierStandaardAsync(keuze.Leverancier) is { } st)
                 await Repo.VulStandaardAsync(id, st, keuze.AfleverenBijStandaard);
+            string? jlc = null;
+            if (_jlcVoorPo is { } batch)
+            {
+                try { jlc = await JlcPo.VulAsync(id, batch); }
+                catch (Exception ex) { jlc = "Regels uit JLC overnemen mislukt: " + ex.Message; }
+                _jlcVoorPo = null; _jlcLeverancier = null;
+            }
             _nieuwOpen = false;
             await Laad();
             var nieuw = _lijst.FirstOrDefault(b => b.Id == id);
             if (nieuw is not null) await Kies(nieuw);
-            Toon($"PO-{id} aangemaakt.", false);
+            Toon($"PO-{id} aangemaakt." + (jlc is null ? "" : " " + jlc + "."), false);
         }
         catch (Exception ex) { Toon("Aanmaken mislukt: " + ex.Message, true); }
     }

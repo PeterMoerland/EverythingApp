@@ -201,6 +201,12 @@ public class Jlc3dp(Jlc3dpKoppeling jlc)
         return (null, null);
     }
 
+    /// <summary>De opdrachten als regels voor de koppeling met PO's (ExterneOrders): W-nummer, artikel uit de bestandsnaam, aantal.
+    /// Afgekeurde opdrachten tellen niet mee.</summary>
+    public static IEnumerable<ExterneRegel> Regels(IEnumerable<Jlc3dpOpdracht> opdrachten)
+        => opdrachten.Where(o => o.Status != 0)
+            .Select(o => new ExterneRegel(o.BatchNum, ExterneOrders.ArtikelUitBestand(o.Bestand), o.Aantal, o.Gewijzigd));
+
     // ---- lezen ----
     private static Jlc3dpOpdracht LeesOpdracht(JsonElement o)
     {
