@@ -244,8 +244,9 @@ public static class Menu
 
                 // 3D printen (wens Peter 9-12-2026, onder Tools): de opdrachten bij JLC3DP via hun API (Services/Jlc3dp.cs)
                 new MenuModule("3dprinten", "3D printen", "printer",
-                    new MenuGroep("Uitbesteed",
-                        new MenuItem("JLC3DP", "/3dprinten/jlc3dp", Icoon: "printer"))),
+                    new MenuGroep("JLC3DP",
+                        new MenuItem("Lopende Orders", "/3dprinten/jlc3dp", Icoon: "printer"),
+                        new MenuItem("Gereed", "/3dprinten/jlc3dp/gereed", Icoon: "truck"))),
 
                 new MenuModule("fusion", "Fusion", "cpu",
                     new MenuGroep("Bewerkingen",

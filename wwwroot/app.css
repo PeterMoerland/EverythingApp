@@ -5197,6 +5197,8 @@ html[data-thema="donker"] .ib-impchip.anders { color: #f0b860; }
 .j3-rij { cursor: pointer; }
 .j3-groep { cursor: pointer; }
 .j3-groep td { background: rgba(127,127,127,.12); border-top: 2px solid rgba(127,127,127,.35); padding-top: .45rem; padding-bottom: .45rem; }
+.j3-tnt { white-space: nowrap; }
+.j3-tnt code { margin: 0 .5rem; user-select: all; }
 .j3-pijl { display: inline-block; width: 1.1rem; color: #6b7480; }
 .j3-tabel td.j3-inspring { padding-left: 1.8rem; white-space: nowrap; }
 .j3-rij.actief td { background: var(--selected); }

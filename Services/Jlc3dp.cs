@@ -60,7 +60,24 @@ public sealed class Jlc3dpOpdracht
 public sealed record Jlc3dpStap(int Nummer, string Naam, DateTime? Klaar);
 
 /// <summary>Verzending van een batch (order/detail).</summary>
-public sealed record Jlc3dpVerzending(string Methode, string Trackingnummer, decimal Invoerrechten);
+public sealed record Jlc3dpVerzending(string Methode, string Trackingnummer, decimal Invoerrechten, DateTime? Verzonden = null)
+{
+    /// <summary>De pagina van de vervoerder om de zending te volgen; onbekende vervoerder = 17TRACK (herkent zelf).</summary>
+    public string? VolgUrl
+    {
+        get
+        {
+            if (Trackingnummer.Length == 0) return null;
+            var n = Uri.EscapeDataString(Trackingnummer);
+            var m = Methode.ToLowerInvariant();
+            if (m.Contains("dhl")) return $"https://www.dhl.com/nl-nl/home/tracking/tracking-express.html?submit=1&tracking-id={n}";
+            if (m.Contains("ups")) return $"https://www.ups.com/track?loc=nl_NL&tracknum={n}";
+            if (m.Contains("fedex")) return $"https://www.fedex.com/fedextrack/?trknbr={n}";
+            if (m.Contains("postnl")) return $"https://jouw.postnl.nl/track-and-trace/{n}-NL";
+            return $"https://t.17track.net/nl#nums={n}";
+        }
+    }
+}
 
 /// <summary>
 /// JLC3DP via de API (wens Peter 9-12-2026): de opdrachten met status en voortgang. Documentatie: de PDF's van JLC
@@ -141,8 +158,26 @@ public class Jlc3dp(Jlc3dpKoppeling jlc)
     }
 
     /// <summary>Verzendmethode en trackingnummer van een batch (order/detail); null als er (nog) niets is.</summary>
+    // verzendgegevens met een trackingnummer veranderen niet meer: die blijven onthouden (per W-nummer)
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, Jlc3dpVerzending> _verzonden = new();
+
+    /// <summary>De verzending van een reeks batches, zes tegelijk (order/detail kost ~3 s per batch).</summary>
+    public async Task<Dictionary<string, Jlc3dpVerzending>> VerzendingenAsync(IEnumerable<string> batches)
+    {
+        using var rem = new SemaphoreSlim(6);
+        var uit = await Task.WhenAll(batches.Where(b => b.Length > 0).Distinct().Select(async b =>
+        {
+            await rem.WaitAsync();
+            try { return (b, (await VerzendingAsync(b)).Verzending); }
+            catch { return (b, (Jlc3dpVerzending?)null); }
+            finally { rem.Release(); }
+        }));
+        return uit.Where(x => x.Item2 is not null).ToDictionary(x => x.b, x => x.Item2!);
+    }
+
     public async Task<(Jlc3dpVerzending? Verzending, string? Fout)> VerzendingAsync(string batchNum)
     {
+        if (_verzonden.TryGetValue(batchNum, out var bekend)) return (bekend, null);
         var (tekst, fout) = await jlc.PostAsync(Basis + "order/detail", JsonSerializer.Serialize(new { batchNum }));
         if (fout is not null) return (null, fout);
         using var doc = JsonDocument.Parse(tekst!);
@@ -153,7 +188,15 @@ public class Jlc3dp(Jlc3dpKoppeling jlc)
         {
             var track = Tekst(d, "expressNo");
             var methode = Tekst(d, "freightModeName");
-            if (track.Length > 0 || methode.Length > 0) return (new Jlc3dpVerzending(methode, track, Getal(d, "tariffChargesMoney")), null);
+            if (track.Length > 0 || methode.Length > 0)
+            {
+                // deliveryTime staat hier als tekst ("2026-12-05 13:54:26"), in de lijst als milliseconden
+                DateTime? op = DateTime.TryParseExact(Tekst(d, "deliveryTime"), "yyyy-MM-dd HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture,
+                    System.Globalization.DateTimeStyles.None, out var t) ? t : Tijd(d, "deliveryTime");
+                var v = new Jlc3dpVerzending(methode, track, Getal(d, "tariffChargesMoney"), op);
+                if (track.Length > 0) _verzonden[batchNum] = v;
+                return (v, null);
+            }
         }
         return (null, null);
     }
