@@ -1,0 +1,211 @@
+@* "Prijs voor klant…" bij een artikel (verzoek Peter, 9-12-2026): eerst de klant kiezen, dan pas een prijs, zodat
+   niemand per ongeluk de algemene verkoopprijs noemt. De prijs = de afspraak die vandaag geldt, anders kostprijs ×
+   (1 + overhead) × (1 + marge van de klant), anders met de algemene marge (Services/Prijsafspraken.cs).
+   Verkoop, Artikelbeheer en Directie zien ook kostprijs en marge en kunnen de prijs als afspraak vastleggen.
+
+       <KlantPrijsVenster ArtikelId="_id" Open="_open" OpGesloten="() => _open = false" /> *@
+@inject Prijsafspraken Svc
+@inject IProjectRepository Projecten
+@inject HuidigeGebruiker Ik
+
+@if (Open && ArtikelId is int artikelId)
+{
+    <div class="cmdk-overlay laag2" @onclick="Sluit">
+        <div class="fusion-kijker kp-venster" role="dialog" aria-modal="true" @onclick:stopPropagation="true">
+            <div class="fusion-kijker-kop">
+                <b>Prijs voor klant@(Titel.Length > 0 ? " · " + Titel : "")</b>
+                <span style="flex:1"></span>
+                <button class="klein" @onclick="Sluit">✕</button>
+            </div>
+            <div class="fusion-kijker-inhoud kp-inhoud">
+                <label class="kp-label">Voor welke klant?</label>
+                <ZoekKeuze Waarde="@(_klantId?.ToString() ?? "")" Opties="_klanten" OpGekozen="KlantGekozen" />
+
+                @if (_fout is not null)
+                {
+                    <div class="melding fout">@_fout</div>
+                }
+                @if (_bezig)
+                {
+                    <p class="uitleg">Prijs bepalen…</p>
+                }
+                else if (_prijs is { } p)
+                {
+                    <div class="kp-prijs @(p.Afspraak?.Verouderd == true ? "kp-oud" : "")">
+                        <span class="kp-bedrag">@Geld(p.Prijs)</span>
+                        <span class="kp-per">per @(Eenheid.Length > 0 ? Eenheid : "stuk"), excl. btw</span>
+                    </div>
+                    <p class="kp-bron">
+                        @p.BronTekst
+                        @if (p.Afspraak is { } a)
+                        {
+                            <text> · geldig @(a.Van is { } v ? "vanaf " + v.ToString("d-M-yyyy") : "")@(a.Tot is { } t ? " t/m " + t.ToString("d-M-yyyy") : " zonder einddatum")</text>
+                            @if (a.Opmerking.Length > 0) { <text> · @a.Opmerking</text> }
+                        }
+                    </p>
+                    @if (p.Afspraak is { Verouderd: true })
+                    {
+                        <div class="melding fout">
+                            Let op: de inkoop is gestegen sinds deze afspraak is gemaakt. Overleg eerst met verkoop voordat je deze prijs noemt.
+                        </div>
+                    }
+                    @if (p.Kost <= 0)
+                    {
+                        <div class="melding fout">Dit artikel heeft geen kostprijs; de berekende prijs is daarom € 0.</div>
+                    }
+
+                    @if (MagWijzigen)
+                    {
+                        <table class="kiezer-tabel kp-opbouw">
+                            <tr><td>Kostprijs</td><td class="r">@Geld(p.Kost)</td></tr>
+                            <tr><td>Overhead</td><td class="r">@ToeslagOpbouw.Procent(p.Overhead ?? 0)</td></tr>
+                            <tr><td>Marge @(p.KlantMarge is null ? "(algemeen)" : "(deze klant)")</td><td class="r">@ToeslagOpbouw.Procent(p.Marge)</td></tr>
+                            <tr><td>Berekende prijs</td><td class="r"><b>@Geld(p.Berekend)</b></td></tr>
+                            @if (p.Afspraak is { } a2)
+                            {
+                                <tr><td>Afgesproken prijs</td><td class="r"><b>@Geld(a2.Prijs)</b> <small>(marge @(p.MargeBijPrijs?.ToString("0.#", Nl) ?? "—") %)</small></td></tr>
+                                <tr><td>Inkoop bij de afspraak</td><td class="r">@Geld(a2.InkoopBijAfspraak)@(a2.InkoopVerschilProcent is decimal pct && pct != 0 ? $" ({(pct > 0 ? "+" : "")}{pct.ToString("0.#", Nl)} % nu)" : "")</td></tr>
+                            }
+                        </table>
+
+                        <div class="kp-vastleggen">
+                            <b>@(p.Afspraak is null ? "Als prijsafspraak vastleggen" : "Afspraak wijzigen")</b>
+                            <div class="kp-velden">
+                                <label>Prijs <input class="r" value="@_invoerPrijs" @onchange='e => _invoerPrijs = (string?)e.Value ?? ""' /></label>
+                                <label>Geldig tot <input type="date" value="@(_invoerTot?.ToString("yyyy-MM-dd") ?? "")"
+                                                         @onchange="e => _invoerTot = DateOnly.TryParse((string?)e.Value, System.Globalization.CultureInfo.InvariantCulture, out var d) ? d : null" /></label>
+                                <button class="primair" disabled="@_bezig" @onclick="Vastleggen">Vastleggen</button>
+                            </div>
+                            <small class="uitleg">De kostprijs van vandaag wordt erbij bewaard; stijgt die later, dan is de afspraak verouderd. Alle afspraken van de klant staan bij Relaties ▸ Prijsafspraken.</small>
+                        </div>
+                        @if (_meldingOk is not null) { <div class="melding ok">@_meldingOk</div> }
+                    }
+                }
+                else if (_klantId is null)
+                {
+                    <p class="uitleg">Kies eerst de klant: de prijs hangt af van de afspraken en de marge van die klant.</p>
+                }
+
+                @if (MagWijzigen && _anderen.Count > 0)
+                {
+                    <details class="kp-anderen">
+                        <summary>Lopende afspraken voor dit artikel (@_anderen.Count)</summary>
+                        <table class="kiezer-tabel">
+                            @foreach (var a in _anderen)
+                            {
+                                <tr @key="a.Id">
+                                    <td><button class="klein" @onclick="() => KlantGekozen(a.KlantId.ToString())">@a.KlantNaam</button></td>
+                                    <td class="r">@Geld(a.Prijs)@if (a.Verouderd) { <span class="pa-oud" title="Inkoop gestegen sinds de afspraak"> ⚠</span> }</td>
+                                    <td>@(a.Tot is { } t ? "t/m " + t.ToString("d-M-yyyy") : "")</td>
+                                </tr>
+                            }
+                        </table>
+                    </details>
+                }
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public int? ArtikelId { get; set; }
+    [Parameter] public bool Open { get; set; }
+    /// <summary>Artikelcode of naam in de kop.</summary>
+    [Parameter] public string Titel { get; set; } = "";
+    [Parameter] public string Eenheid { get; set; } = "";
+    [Parameter] public EventCallback OpGesloten { get; set; }
+
+    private static readonly System.Globalization.CultureInfo Nl = new("nl-NL");
+    private static List<Keuze>? _klantenCache;
+    private static DateTime _klantenOp;
+
+    private List<Keuze> _klanten = new();
+    private int? _klantId;
+    private KlantPrijs? _prijs;
+    private List<Prijsafspraak> _anderen = new();
+    private bool _bezig, _wasOpen;
+    private int? _artikelVoor;
+    private string? _fout, _meldingOk;
+    private string _invoerPrijs = "";
+    private DateOnly? _invoerTot;
+
+    private bool MagWijzigen => Ik.MagVerkoop || Ik.Mag("Artikelbeheer");
+
+    private static string Geld(decimal b) => b.ToString("€ #,##0.00", Nl);
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (!Open) { _wasOpen = false; return; }
+        if (_wasOpen && _artikelVoor == ArtikelId) return;
+        _wasOpen = true;
+        _artikelVoor = ArtikelId;
+        _prijs = null; _fout = null; _meldingOk = null;
+        await Ik.ZorgGeladenAsync();
+        try
+        {
+            if (_klantenCache is null || DateTime.Now - _klantenOp > TimeSpan.FromMinutes(10))
+            {
+                _klantenCache = await Projecten.GetKlantenAsync();
+                _klantenOp = DateTime.Now;
+            }
+            _klanten = _klantenCache;
+            await LaadAnderen();
+            if (_klantId is int k) await Bepaal(k);    // dezelfde klant als de vorige keer
+        }
+        catch (Exception ex) { _fout = "Ophalen mislukt: " + ex.GetBaseException().Message; }
+    }
+
+    private async Task LaadAnderen()
+    {
+        _anderen = new();
+        if (!MagWijzigen || ArtikelId is not int a || !await Svc.TabellenAanwezigAsync()) return;
+        _anderen = (await Svc.AfsprakenVanArtikelAsync(a)).Where(x => x.GeldigOp(Prijsafspraken.Vandaag)).ToList();
+    }
+
+    private async Task KlantGekozen(string waarde)
+    {
+        _klantId = int.TryParse(waarde, out var k) ? k : null;
+        _prijs = null; _fout = null; _meldingOk = null;
+        if (_klantId is int id) await Bepaal(id);
+    }
+
+    private async Task Bepaal(int klantId)
+    {
+        if (ArtikelId is not int a) return;
+        _bezig = true;
+        StateHasChanged();
+        try
+        {
+            _prijs = await Svc.PrijsVoorKlantAsync(a, klantId);
+            _invoerPrijs = (_prijs.Afspraak?.Prijs ?? _prijs.Berekend).ToString("0.00##", Nl);
+            _invoerTot = _prijs.Afspraak is { } af ? af.Tot : await Svc.StandaardGeldigTotAsync(klantId);
+            if (!await Svc.TabellenAanwezigAsync() && MagWijzigen)
+                _fout = "De tabellen voor prijsafspraken bestaan nog niet (KlantPrijsafspraken_MariaDB.sql); de prijs is met de algemene marge berekend.";
+        }
+        catch (Exception ex) { _fout = "Prijs bepalen mislukt: " + ex.GetBaseException().Message; }
+        _bezig = false;
+    }
+
+    private async Task Vastleggen()
+    {
+        if (!MagWijzigen || _prijs is null || _klantId is not int klant || ArtikelId is not int artikel) return;
+        if (Bedragen.Lees(_invoerPrijs) is not decimal v || v < 0) { _fout = "Vul een prijs in, bijvoorbeeld 12,50."; return; }
+        _bezig = true; _fout = null;
+        try
+        {
+            var afspraak = _prijs.Afspraak ?? new Prijsafspraak { KlantId = klant, ArtikelId = artikel, Van = Prijsafspraken.Vandaag };
+            afspraak.Prijs = v;
+            afspraak.BerekendBijAfspraak = _prijs.Berekend;
+            afspraak.Tot = _invoerTot;
+            if (afspraak.Van is { } van && afspraak.Tot is { } tot && tot < van) { _fout = "Geldig tot ligt voor vandaag."; _bezig = false; return; }
+            await Svc.BewaarAfspraakAsync(afspraak, Ik.WerknemerId);
+            _prijs = await Svc.PrijsVoorKlantAsync(artikel, klant);
+            await LaadAnderen();
+            _meldingOk = $"Prijsafspraak vastgelegd: {Geld(v)}, met de inkoop van vandaag ({Geld(afspraak.InkoopBijAfspraak)}).";
+        }
+        catch (Exception ex) { _fout = "Vastleggen mislukt: " + ex.GetBaseException().Message; }
+        _bezig = false;
+    }
+
+    private Task Sluit() => OpGesloten.InvokeAsync();
+}

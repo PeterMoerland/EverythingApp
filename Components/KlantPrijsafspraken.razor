@@ -1,0 +1,358 @@
+@* Prijsafspraken met een klant (verzoek Peter, 9-12-2026), het tabblad Prijsafspraken bij een relatie:
+   de marge per periode en de lijst artikelen met een afgesproken prijs. Rekenwerk en opslag: Services/Prijsafspraken.cs.
+   Wijzigen, inkoop en marge zien: Verkoop, Artikelbeheer of Directie; de rest ziet alleen de afgesproken prijzen. *@
+@inject Prijsafspraken Svc
+@inject IInstellingRepository Instellingen
+@inject HuidigeGebruiker Ik
+@inject IJSRuntime JS
+
+@if (!_geladen)
+{
+    <p class="uitleg">Prijsafspraken laden…</p>
+}
+else if (!_tabellen)
+{
+    <p class="uitleg">De tabellen voor prijsafspraken bestaan nog niet (KlantPrijsafspraken_MariaDB.sql).</p>
+}
+else
+{
+    @if (_melding is not null)
+    {
+        <div class="melding @(_fout ? "fout" : "ok")" @onclick="() => _melding = null">@_melding</div>
+    }
+
+    <h3 class="pa-kop">Marge voor deze klant</h3>
+    <p class="uitleg">
+        @if (MargeNu is { } m)
+        {
+            <text>Nu geldt een marge van <b>@ToeslagOpbouw.Procent(m.Marge)</b>@(m.Tot is { } t ? $" (tot en met {t:d-M-yyyy})" : "").</text>
+        }
+        else
+        {
+            <text>Geen eigen marge: de algemene marge van <b>@ToeslagOpbouw.Procent(_opbouw.Marge ?? 0)</b> geldt.</text>
+        }
+        Prijs zonder afspraak = kostprijs × (1 + overhead @ToeslagOpbouw.Procent(_opbouw.Overhead ?? 0)) × (1 + marge).
+    </p>
+    @if (_marges.Count > 0)
+    {
+        <table class="kiezer-tabel pa-marges">
+            <thead><tr><th style="width:10rem">Geldig van</th><th style="width:10rem">Geldig tot</th><th class="r" style="width:7.5rem">Marge (%)</th><th>Opmerking</th><th style="width:3rem"></th></tr></thead>
+            <tbody>
+                @foreach (var mg in _marges)
+                {
+                    var marge = mg;
+                    <tr @key="marge.Id" class="@(marge == MargeNu ? "pa-nu" : "")">
+                        @if (MagWijzigen)
+                        {
+                            <td><input type="date" value="@DatumWaarde(marge.Van)" @onchange="e => { marge.Van = LeesDatum(e); return BewaarMarge(marge); }" /></td>
+                            <td><input type="date" value="@DatumWaarde(marge.Tot)" @onchange="e => { marge.Tot = LeesDatum(e); return BewaarMarge(marge); }" /></td>
+                            <td><input class="r" value="@marge.Marge.ToString("0.###", Nl)" @onchange="e => MargeGewijzigd(marge, e)" /></td>
+                            <td><input value="@marge.Opmerking" maxlength="200" @onchange='e => { marge.Opmerking = (string?)e.Value ?? ""; return BewaarMarge(marge); }' /></td>
+                            <td><button class="klein rood" title="Deze periode verwijderen" @onclick="() => VerwijderMarge(marge)">✕</button></td>
+                        }
+                        else
+                        {
+                            <td>@(marge.Van?.ToString("d-M-yyyy") ?? "—")</td>
+                            <td>@(marge.Tot?.ToString("d-M-yyyy") ?? "—")</td>
+                            <td class="r">@ToeslagOpbouw.Procent(marge.Marge)</td>
+                            <td>@marge.Opmerking</td>
+                            <td></td>
+                        }
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+    @if (MagWijzigen)
+    {
+        <p><button class="klein" @onclick="NieuweMarge">＋ Periode met eigen marge</button></p>
+    }
+
+    <h3 class="pa-kop">Prijsafspraken</h3>
+    <div class="tl-balk">
+        @if (MagWijzigen)
+        {
+            <button class="klein" @onclick="() => _zoekOpen = true">＋ Artikel</button>
+        }
+        <label class="vink"><input type="checkbox" checked="@_ookVerlopen" @onchange="e => _ookVerlopen = e.Value is true" /> Ook verlopen afspraken</label>
+        @if (_afspraken.Count(a => a.Verouderd && Lopend(a)) is var oud && oud > 0)
+        {
+            <span class="pa-oud" title="De inkoop is sinds de afspraak gestegen">⚠ @oud verouderd</span>
+        }
+    </div>
+
+    var lijst = _afspraken.Where(a => _ookVerlopen || Lopend(a)).ToList();
+    @if (lijst.Count == 0)
+    {
+        <p class="uitleg">@(_afspraken.Count == 0 ? "Nog geen prijsafspraken met deze klant." : "Geen lopende prijsafspraken; vink Ook verlopen aan om de oude te zien.")</p>
+    }
+    else
+    {
+        <div class="pb-schuif">
+            <table class="kiezer-tabel pa-tabel">
+                <thead>
+                    <tr>
+                        <th style="width:5.5rem">MDE-nr</th>
+                        <th style="width:9rem">Artikelcode</th>
+                        <th style="width:14rem">Omschrijving</th>
+                        <th class="r">Prijs</th>
+                        @if (MagWijzigen)
+                        {
+                            <th class="r" style="width:8rem" title="Wat de prijs nu zou zijn met de marge van deze klant">Berekend nu</th>
+                            <th class="r" style="width:11rem" title="Kostprijs toen de prijs werd vastgelegd → kostprijs nu">Inkoop</th>
+                            <th class="r" style="width:6rem" title="Marge die bij de afgesproken prijs overblijft boven kostprijs + overhead">Marge</th>
+                        }
+                        <th>Geldig van</th>
+                        <th>Geldig tot</th>
+                        <th style="min-width:8rem">Opmerking</th>
+                        <th style="width:3rem"></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var a in lijst)
+                    {
+                        var afspraak = a;
+                        var berekend = Prijsafspraken.Bereken(afspraak.KostNu, _opbouw, MargeNu?.Marge);
+                        <tr @key="afspraak.Id" class="@(Lopend(afspraak) ? (afspraak.Verouderd ? "pa-rij-oud" : "") : "pa-rij-verlopen")">
+                            <td><span class="ib-nr ib-nr-eigen" title="Het artikel bekijken" @onclick="() => _bekeken = afspraak.ArtikelId">@afspraak.ArtikelId</span></td>
+                            <td class="pa-tekst" title="@afspraak.Code"><b>@afspraak.Code</b></td>
+                            <td class="pa-tekst pa-oms" title="@afspraak.Omschrijving">@afspraak.Omschrijving</td>
+                            <td class="r">
+                                @if (MagWijzigen)
+                                {
+                                    <input class="r pa-prijs" value="@afspraak.Prijs.ToString("0.00##", Nl)" title="Een nieuwe prijs legt ook de inkoop van vandaag vast"
+                                           @onchange="e => PrijsGewijzigd(afspraak, e)" />
+                                }
+                                else
+                                {
+                                    <b>@Geld(afspraak.Prijs)</b>
+                                    @if (afspraak.Verouderd && Lopend(afspraak)) { <span class="pa-oud" title="De inkoop is gestegen sinds deze afspraak"> ⚠</span> }
+                                }
+                            </td>
+                            @if (MagWijzigen)
+                            {
+                                <td class="r">
+                                    @Geld(berekend)
+                                    @if (afspraak.Verouderd && Lopend(afspraak) && Math.Abs(berekend - afspraak.Prijs) >= 0.005m)
+                                    {
+                                        <button class="klein" title="De berekende prijs overnemen als nieuwe afgesproken prijs (legt de inkoop van vandaag vast)"
+                                                @onclick="() => NeemBerekendOver(afspraak, berekend)">←</button>
+                                    }
+                                </td>
+                                <td class="r @(afspraak.Verouderd ? "pa-oud" : "")" title="@InkoopTitel(afspraak)">
+                                    @Geld(afspraak.InkoopBijAfspraak)@if (Math.Abs(afspraak.KostNu - afspraak.InkoopBijAfspraak) >= 0.001m) { <text> → @Geld(afspraak.KostNu)</text> }
+                                    @if (afspraak.Verouderd && afspraak.InkoopVerschilProcent is decimal pct) { <small> (+@pct.ToString("0.#", Nl) %)</small> }
+                                </td>
+                                <td class="r">@MargeTekst(afspraak)</td>
+                                <td><input type="date" value="@DatumWaarde(afspraak.Van)" @onchange="e => { afspraak.Van = LeesDatum(e); return BewaarAfspraak(afspraak, false); }" /></td>
+                                <td><input type="date" value="@DatumWaarde(afspraak.Tot)" @onchange="e => { afspraak.Tot = LeesDatum(e); return BewaarAfspraak(afspraak, false); }" /></td>
+                                <td><input value="@afspraak.Opmerking" maxlength="200" @onchange='e => { afspraak.Opmerking = (string?)e.Value ?? ""; return BewaarAfspraak(afspraak, false); }' /></td>
+                                <td><button class="klein rood" title="Deze afspraak verwijderen" @onclick="() => VerwijderAfspraak(afspraak)">✕</button></td>
+                            }
+                            else
+                            {
+                                <td>@(afspraak.Van?.ToString("d-M-yyyy") ?? "—")</td>
+                                <td>@(afspraak.Tot?.ToString("d-M-yyyy") ?? "onbeperkt")</td>
+                                <td>@afspraak.Opmerking</td>
+                                <td></td>
+                            }
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        @if (MagWijzigen)
+        {
+            <p class="uitleg">
+                Een nieuwe prijs legt ook de kostprijs van vandaag vast. Is de kostprijs daarna gestegen, dan staat de afspraak
+                in het oranje: met ← neem je de berekende prijs over als nieuwe afspraak (die moet dan ook naar de klant).
+            </p>
+        }
+    }
+}
+
+<ArtikelZoekVenster Open="_zoekOpen" Alle="true" Titel="Artikel voor een prijsafspraak" OpGekozen="ArtikelGekozen" OpGesloten="() => _zoekOpen = false" />
+<ArtikelVenster ArtikelId="_bekeken" Sluiten="() => _bekeken = null" />
+
+@code {
+    [Parameter] public int KlantId { get; set; }
+
+    private static readonly System.Globalization.CultureInfo Nl = new("nl-NL");
+
+    private int _geladenVoor = -1;
+    private bool _geladen, _tabellen, _ookVerlopen, _zoekOpen;
+    private int? _bekeken;
+    private ToeslagOpbouw _opbouw = new(null, null, 0);
+    private List<KlantMarge> _marges = new();
+    private List<Prijsafspraak> _afspraken = new();
+    private string? _melding;
+    private bool _fout;
+
+    /// <summary>Wijzigen en de inkoop en marge zien: Verkoop (of Directie) en Artikelbeheer.</summary>
+    private bool MagWijzigen => Ik.MagVerkoop || Ik.Mag("Artikelbeheer");
+
+    private KlantMarge? MargeNu => Prijsafspraken.MargeOp(_marges, Prijsafspraken.Vandaag);
+
+    private static bool Lopend(Prijsafspraak a) => a.Tot is null || a.Tot >= Prijsafspraken.Vandaag;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (KlantId == _geladenVoor) return;
+        _geladenVoor = KlantId;
+        _geladen = false;
+        await Ik.ZorgGeladenAsync();
+        try
+        {
+            _tabellen = await Svc.TabellenAanwezigAsync();
+            _opbouw = await Instellingen.ToeslagOpbouwAsync();
+            if (_tabellen) await Laad();
+        }
+        catch (Exception ex) { Toon("Ophalen mislukt: " + ex.GetBaseException().Message, true); }
+        _geladen = true;
+    }
+
+    private async Task Laad()
+    {
+        _marges = await Svc.MargesAsync(KlantId);
+        _afspraken = await Svc.AfsprakenVanKlantAsync(KlantId);
+    }
+
+    private void Toon(string tekst, bool fout) { _melding = tekst; _fout = fout; }
+
+    private static string Geld(decimal b) => b.ToString("€ #,##0.00", Nl);
+    private static string DatumWaarde(DateOnly? d) => d?.ToString("yyyy-MM-dd") ?? "";
+    private static DateOnly? LeesDatum(ChangeEventArgs e) => DateOnly.TryParse((string?)e.Value, System.Globalization.CultureInfo.InvariantCulture, out var d) ? d : null;
+
+    private static string InkoopTitel(Prijsafspraak a)
+        => $"Kostprijs bij de afspraak {Geld(a.InkoopBijAfspraak)}, nu {Geld(a.KostNu)}" +
+           (a.BerekendBijAfspraak is decimal b ? $"; voorstel toen {Geld(b)}" : "");
+
+    private string MargeTekst(Prijsafspraak a)
+    {
+        var basis = a.KostNu * (1 + (_opbouw.Overhead ?? 0) / 100m);
+        return basis <= 0 ? "—" : ((a.Prijs / basis - 1) * 100m).ToString("0.#", Nl) + " %";
+    }
+
+    // ---- marges ----
+    private async Task NieuweMarge()
+    {
+        var m = new KlantMarge { KlantId = KlantId, Van = Prijsafspraken.Vandaag, Marge = MargeNu?.Marge ?? _opbouw.Marge ?? 0 };
+        await BewaarMarge(m);
+        if (m.Id != 0) _marges.Insert(0, m);
+    }
+
+    private async Task MargeGewijzigd(KlantMarge m, ChangeEventArgs e)
+    {
+        if (Bedragen.Lees((string?)e.Value ?? "") is not decimal v || v < 0 || v > 500)
+        {
+            Toon("Vul een marge in procenten in, bijvoorbeeld 25.", true);
+            return;
+        }
+        m.Marge = v;
+        await BewaarMarge(m);
+    }
+
+    private async Task BewaarMarge(KlantMarge m)
+    {
+        if (!MagWijzigen) return;
+        if (m.Van is { } van && m.Tot is { } tot && tot < van) { Toon("Geldig tot ligt voor geldig van.", true); return; }
+        try
+        {
+            await Svc.BewaarMargeAsync(m, Ik.WerknemerId);
+            Toon($"Marge {ToeslagOpbouw.Procent(m.Marge)} opgeslagen.", false);
+        }
+        catch (Exception ex) { Toon("Opslaan mislukt: " + ex.GetBaseException().Message, true); }
+    }
+
+    private async Task VerwijderMarge(KlantMarge m)
+    {
+        if (!await Bevestig($"De marge van {ToeslagOpbouw.Procent(m.Marge)} ({m.Van?.ToString("d-M-yyyy") ?? "…"} t/m {m.Tot?.ToString("d-M-yyyy") ?? "…"}) verwijderen?", "Verwijderen")) return;
+        try
+        {
+            await Svc.VerwijderMargeAsync(m.Id);
+            _marges.Remove(m);
+            Toon("Periode verwijderd.", false);
+        }
+        catch (Exception ex) { Toon("Verwijderen mislukt: " + ex.GetBaseException().Message, true); }
+    }
+
+    // ---- afspraken ----
+    private async Task ArtikelGekozen(int artikelId)
+    {
+        _zoekOpen = false;
+        if (!MagWijzigen) return;
+        var bestaand = Prijsafspraken.AfspraakOp(_afspraken.Where(a => a.ArtikelId == artikelId), Prijsafspraken.Vandaag);
+        if (bestaand is not null)
+        {
+            Toon($"Met deze klant staat al een prijsafspraak voor {bestaand.Code}: {Geld(bestaand.Prijs)}. Pas die aan in de lijst.", true);
+            return;
+        }
+        try
+        {
+            var prijs = await Svc.PrijsVoorKlantAsync(artikelId, KlantId);
+            if (prijs.Kost <= 0)
+            {
+                Toon("Dit artikel heeft nog geen kostprijs; de prijs staat op € 0. Vul de juiste prijs in de lijst in.", true);
+            }
+            var nieuw = new Prijsafspraak
+            {
+                KlantId = KlantId, ArtikelId = artikelId, Prijs = prijs.Berekend, BerekendBijAfspraak = prijs.Berekend,
+                Van = Prijsafspraken.Vandaag, Tot = await Svc.StandaardGeldigTotAsync(KlantId),
+            };
+            await Svc.BewaarAfspraakAsync(nieuw, Ik.WerknemerId);
+            await Laad();
+            if (prijs.Kost > 0) Toon($"Prijsafspraak toegevoegd: {Geld(nieuw.Prijs)} ({prijs.BronTekst}). Overschrijf de prijs als er iets anders is afgesproken.", false);
+        }
+        catch (Exception ex) { Toon("Toevoegen mislukt: " + ex.GetBaseException().Message, true); }
+    }
+
+    private async Task PrijsGewijzigd(Prijsafspraak a, ChangeEventArgs e)
+    {
+        if (Bedragen.Lees((string?)e.Value ?? "") is not decimal v || v < 0)
+        {
+            Toon("Vul een prijs in, bijvoorbeeld 12,50.", true);
+            return;
+        }
+        a.Prijs = v;
+        await BewaarAfspraak(a, true);
+    }
+
+    private async Task NeemBerekendOver(Prijsafspraak a, decimal berekend)
+    {
+        a.Prijs = berekend;
+        a.BerekendBijAfspraak = berekend;
+        await BewaarAfspraak(a, true);
+    }
+
+    private async Task BewaarAfspraak(Prijsafspraak a, bool inkoopVastleggen)
+    {
+        if (!MagWijzigen) return;
+        if (a.Van is { } van && a.Tot is { } tot && tot < van) { Toon("Geldig tot ligt voor geldig van.", true); return; }
+        try
+        {
+            await Svc.BewaarAfspraakAsync(a, Ik.WerknemerId, inkoopVastleggen);
+            Toon(inkoopVastleggen
+                ? $"{a.Code}: prijs {Geld(a.Prijs)} vastgelegd, met de inkoop van vandaag ({Geld(a.InkoopBijAfspraak)})."
+                : $"{a.Code}: opgeslagen.", false);
+        }
+        catch (Exception ex) { Toon("Opslaan mislukt: " + ex.GetBaseException().Message, true); }
+    }
+
+    private async Task VerwijderAfspraak(Prijsafspraak a)
+    {
+        if (!await Bevestig($"De prijsafspraak voor {a.Code} ({Geld(a.Prijs)}) verwijderen? Wil je hem alleen laten aflopen, vul dan Geldig tot in.", "Verwijderen")) return;
+        try
+        {
+            await Svc.VerwijderAfspraakAsync(a.Id);
+            _afspraken.Remove(a);
+            Toon("Afspraak verwijderd.", false);
+        }
+        catch (Exception ex) { Toon("Verwijderen mislukt: " + ex.GetBaseException().Message, true); }
+    }
+
+    private async Task<bool> Bevestig(string tekst, string ja)
+    {
+        try { return await JS.InvokeAsync<bool>("mdeBevestig", tekst, new { kop = "Prijsafspraken", ja }); }
+        catch { return false; }
+    }
+}

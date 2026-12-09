@@ -7,6 +7,9 @@ Opbouw van een regel: `- **Onderdeel** — Nieuw/Verbeterd/Opgelost: wat er vera
 
 ## 9-12-2026
 
+- **Offertes** — Opgelost: na het aanpassen van de omschrijving wordt Opslaan meteen actief. Calculatie en Document kunnen pas als de offerte is opgeslagen, en weggaan met niet-opgeslagen wijzigingen vraagt eerst of dat de bedoeling is (verzoek van Peter).
+- **Relaties** — Nieuw: tabblad Prijsafspraken met een eigen marge per klant per periode en een lijst artikelen met een afgesproken prijs. Bij het vastleggen van een prijs wordt de inkoop van dat moment bewaard; is de inkoop daarna gestegen, dan staat de afspraak in het oranje als verouderd (verzoek van Peter).
+- **Artikelen** — Verbeterd: in plaats van de verkoopprijs staat er een knop Prijs voor klant…: eerst de klant kiezen, dan de prijs (afspraak, anders de marge van de klant, anders de algemene marge). De algemene verkoopprijs zien alleen Directie en Artikelbeheer (verzoek van Peter).
 - **Prijzen bijwerken** — Nieuw: ook artikelen waarvan de kostprijs klopt maar de verkoopprijs niet bij de toeslag past (soort verkoopprijs, standaard aangevinkt); daarvan wordt alleen de verkoopprijs bijgewerkt. Een kolom toont de verkoopprijs nu → straks (verzoek van Peter).
 - **Algemene instellingen** — Nieuw: de toeslag van inkoop naar verkoop bestaat uit overhead en marge, gestapeld (inkoop × (1 + overhead) × (1 + marge); 22 % en 30 % geeft 58,6 %). De opbouw staat ook bij de prijs van een artikel, Prijzen bijwerken, verkooporders en offertes (verzoek van Peter).
 - **Algemene instellingen** — Verbeterd: het tabblad Inkoop en verkoop heet nu Financieel (verzoek van Peter).

@@ -7,6 +7,7 @@
        <ArtikelVenster ArtikelId="_bekekenArtikel" Sluiten="() => _bekekenArtikel = null" />
 *@
 @inject IArtikelRepository Repo
+@inject HuidigeGebruiker Ik
 
 @if (ArtikelId is not null)
 {
@@ -64,7 +65,11 @@
                         <div class="av-blok">
                             <h4>Prijzen</h4>
                             <div class="av-regel"><span>Kostprijs</span><b>@Bedrag(_artikel.Kostprijs)</b></div>
-                            <div class="av-regel"><span>Verkoop project</span><b>@Bedrag(_artikel.VerkoopprijsProject)</b></div>
+                            @if (Ik.Mag("Directie") || Ik.Mag("Artikelbeheer"))
+                            {
+                                <div class="av-regel" title="Algemene verkoopprijs, zonder afspraken met een klant"><span>Algemene verkoop</span><b>@Bedrag(_artikel.VerkoopprijsProject)</b></div>
+                            }
+                            <div class="av-regel"><span>Verkoop</span><button class="klein" title="De verkoopprijs hangt af van de klant: kies eerst de klant" @onclick="() => _klantPrijsOpen = true">Prijs voor klant…</button></div>
                             <div class="av-regel"><span>Verkoop webshop</span><b>@Bedrag(_artikel.VerkoopprijsWebshop)</b></div>
                             <div class="av-regel"><span>Schatting</span><b>@Bedrag(_artikel.Schattingsprijs)</b></div>
                         </div>
@@ -125,9 +130,13 @@
             </div>
         </div>
     </div>
+    <KlantPrijsVenster ArtikelId="ArtikelId" Open="_klantPrijsOpen" Titel="@(_artikel?.Code ?? "")" Eenheid="@(_artikel?.Eenheid ?? "")"
+                       OpGesloten="() => _klantPrijsOpen = false" />
 }
 
 @code {
+    private bool _klantPrijsOpen;   // Prijs voor klant… (9-12-2026)
+
     /// <summary>Het artikel dat getoond wordt; null = venster dicht.</summary>
     [Parameter] public int? ArtikelId { get; set; }
 

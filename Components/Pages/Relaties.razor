@@ -13,6 +13,7 @@
 @inject IBankRepository Bank
 @inject IBestelRepository Bestel
 @inject IUrenRepository Uren
+@inject Prijsafspraken Prijsafspraken
 
 <div class="page">
     <header class="topbar">
@@ -113,6 +114,11 @@
                         {
                             <button class="@("Bezoeken" == _tab ? "actief" : "")"
                                     @onclick="KiesBezoeken">Bezoeken@(_bezoekenGeladen ? $" ({_bezoeken.Count})" : "")</button>
+                        }
+                        @if (Prijsafspraken.Beschikbaar)
+                        {
+                            <button class="@("Prijsafspraken" == _tab ? "actief" : "")" title="Marge en afgesproken prijzen van deze klant"
+                                    @onclick='() => _tab = "Prijsafspraken"'>Prijsafspraken</button>
                         }
                     </div>
 
@@ -385,6 +391,10 @@
                                 </tbody>
                             </table>
                         }
+                    }
+                    else if (_tab == "Prijsafspraken")
+                    {
+                        <KlantPrijsafspraken KlantId="_gekozenId.Value" />
                     }
                     else if (_tab == "Documenten")
                     {

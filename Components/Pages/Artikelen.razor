@@ -529,9 +529,15 @@
                                         <span class="zij-naam">@Bedrag(_artikel.Kostprijs)</span>
                                         <span class="zij-extra">vastgestelde kostprijs</span>
                                     </div>
+                                    @if (MagAlgemeneVerkoopprijs)
+                                    {
+                                        <div class="zij-regel" title="De algemene verkoopprijs, zonder afspraken met een klant; alleen voor Directie en Artikelbeheer">
+                                            <span class="zij-naam">@Bedrag(_artikel.VerkoopprijsProject)</span>
+                                            <span class="zij-extra">algemene verkoopprijs</span>
+                                        </div>
+                                    }
                                     <div class="zij-regel">
-                                        <span class="zij-naam">@Bedrag(_artikel.VerkoopprijsProject)</span>
-                                        <span class="zij-extra">verkoopprijs project</span>
+                                        <button class="klein" title="De verkoopprijs hangt af van de klant: kies eerst de klant" @onclick="() => _klantPrijsOpen = true">Prijs voor klant…</button>
                                     </div>
                                 </ZijBlok>
 
@@ -1030,8 +1036,14 @@
 
 @* een onderdeel uit de stuklijst bekijken zonder de samenstelling te verlaten *@
 <ArtikelVenster ArtikelId="_stukBekeken" Sluiten="() => _stukBekeken = null" />
+<KlantPrijsVenster ArtikelId="_artikel?.Id" Open="_klantPrijsOpen" Titel="@(_artikel?.Code ?? "")" Eenheid="@(_artikel?.Eenheid ?? "")"
+                   OpGesloten="() => _klantPrijsOpen = false" />
 
 @code {
+    // Prijs voor klant (9-12-2026): de algemene verkoopprijs alleen voor Directie en Artikelbeheer, de rest kiest eerst een klant.
+    private bool _klantPrijsOpen;
+    private bool MagAlgemeneVerkoopprijs => Ik.Mag("Directie") || Ik.Mag("Artikelbeheer");
+
     private static readonly string[] Tabs = { "Info", "Leveranciers", "Voorraad/Bestellen", "Documenten", "Groepen", "Alias", "Overigen" };
     private const int StoreTypeArtikel = 2;
 

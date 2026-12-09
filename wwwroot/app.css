@@ -3437,7 +3437,7 @@ html[data-thema="donker"] .br-chip { background: #1d3557; border-color: #2b4a73;
 html[data-thema="donker"] .br-tabel .br-mist { background: #3a2020; }
 
 /* ---- PO's van klanten ---- */
-.po-lijst { width: 100%; min-width: 86rem; table-layout: fixed; }     /* vaste breedtes uit de kopjes; omschrijving krijgt de rest */
+.po-lijst { width: 100%; min-width: 100rem; table-layout: fixed; }     /* vaste breedtes uit de kopjes; omschrijving krijgt de rest */
 .po-lijst tr.po-regel-klik { cursor: default; }
 .po-lijst tr.po-regel-klik:hover td { background: rgba(26, 95, 180, .06); }
 .po-lijst td.po-klaar { color: #1e7b34; font-weight: 600; }
@@ -5158,6 +5158,42 @@ html[data-thema="donker"] .ib-impchip.anders { color: #f0b860; }
 .pb-teller.pb-lager { border-left-color: #8c8c8c; }
 .pb-teller.pb-opvallend { border-left-color: #c77700; }
 .pb-teller.pb-verkoop { border-left-color: #a2357a; }
+/* Prijsafspraken met klanten (9-12-2026): Relaties ▸ Prijsafspraken en Prijs voor klant… */
+.pa-kop { margin: 1rem 0 .3rem; font-size: 1.05rem; }
+.pa-marges { max-width: 62rem; table-layout: fixed; }
+.pa-tabel { width: 100%; }
+.pa-marges th, .pa-marges td, .pa-tabel th, .pa-tabel td { padding: .3rem .5rem; vertical-align: middle; }
+.pa-marges th.r, .pa-tabel th.r, .pa-tabel td.r { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pa-marges input, .pa-tabel input { width: 100%; box-sizing: border-box; }
+.pa-marges input.r, .pa-tabel input.r { text-align: right; }
+.pa-tabel input.r { width: 6.5rem; min-width: 0; }
+.pa-tabel input[type=date] { width: 8.75rem; }
+.pa-tabel input:not([type]) { min-width: 8rem; }
+.pa-tabel .pa-tekst { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 9rem; }
+.pa-tabel .pa-tekst.pa-oms { max-width: 14rem; }
+.pa-marges tr.pa-nu td { background: var(--selected); }
+.pa-oud { color: #b35c00; font-weight: 600; }
+.pa-tabel tr.pa-rij-oud { background: #fff6e8; }
+.pa-tabel tr.pa-rij-verlopen td { color: #8c8c8c; }
+.fusion-kijker.kp-venster { width: min(34rem, 94vw); min-width: 0; }
+.kp-inhoud { display: flex; flex-direction: column; gap: .5rem; padding: .7rem .9rem; }
+.kp-label { font-weight: 600; }
+.kp-prijs { display: flex; align-items: baseline; gap: .6rem; margin-top: .4rem; }
+.kp-bedrag { font-size: 2rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.kp-prijs.kp-oud .kp-bedrag { color: #b35c00; }
+.kp-per, .kp-bron { color: #5b6570; }
+.kp-bron { margin: 0; }
+.kp-opbouw { width: 100%; }
+.kp-opbouw .r { text-align: right; font-variant-numeric: tabular-nums; }
+.kp-vastleggen { border-top: 1px solid #c9d1d9; padding-top: .5rem; display: flex; flex-direction: column; gap: .35rem; }
+.kp-velden { display: flex; flex-wrap: wrap; align-items: flex-end; gap: .6rem; }
+.kp-velden label { display: flex; flex-direction: column; font-size: .9em; gap: .15rem; }
+.kp-velden input.r { width: 7rem; text-align: right; }
+.kp-anderen summary { cursor: pointer; color: #5b6570; }
+html[data-thema="donker"] .pa-tabel tr.pa-rij-oud { background: #33280f; }
+html[data-thema="donker"] .pa-oud, html[data-thema="donker"] .kp-prijs.kp-oud .kp-bedrag { color: #f0b45a; }
+html[data-thema="donker"] .kp-per, html[data-thema="donker"] .kp-bron, html[data-thema="donker"] .kp-anderen summary { color: var(--dt2); }
+html[data-thema="donker"] .kp-vastleggen { border-color: var(--d3); }
 .pb-tabel td.pb-verkoop { white-space: nowrap; }
 .pb-balk { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-bottom: .3rem; }
 .pb-balk input[type=search] { flex: 1; min-width: 16rem; }

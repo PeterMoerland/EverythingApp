@@ -9,6 +9,9 @@
    zoeken). Regels (uren, materiaal, overigen, categorieën, tarieven) volgen in fase 2, de PDF en mail in fase 4.
    Zie ..\Offertes_analyse.md. *@
 
+@* Weg van de pagina met niet-opgeslagen wijzigingen (menu, terugknop): eerst vragen (verzoek Peter 9-12-2026). *@
+<NavigationLock OnBeforeInternalNavigation="VoorWeggaan" ConfirmExternalNavigation="@Gewijzigd" />
+
 <div class="page">
     <header class="topbar">
         <h1>Offertes</h1>
@@ -149,8 +152,10 @@
                             <button class="klein" disabled="@(Gewijzigd || _bezig)" @onclick="OpenFactuur"
                                     title="@(Gewijzigd ? "Sla de offerte eerst op" : "Een factuur maken voor deze offerte: klant, project en bedragen staan al ingevuld; je kunt alles nog aanpassen voor je opslaat")">🧾 Factuur maken…</button>
                         }
-                        <button class="klein" title="De calculatie (kostprijs, uren en verkoop) van deze offerte openen of maken" @onclick="OpenCalculatie">🧮 Calculatie</button>
-                        <button class="klein" title="De offerte als vrij op te maken document, met prijstabellen die aan de calculatie gekoppeld blijven" @onclick="OpenDocument">📝 Document</button>
+                        <button class="klein" disabled="@(Gewijzigd || _bezig)" @onclick="OpenCalculatie"
+                                title="@(Gewijzigd ? "Sla de offerte eerst op" : "De calculatie (kostprijs, uren en verkoop) van deze offerte openen of maken")">🧮 Calculatie</button>
+                        <button class="klein" disabled="@(Gewijzigd || _bezig)" @onclick="OpenDocument"
+                                title="@(Gewijzigd ? "Sla de offerte eerst op" : "De offerte als vrij op te maken document, met prijstabellen die aan de calculatie gekoppeld blijven")">📝 Document</button>
                         <button class="primair" disabled="@(!Gewijzigd || _bezig)" @onclick="Bewaar">Opslaan</button>
                     </div>
 
@@ -180,7 +185,7 @@
                             </div>
                             <div class="wn-veld">
                                 <label>Omschrijving</label>
-                                <input value="@_o.Omschrijving" maxlength="250" disabled="@(!Bewerkbaar)" @onchange="e => _o.Omschrijving = Tekst(e)" />
+                                <input value="@_o.Omschrijving" maxlength="250" disabled="@(!Bewerkbaar)" @oninput='e => _o.Omschrijving = (string?)e.Value ?? ""' />
                             </div>
                             <div class="wn-veld">
                                 <label>Status</label>
@@ -616,7 +621,8 @@
     private async Task Bewaar()
     {
         if (_o is null || !MagMaken) return;
-        if (!_o.OpSlot && _o.Omschrijving.Trim().Length == 0) { Toon("De omschrijving mag niet leeg zijn.", true); return; }
+        _o.Omschrijving = _o.Omschrijving.Trim();
+        if (!_o.OpSlot && _o.Omschrijving.Length == 0) { Toon("De omschrijving mag niet leeg zijn.", true); return; }
         _bezig = true;
         try
         {
@@ -723,9 +729,17 @@
     }
 
     /// <summary>Projecten ▸ Calculaties voor deze offerte (Components/Pages/Calculaties.razor).</summary>
+    /// <summary>Calculatie en Document pas na opslaan (verzoek Peter 9-12-2026): anders staat bij terugkomen de oude tekst er weer.</summary>
     private void OpenDocument()
     {
-        if (_o is not null) Nav.NavigateTo($"projecten/offertedocument/{_o.Id}");
+        if (_o is not null && !Gewijzigd) Nav.NavigateTo($"projecten/offertedocument/{_o.Id}");
+    }
+
+    /// <summary>Weg via het menu of de terugknop met niet-opgeslagen wijzigingen: eerst vragen.</summary>
+    private async Task VoorWeggaan(LocationChangingContext context)
+    {
+        if (Gewijzigd && !await Bevestig("Wijzigingen in deze offerte zijn nog niet opgeslagen. Toch weggaan zonder opslaan?"))
+            context.PreventNavigation();
     }
 
     // ---- een factuur voor deze offerte (verzoek Edwin 27-11-2026) ----
@@ -771,7 +785,7 @@
 
     private void OpenCalculatie()
     {
-        if (_o is not null) Nav.NavigateTo($"projecten/calculaties/{_o.Id}");
+        if (_o is not null && !Gewijzigd) Nav.NavigateTo($"projecten/calculaties/{_o.Id}");
     }
 
     // ---- PDF en versturen (fase 4) ----

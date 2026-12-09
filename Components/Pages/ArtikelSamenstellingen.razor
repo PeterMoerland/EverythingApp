@@ -106,7 +106,10 @@
                                         <tr><td>Fabrikant</td><td>@_artikel.Merk @_artikel.CodeFabrikant</td></tr>
                                         <tr><td>Eenheid</td><td>@_artikel.Eenheid</td></tr>
                                         <tr><td>Kostprijs</td><td>@Geld(_artikel.Kostprijs)</td></tr>
-                                        <tr><td>Verkoop project</td><td>@Geld(_artikel.VerkoopprijsProject)</td></tr>
+                                        @if (Ik.Mag("Directie") || Ik.Mag("Artikelbeheer"))
+                                        {
+                                            <tr><td>Algemene verkoop</td><td>@Geld(_artikel.VerkoopprijsProject)</td></tr>
+                                        }
                                         @if (_artikel.Opmerking.Length > 0) { <tr><td>Opmerking</td><td>@_artikel.Opmerking</td></tr> }
                                     }
                                     @if (g.RegelId != 0) { <tr><td>In samenstelling</td><td>@(g.Aantal.ToString("0.##")) × in #@g.OuderArtikelId</td></tr> }
