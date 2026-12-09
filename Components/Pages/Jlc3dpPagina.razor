@@ -51,16 +51,45 @@
                     <table class="kiezer-tabel j3-tabel">
                         <thead>
                             <tr>
-                                <th>Order</th><th>Bestand</th><th>Materiaal</th><th class="r">Aantal</th><th class="r" title="Lengte × breedte × hoogte zoals JLC ze opgeeft">Afmetingen</th>
+                                <th></th><th>Order</th><th>Bestand</th><th>Materiaal</th><th class="r">Aantal</th><th class="r" title="Lengte × breedte × hoogte zoals JLC ze opgeeft">Afmetingen</th>
                                 <th>Status</th><th class="r">Voortgang</th><th class="r">Bedrag</th><th>Levering</th>
                             </tr>
                         </thead>
                         <tbody>
-                            @foreach (var o in lijst)
+                            @* per bestelling bij JLC (batch, het W-nummer; wens Peter 9-12-2026), nieuwste eerst; klik op de kop om in of uit te klappen *@
+                            @foreach (var groep in lijst.GroupBy(o => o.BatchNum).OrderByDescending(g => g.Max(o => o.Gewijzigd ?? DateTime.MinValue)))
+                            {
+                                var batch = groep.Key;
+                                var dicht = _dicht.Contains(batch);
+                                var laagste = groep.OrderBy(o => Volgorde(o.Status)).First();
+                                <tr class="j3-groep" @key="@("g" + batch)" @onclick="() => { if (!_dicht.Remove(batch)) _dicht.Add(batch); }">
+                                    <td colspan="6">
+                                        <span class="j3-pijl">@(dicht ? "▸" : "▾")</span>
+                                        <b>@(batch.Length > 0 ? batch : "zonder batchnummer")</b>
+                                        <span class="uitleg"> · @groep.Count() opdracht@(groep.Count() == 1 ? "" : "en")@(groep.Min(o => o.Gewijzigd) is DateTime d ? " · " + d.ToString("d-M-yyyy") : "")</span>
+                                    </td>
+                                    <td>
+                                        @if (groep.Select(o => o.StatusTekst).Distinct().Count() == 1) { <span class="j3-status j3-s@(StatusKleur(laagste))">@laagste.StatusTekst</span> }
+                                        else { <span class="j3-status j3-s@(StatusKleur(laagste))" title="Niet alles staat even ver; dit is de opdracht die het minst ver is">@laagste.StatusTekst …</span> }
+                                    </td>
+                                    <td class="r">@(groep.Average(o => o.Voortgang) is var gv && gv > 0 ? gv.ToString("0", Nl) + " %" : "")</td>
+                                    <td class="r" title="Productkosten van de opdrachten samen (zonder verzending)">@groep.Sum(o => o.Product).ToString("$ #,##0.00", Nl)</td>
+                                    <td>@(groep.Max(o => o.Levering)?.ToString("d-M-yyyy") ?? "")</td>
+                                </tr>
+                                @if (dicht) { continue; }
+                            @foreach (var o in groep)
                             {
                                 var op = o;
                                 <tr @key="op.OrderNo" class="j3-rij @(op.OrderNo == _open ? "actief" : "")" @onclick="() => Open(op)">
-                                    <td><b>@op.OrderNo</b><small class="uitleg"> @op.BatchNum</small></td>
+                                    <td class="pa-foto">
+                                        @* artikelplaatje uit de filestore: het MDE-nummer voor in de bestandsnaam (wens Peter 9-12-2026); geen = leeg *@
+                                        @if (ArtikelVan(op.Bestand) is int aid)
+                                        {
+                                            <img class="best-mini" src="@($"artikelfoto/{aid}")" alt="" loading="lazy" onerror="this.style.visibility='hidden'"
+                                                 @onmouseenter="e => _fotoGroot = (aid, (int)e.ClientX, (int)e.ClientY)" @onmouseleave="() => _fotoGroot = null" />
+                                        }
+                                    </td>
+                                    <td class="j3-inspring">@op.OrderNo</td>
                                     <td class="pa-tekst" title="@op.Bestand">@op.Bestand</td>
                                     <td>@op.Materiaal<small class="uitleg">@(op.Proces.Length > 0 ? " · " + op.Proces : "")</small></td>
                                     <td class="r">@op.Aantal</td>
@@ -74,7 +103,7 @@
                                 @if (op.OrderNo == _open)
                                 {
                                     <tr class="j3-detail" @key="@("d" + op.OrderNo)">
-                                        <td colspan="9">
+                                        <td colspan="10">
                                             @if (_detailLaden) { <p class="uitleg">Voortgang ophalen…</p> }
                                             else
                                             {
@@ -110,6 +139,7 @@
                                     </tr>
                                 }
                             }
+                            }
                         </tbody>
                     </table>
                 </div>
@@ -117,6 +147,13 @@
         }
     }
 </div>
+
+@if (_fotoGroot is { } fg)
+{
+    <div class="opbd-groot" @key="fg.ArtikelId" style="@($"left:clamp(8px, {fg.X + 30}px, calc(100vw - 440px));top:clamp(8px, {fg.Y - 210}px, calc(100vh - 440px))")">
+        <img src="@($"artikelfoto/{fg.ArtikelId}")" alt="" onerror="this.parentElement.style.display='none'" />
+    </div>
+}
 
 @code {
     private static readonly CultureInfo Nl = new("nl-NL");
@@ -126,6 +163,11 @@
     private string? _fout, _detailFout, _open;
     private DateTime? _opgehaald;
     private List<Jlc3dpStap> _stappen = new();
+    /// <summary>Ingeklapte batches (W-nummers).</summary>
+    private readonly HashSet<string> _dicht = new();
+
+    /// <summary>Hoe ver een status is, om per batch de opdracht te tonen die het minst ver is.</summary>
+    private static int Volgorde(int status) => status switch { 0 => 0, 1 => 1, 31 => 2, 3 => 3, 30 => 3, 4 => 4, 5 => 5, _ => 1 };
     private Jlc3dpVerzending? _verzending;
 
     // pas laden als de pagina in de browser staat (niet ook al bij het voorladen: dat deed het werk dubbel)
@@ -170,6 +212,15 @@
         }
         catch (Exception ex) { _detailFout = "Ophalen mislukt: " + ex.Message; }
         finally { _detailLaden = false; }
+    }
+
+    private (int ArtikelId, int X, int Y)? _fotoGroot;
+
+    /// <summary>Het MDE-artikelnummer voor in de bestandsnaam ("56959 Roller guide3b MPR.stp"), of null.</summary>
+    private static int? ArtikelVan(string bestand)
+    {
+        var m = System.Text.RegularExpressions.Regex.Match(bestand ?? "", @"^\s*(\d{4,6})(?!\d)");
+        return m.Success && int.TryParse(m.Groups[1].Value, out var id) && id < 150000 ? id : null;
     }
 
     private static string Maat(Jlc3dpOpdracht o)

@@ -167,11 +167,6 @@ public static class Menu
             new MenuGroep("Overzichten",
                 new MenuItem("Todo-overzicht", "/producten/todo", Icoon: "list-checks"))),
 
-        // 3D printen (wens Peter 9-12-2026): de opdrachten bij JLC3DP via hun API (Services/Jlc3dp.cs).
-        new("3dprinten", "3D printen", "printer",
-            new MenuGroep("Uitbesteed",
-                new MenuItem("JLC3DP", "/3dprinten/jlc3dp", Icoon: "printer"))),
-
         // Productie: halffabricaten (prints, motoren, kabels) opbouwen, uitlezen,
         // programmeren en testen; producten opbouwen en duurtesten — gekoppeld aan
         // de exemplaren in Producten. (Motoren gaan via Half-fabricaten; het scherm
@@ -246,6 +241,11 @@ public static class Menu
                     new MenuGroep("Netwerk",
                         new MenuItem("Netwerk (IP-adressen)", "/beheer/netwerk", "Netwerk", Icoon: "network")))
                 { Url = "/beheer/netwerk" },
+
+                // 3D printen (wens Peter 9-12-2026, onder Tools): de opdrachten bij JLC3DP via hun API (Services/Jlc3dp.cs)
+                new MenuModule("3dprinten", "3D printen", "printer",
+                    new MenuGroep("Uitbesteed",
+                        new MenuItem("JLC3DP", "/3dprinten/jlc3dp", Icoon: "printer"))),
 
                 new MenuModule("fusion", "Fusion", "cpu",
                     new MenuGroep("Bewerkingen",
