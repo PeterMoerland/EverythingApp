@@ -403,8 +403,8 @@
                             @if (SnSchrijven)
                             {
                                 <div>
-                                    <button class="klein" disabled="@(!Mag || _taakBezig || _agentUrl.Length == 0 || SerienummerVoor(p) is null)" @onclick="() => SchrijfSerienummer(p)"
-                                            title="@(SerienummerVoor(p) is uint sn ? $"Serienummer {sn} in de EEPROM van de slave zetten (SII 0x0E); de print meldt het daarna zelf" : ProductModus ? "Via het product alleen voor een herkend halffabricaat (eerst uitlezen); een nieuwe print direct aansluiten" : "Het serienummer van dit exemplaar bevat geen getal")"><span class="ico">🔢</span><span>Serienummer schrijven</span></button>
+                                    <button class="klein" disabled="@(!Mag || _taakBezig || _agentUrl.Length == 0 || (SerienummerVoor(p) is null && !ProductModus))" @onclick="() => SerienummerKnop(p)"
+                                            title="@(SerienummerVoor(p) is uint sn ? $"Serienummer {sn} in de EEPROM van de slave zetten (SII 0x0E); de print meldt het daarna zelf" : ProductModus ? "Deze print is nog niet herkend: kies hem uit de samenstelling; zijn serienummer gaat in de EEPROM en de koppeling wordt vastgelegd" : "Het serienummer van dit exemplaar bevat geen getal")"><span class="ico">🔢</span><span>Serienummer schrijven</span></button>
                                 </div>
                             }
                             @if (ObjectenAan)
@@ -1609,7 +1609,111 @@
     </div>
 }
 
+@* ---- serienummer schrijven via het product voor een print die nog niet herkend is: de print kiezen (wens Peter 9-12-2026) ---- *@
+@if (_snKeuzeVoor is { } snPos)
+{
+    <div class="cmdk-overlay midden">
+        <div class="factuurvenster ew-snkeuze">
+            <header class="bijlagekop">
+                <h2>Welke print zit op slave @snPos.Positie (@snPos.Naam)?</h2>
+                <button class="klein" @onclick="() => _snKeuzeVoor = null">✕</button>
+            </header>
+            <div class="factuurvenster-inhoud">
+                @if (_snKandidatenLaden)
+                {
+                    <p class="uitleg">De samenstelling van @Naam.Naam @Exemplaar.Serienummer doorzoeken…</p>
+                }
+                else if (_snKandidaten.Count == 0)
+                {
+                    <div class="melding fout">
+                        In de samenstelling van @Naam.Naam @Exemplaar.Serienummer staat geen print met een serienummer en een drive-attribuut
+                        die nog niet aan een positie gekoppeld is. Zet de print eerst in de samenstelling (met serienummer), of sluit hem direct aan.
+                    </div>
+                }
+                else
+                {
+                    <p class="uitleg">
+                        De slave heeft nog geen elektronisch serienummer, dus de app weet niet welke print het is. Kies hem hieronder:
+                        zijn serienummer gaat in de EEPROM, en bij de print wordt vastgelegd dat deze drive erbij hoort.
+                    </p>
+                    <div class="ew-snlijst">
+                        @foreach (var k in _snKandidaten)
+                        {
+                            var kand = k;
+                            <label class="vink" @key="kand.Regel.ProductId">
+                                <input type="radio" name="ew-snkeuze" checked="@(_snGekozen == kand.Regel.ProductId)" @onchange="() => _snGekozen = kand.Regel.ProductId" />
+                                <b>@kand.Regel.Code @kand.Regel.Serienummer</b>
+                                <small class="uitleg">@kand.Regel.Omschrijving · drive @kand.Nummer op de print</small>
+                            </label>
+                        }
+                    </div>
+                }
+            </div>
+            <div class="bijlagevoet">
+                <button class="klein" @onclick="() => _snKeuzeVoor = null">Annuleren</button>
+                <button class="primair" disabled="@(_snGekozen is null || _snKandidatenLaden)" @onclick="SchrijfGekozenSerienummer">Serienummer schrijven</button>
+            </div>
+        </div>
+    </div>
+}
+
 @code {
+    // ---- serienummer via het product voor een nog niet herkende print (wens Peter 9-12-2026) ----
+    // Via een product komt het serienummer van het halffabricaat op de positie; dat wordt herkend aan het elektronische
+    // serienummer van de slave. Heeft een nieuwe print er nog geen (sn 0), dan kies je de print uit de samenstelling.
+    // De keuze gaat in _halfPerPositie, zodat de gewone route (SchrijfSerienummer, historie, drive:n:serienummer bij
+    // de print) hem gebruikt; daarna herkent het uitlezen de print vanzelf.
+    private DrivePositie? _snKeuzeVoor;
+    private bool _snKandidatenLaden;
+    private List<HalfDoel> _snKandidaten = new();
+    private int? _snGekozen;
+
+    private async Task SerienummerKnop(DrivePositie p)
+    {
+        if (SerienummerVoor(p) is not null) { await SchrijfSerienummer(p); return; }
+        if (!ProductModus) return;
+        _snKeuzeVoor = p; _snKandidatenLaden = true; _snKandidaten = new(); _snGekozen = null;
+        StateHasChanged();
+        try
+        {
+            // alle onderdelen (tot 4 niveaus) met een serienummer met cijfers, niet afgekeurd, met een drive-serienummerattribuut,
+            // en nog niet op een andere positie herkend
+            var bezet = (_halfPerPositie ?? new()).Values.Select(d => d.Regel.ProductId).ToHashSet();
+            var rij = new Queue<(int Id, int Diepte)>();
+            rij.Enqueue((ProductId, 0));
+            var gezien = new HashSet<int>();
+            while (rij.Count > 0)
+            {
+                var (id, diepte) = rij.Dequeue();
+                if (diepte >= 4) continue;
+                List<SamenstellingRegel> kinderen;
+                try { kinderen = await Repo.GetOnderdelenAsync(id); } catch { continue; }
+                foreach (var k in kinderen)
+                {
+                    if (k.ProductId == ProductId || !gezien.Add(k.ProductId)) continue;
+                    rij.Enqueue((k.ProductId, diepte + 1));
+                    if (k.Afgekeurd || bezet.Contains(k.ProductId) || !k.Serienummer.Any(char.IsDigit)) continue;
+                    var doel = await MaakDoel(k, "");
+                    if (doel.Nummer > 0) _snKandidaten.Add(doel);
+                }
+            }
+            if (_snKandidaten.Count == 1) _snGekozen = _snKandidaten[0].Regel.ProductId;
+        }
+        catch (Exception ex) { Toon("De samenstelling doorzoeken mislukte: " + ex.Message, true); _snKeuzeVoor = null; }
+        finally { _snKandidatenLaden = false; }
+    }
+
+    private async Task SchrijfGekozenSerienummer()
+    {
+        if (_snKeuzeVoor is not { } p || _snKandidaten.FirstOrDefault(k => k.Regel.ProductId == _snGekozen) is not { } doel) return;
+        _snKeuzeVoor = null;
+        _halfPerPositie ??= new();
+        _halfPerPositie[p.Positie] = doel;
+        _halfReden.Remove(p.Positie);
+        _halfFout = null;      // anders gooit de volgende taak de kaart weg en leest opnieuw uit (dan is de keuze weg)
+        await SchrijfSerienummer(p);
+    }
+
     // ---------------------------------------------------------------- parameters
 
     /// <summary>Het producttype (met de Stappen-vlaggen en groep).</summary>
