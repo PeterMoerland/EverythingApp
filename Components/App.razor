@@ -60,6 +60,32 @@
                 }
             }
         });
+
+        // Na een herstart van de service (nieuwe versie) kent de server de oude verbinding niet meer: Blazor toont dan
+        // "opnieuw laden" en wacht op een klik (melding Peter 9-12-2026). Wat er op het scherm stond is op dat moment
+        // toch al weg, dus laden we de pagina meteen zelf opnieuw. Ook als het herverbinden na twee minuten opgeeft.
+        // Hooguit één keer per 20 seconden, zodat een server die nog opstart geen eindeloze lus geeft.
+        (function () {
+            function herlaad() {
+                try {
+                    var vorige = Number(sessionStorage.getItem('mde-herlaad') || 0);
+                    if (Date.now() - vorige < 20000) return;
+                    sessionStorage.setItem('mde-herlaad', String(Date.now()));
+                } catch (e) { }
+                // alleen herladen als de server weer antwoordt; anders blijft de melding staan (en probeert de volgende keer opnieuw)
+                fetch(location.href, { cache: 'no-store' }).then(function (r) { if (r.ok) location.reload(); }).catch(function () { });
+            }
+            // De standaardmelding van Blazor werkt met tekst en inline stijl (geen klassen): "Could not reconnect to the
+            // server. Reload the page…" (geweigerd) of "Reconnection failed. Try reloading the page…" (opgegeven).
+            function controleer() {
+                var m = document.getElementById('components-reconnect-modal');
+                if (!m || m.style.display === 'none' || m.style.visibility === 'hidden') return;
+                var tekst = (m.innerText || m.textContent || '').toLowerCase();
+                if (m.classList.contains('components-reconnect-rejected') || m.classList.contains('components-reconnect-failed')
+                    || tekst.indexOf('reload') >= 0 || tekst.indexOf('reloading') >= 0) herlaad();
+            }
+            new MutationObserver(controleer).observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['class', 'style'] });
+        })();
     </script>
     @* ?v= verhogen na een wijziging in het script, net als bij de stijl *@
     <script src="viewer3d.js?v=2"></script>

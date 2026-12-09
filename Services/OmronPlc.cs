@@ -34,6 +34,25 @@ public class OmronPlc : IPlc
     // Getallen (LREAL, 8 bytes) hebben een eigen soort tag-object.
     private readonly ConcurrentDictionary<string, Tag<LrealPlcMapper, double>> _getallen = new(StringComparer.OrdinalIgnoreCase);
 
+    // Eén bewerking tegelijk per tag-object (zie Doe).
+    private readonly ConcurrentDictionary<string, SemaphoreSlim> _sloten = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Een lees- of schrijfactie op een tag, één tegelijk per tag, synchroon op een eigen thread.
+    /// Niet ReadAsync/WriteAsync: bij een time-out roept libplctag 1.6 daar Abort() aan vanuit de timer van de
+    /// CancellationTokenSource, en als die ErrorAbort gooit, is dat een onafgevangen fout op een threadpool-thread die
+    /// de hele app laat stoppen (fouten.txt 9-12-2026 13:29-13:31, de app viel steeds om en iedereen moest herladen).
+    /// Read()/Write() gebruiken de time-out van libplctag zelf en gooien de fout gewoon naar de aanroeper.
+    /// Twee schermen die tegelijk dezelfde lamp lezen, delen één tag-object; vandaar het slot per tag.
+    /// </summary>
+    private async Task Doe(string sleutel, Action actie)
+    {
+        var slot = _sloten.GetOrAdd(sleutel, _ => new SemaphoreSlim(1, 1));
+        await slot.WaitAsync();
+        try { await Task.Run(actie); }
+        finally { slot.Release(); }
+    }
+
     public OmronPlc(IConfiguration config, ILogger<OmronPlc> log)
     {
         _adres = config["Plc:Adres"] ?? "";
@@ -63,8 +82,9 @@ public class OmronPlc : IPlc
         try
         {
             var t = Tag(tag);
-            await t.ReadAsync();
-            return t.Value;
+            var waarde = false;
+            await Doe("b:" + tag, () => { t.Read(); waarde = t.Value; });
+            return waarde;
         }
         catch (Exception ex)
         {
@@ -86,8 +106,9 @@ public class OmronPlc : IPlc
                 Protocol = Protocol.ab_eip,
                 Timeout = TimeSpan.FromSeconds(_timeoutSeconden),
             });
-            await t.ReadAsync();
-            return t.Value;
+            var waarde = 0d;
+            await Doe("g:" + tag, () => { t.Read(); waarde = t.Value; });
+            return waarde;
         }
         catch (Exception ex)
         {
@@ -107,8 +128,9 @@ public class OmronPlc : IPlc
             try
             {
                 var t = Tag(naam);
-                await t.ReadAsync();
-                return (naam, waarde: t.Value, gelukt: true);
+                var waarde = false;
+                await Doe("b:" + naam, () => { t.Read(); waarde = t.Value; });
+                return (naam, waarde, gelukt: true);
             }
             catch (Exception ex)
             {
@@ -133,8 +155,7 @@ public class OmronPlc : IPlc
         try
         {
             var t = Tag(tag);
-            t.Value = waarde;
-            await t.WriteAsync();
+            await Doe("b:" + tag, () => { t.Value = waarde; t.Write(); });
         }
         catch (Exception ex)
         {

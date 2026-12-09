@@ -7,6 +7,8 @@ Opbouw van een regel: `- **Onderdeel** — Nieuw/Verbeterd/Opgelost: wat er vera
 
 ## 9-12-2026
 
+- **Gebouw** — Opgelost: als de gebouw-PLC even niet antwoordde, kon de hele app omvallen (iedereen moest dan opnieuw laden). Een time-out bij het lezen of schrijven van een lamp of schakelaar geeft nu alleen een melding.
+- **Algemeen** — Verbeterd: na een herstart van de app (nieuwe versie, of de server was even weg) laadt de pagina zichzelf opnieuw zodra de server er weer is, in plaats van de melding "Reload the page" te tonen (verzoek van Peter).
 - **Prijsafspraken** — Verbeterd: het tabblad Tarieven is opgezet zoals in Access: links de periodes (van / tot en met), rechts de afspraak in groepen (tarieven in euro's, percentages, toeslagen voor projecten), met contactpersoon en een opmerkingenvak (verzoek van Peter).
 - **Relaties** — Verbeterd: de knop Prijsafspraken ↗ staat alleen bij een relatie die klant is (verzoek van Peter).
 - **Relaties** — Nieuw: scherm Prijsafspraken (de tegel heette Tariefafspraken en deed niets): links de klanten waarmee iets is afgesproken, met tellers en ＋ Klant; rechts per klant de tabbladen Producten, Marges en Tarieven (de tariefafspraken uit Access, nu ook in de app te wijzigen). Het tabblad bij Relaties is vervangen door een knop Prijsafspraken ↗. Alleen voor Verkoop, Artikelbeheer en Directie (verzoek van Peter).
