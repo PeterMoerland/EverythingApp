@@ -94,9 +94,10 @@ else
             <table class="kiezer-tabel pa-tabel">
                 <thead>
                     <tr>
+                        <th style="width:2.2rem"></th>
                         <th style="width:5.5rem">MDE-nr</th>
                         <th style="width:9rem">Artikelcode</th>
-                        <th style="width:14rem">Omschrijving</th>
+                        <th style="width:17.5rem">Omschrijving</th>
                         <th class="r">Prijs</th>
                         @if (MagWijzigen)
                         {
@@ -116,6 +117,11 @@ else
                         var afspraak = a;
                         var berekend = Prijsafspraken.Bereken(afspraak.KostNu, _opbouw, MargeNu?.Marge);
                         <tr @key="afspraak.Id" class="@(Lopend(afspraak) ? (afspraak.Verouderd ? "pa-rij-oud" : "") : "pa-rij-verlopen")">
+                            <td class="pa-foto">
+                                @* miniatuur, groot bij aanwijzen (zoals bij offertes en bestellingen); geen foto = leeg *@
+                                <img class="best-mini" src="@($"artikelfoto/{afspraak.ArtikelId}")" alt="" loading="lazy" onerror="this.style.visibility='hidden'"
+                                     @onmouseenter="e => _fotoGroot = (afspraak.ArtikelId, (int)e.ClientX, (int)e.ClientY)" @onmouseleave="() => _fotoGroot = null" />
+                            </td>
                             <td><span class="ib-nr ib-nr-eigen" title="Het artikel bekijken" @onclick="() => _bekeken = afspraak.ArtikelId">@afspraak.ArtikelId</span></td>
                             <td class="pa-tekst" title="@afspraak.Code"><b>@afspraak.Code</b></td>
                             <td class="pa-tekst pa-oms" title="@afspraak.Omschrijving">@afspraak.Omschrijving</td>
@@ -175,6 +181,12 @@ else
 
 <ArtikelZoekVenster Open="_zoekOpen" Alle="true" Titel="Artikel voor een prijsafspraak" OpGekozen="ArtikelGekozen" OpGesloten="() => _zoekOpen = false" />
 <ArtikelVenster ArtikelId="_bekeken" Sluiten="() => _bekeken = null" />
+@if (_fotoGroot is { } fg)
+{
+    <div class="opbd-groot" @key="fg.ArtikelId" style="@($"left:clamp(8px, {fg.X + 30}px, calc(100vw - 440px));top:clamp(8px, {fg.Y - 210}px, calc(100vh - 440px))")">
+        <img src="@($"artikelfoto/{fg.ArtikelId}")" alt="" onerror="this.parentElement.style.display='none'" />
+    </div>
+}
 <PrijsafsprakenDocumentVenster KlantId="_documentVoor" KlantNaam="@KlantNaam" OpGesloten="_ => _documentVoor = null" />
 
 @code {
@@ -182,6 +194,8 @@ else
     [Parameter] public string KlantNaam { get; set; } = "";
 
     private int? _documentVoor;
+    /// <summary>De foto die groot getoond wordt (muis op de miniatuur) en waar de muis staat.</summary>
+    private (int ArtikelId, int X, int Y)? _fotoGroot;
 
     private static readonly System.Globalization.CultureInfo Nl = new("nl-NL");
 

@@ -5177,7 +5177,9 @@ html[data-thema="donker"] .ib-impchip.anders { color: #f0b860; }
 .pa-tabel input[type=date] { width: 8.75rem; }
 .pa-tabel input:not([type]) { min-width: 8rem; }
 .pa-tabel .pa-tekst { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 9rem; }
-.pa-tabel .pa-tekst.pa-oms { max-width: 14rem; }
+.pa-tabel .pa-tekst.pa-oms { max-width: 17.5rem; }
+.pa-tabel .pa-foto .best-mini { display: block; }
+.pa-marges th, .pa-marges th.r, .pa-tabel th, .pa-tabel th.r { text-align: center; }
 .pa-marges tr.pa-nu td { background: var(--selected); }
 .pa-oud { color: #b35c00; font-weight: 600; }
 .pa-tabel tr.pa-rij-oud { background: #fff6e8; }
