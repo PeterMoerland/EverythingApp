@@ -307,6 +307,22 @@ public class MySqlBestelRepository : IBestelRepository
         return lijst;
     }
 
+    // ---- zoeken in bestelregels: ook het artikel erachter, en zonder leestekens (melding Peter 9-12-2026) ----
+    // "Microfit" vond PO-17895 niet: daar staat "Micro-Fit" in de omschrijving en "Microfit…" alleen als artikelcode.
+
+    /// <summary>Een kolom zonder streepjes, spaties, punten, slashes en underscores, voor een vergelijking zonder leestekens.</summary>
+    private static string Compact(string kolom)
+        => $"REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(COALESCE({kolom}, ''), '-', ''), ' ', ''), '.', ''), '/', ''), '_', '')";
+
+    private static string CompactTekst(string s) => new string(s.Where(c => c is not ('-' or ' ' or '.' or '/' or '_')).ToArray());
+
+    /// <summary>Het woord (@o) of zonder leestekens (@c) in de code, fabrikantcode, omschrijving of het merk van het artikel (alias a).</summary>
+    private static string ArtikelVelden(string a, int i)
+        => $"{a}.`ArtikelCodeMDE` LIKE @o{i} OR {a}.`ArtikelCodeFactory` LIKE @o{i} OR {a}.`OmschrijvingNL` LIKE @o{i} " +
+           $" OR {a}.`OmschrijvingEN` LIKE @o{i} OR {Compact(a + ".`ArtikelCodeMDE`")} LIKE @c{i} " +
+           $" OR {Compact(a + ".`ArtikelCodeFactory`")} LIKE @c{i} OR {Compact(a + ".`OmschrijvingNL`")} LIKE @c{i} " +
+           $" OR zb.`Name` LIKE @o{i}";
+
     public async Task<List<BestelRegel>> ZoekVoorImportAsync(string? zoek, int max, string? onderdeel = null)
     {
         var woorden = (zoek ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Take(6).ToList();
@@ -328,11 +344,16 @@ public class MySqlBestelRepository : IBestelRepository
             var per = new List<string>();
             for (var i = 0; i < stukken.Count; i++)
             {
-                per.Add($"(zi.`Partnumber` LIKE @o{i} OR zi.`Description` LIKE @o{i} OR CAST(zi.`MDE_ID` AS CHAR) = @x{i})");
+                per.Add($"(zi.`Partnumber` LIKE @o{i} OR zi.`Description` LIKE @o{i} OR CAST(zi.`MDE_ID` AS CHAR) = @x{i} " +
+                        $" OR {Compact("zi.`Partnumber`")} LIKE @c{i} OR {Compact("zi.`Description`")} LIKE @c{i} " +
+                        $" OR {ArtikelVelden("za", i)})");
                 cmd.Parameters.AddWithValue("@o" + i, "%" + stukken[i] + "%");
                 cmd.Parameters.AddWithValue("@x" + i, stukken[i]);
+                cmd.Parameters.AddWithValue("@c" + i, "%" + CompactTekst(stukken[i]) + "%");
             }
-            delen.Add("EXISTS (SELECT 1 FROM `Orderitems` zi WHERE zi.`Order-id` = o.`Order-id` AND COALESCE(zi.`ToBeDeleted`, 0) = 0 AND " +
+            delen.Add("EXISTS (SELECT 1 FROM `Orderitems` zi LEFT JOIN `Artikelen` za ON za.`ArtikelID` = zi.`MDE_ID` " +
+                      " LEFT JOIN `Brands` zb ON zb.`BrandID` = za.`BrandID` " +
+                      " WHERE zi.`Order-id` = o.`Order-id` AND COALESCE(zi.`ToBeDeleted`, 0) = 0 AND " +
                       string.Join(" AND ", per) + ")");
         }
         cmd.CommandText =
@@ -907,7 +928,9 @@ public class MySqlBestelRepository : IBestelRepository
             woorden[n] = w;
             delen.Add($"(i.`Partnumber` LIKE @w{n} OR i.`Description` LIKE @w{n} OR i.`MDE_ID` LIKE @w{n} " +
                       $" OR i.`Remark` LIKE @w{n} OR r.`name` LIKE @w{n} OR o.`Description` LIKE @w{n} " +
-                      $" OR CAST(o.`Order-id` AS CHAR) LIKE @w{n})");
+                      $" OR CAST(o.`Order-id` AS CHAR) LIKE @w{n} " +
+                      $" OR {Compact("i.`Partnumber`")} LIKE @c{n} OR {Compact("i.`Description`")} LIKE @c{n} " +
+                      $" OR {ArtikelVelden("za", n).Replace("@o", "@w")})");
         }
         if (!metGeannuleerd) delen.Add($"COALESCE(o.`Status`, 0) <> {BestelVelden.StatusGeannuleerd}");
 
@@ -921,10 +944,16 @@ public class MySqlBestelRepository : IBestelRepository
             "  JOIN `Orders` o ON o.`Order-id` = i.`Order-id` " +
             "  LEFT JOIN `Relations` r ON r.`id_supplier` = o.`Supplier` " +
             "  LEFT JOIN `OrderState` st ON st.`Id` = o.`Status` " +
+            "  LEFT JOIN `Artikelen` za ON za.`ArtikelID` = i.`MDE_ID` " +
+            "  LEFT JOIN `Brands` zb ON zb.`BrandID` = za.`BrandID` " +
             " WHERE (i.`ToBeDeleted` = 0 OR i.`ToBeDeleted` IS NULL) " +
             "   AND " + string.Join(" AND ", delen) +
             $" ORDER BY o.`Order-id` DESC, i.`Orderitem-id` LIMIT {Math.Clamp(max, 1, 1000)}", cn);
-        for (var n = 0; n < woorden.Count; n++) cmd.Parameters.AddWithValue($"@w{n}", "%" + woorden[n] + "%");
+        for (var n = 0; n < woorden.Count; n++)
+        {
+            cmd.Parameters.AddWithValue($"@w{n}", "%" + woorden[n] + "%");
+            cmd.Parameters.AddWithValue($"@c{n}", "%" + CompactTekst(woorden[n]) + "%");
+        }
 
         await using var r = await cmd.ExecuteReaderAsync();
         while (await r.ReadAsync())

@@ -7,6 +7,7 @@ Opbouw van een regel: `- **Onderdeel** — Nieuw/Verbeterd/Opgelost: wat er vera
 
 ## 9-12-2026
 
+- **Bestellingen** — Verbeterd: zoeken op een onderdeel (Uit andere bestelling, en In regels…) kijkt nu ook naar het artikel achter de regel (artikelcode, fabrikantcode, omschrijving, merk) en negeert streepjes, spaties en punten: "Microfit" vindt nu ook "Micro-Fit" (PO-17895) (verzoek van Peter).
 - **Bestellingen** — Nieuw: filteren op project of werkorder. Typ een projectnummer, werkordernummer, omschrijving of klant; een project toont de bestellingen van al zijn werkorders (verzoek van Peter).
 - **Prijsafspraken** — Nieuw: producten aanvinken en met Offerte maken… een offerte maken (of een open offerte aanvullen) bij een project van de klant, met per regel het aantal; de artikelen komen tegen de afgesproken prijs in de offerte (wens van Freek).
 - **Prijsafspraken** — Nieuw: dubbelklik op de marge van een product opent een venster waarin je een marge invult (bijvoorbeeld een rond getal); de app rekent de prijs uit (kostprijs × overhead × marge) en neemt hem over (verzoek van Peter).
