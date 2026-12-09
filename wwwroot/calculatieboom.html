@@ -1781,7 +1781,7 @@ mark { background: var(--let-zacht); color: inherit; border-radius: 2px; padding
           <td class="r"><input class="aantal" data-pv="aantal" value="${getalFmt.format(x.aantal)}" inputmode="decimal" aria-label="Aantal"></td>
           <td class="geplakt"><b>${esc(x.tekst)}</b>${x.extra ? `<small>${esc(x.extra)}</small>` : ''}</td>
           <td>${x.treffers === null ? '' : x.treffers.length ? `<select data-pv="keuze" aria-label="Artikel">${x.treffers.map((t, k) => opt(x, t, k)).join('')}<option value="-1" ${x.keuze < 0 ? 'selected' : ''}>— geen artikel: alleen de tekst —</option></select>` : '<span class="geen">niets gevonden in de artikellijst</span>'}</td>
-          <td class="r prijs">${a ? artPrijs(a) : ''}</td>
+          <td class="r prijs">${a ? artPrijs(a) : ''}${a?.afspraak > 0 ? `<small title="Prijsafspraak met de klant van deze offerte (verkoopprijs per stuk)">afspraak € ${euro2.format(a.afspraak)}</small>` : ''}</td>
           <td><span class="stand ${soort}">${tekst}</span></td></tr>`; }).join('')}</tbody></table></div>
       <div class="voet"><label title="Uit: de geplakte tekst blijft de naam van de regel"><input type="checkbox" id="plakArtNaam" ${artNaamAan() ? 'checked' : ''}> Naam = artikelcode en omschrijving</label>
         <span>${tel('goed')} gevonden · ${tel('let')} nakijken · ${tel('niet')} niet gevonden · kostprijs samen € ${euro2.format(totaal)}</span><span style="flex:1"></span>
@@ -1799,7 +1799,7 @@ mark { background: var(--let-zacht); color: inherit; border-radius: 2px; padding
     try {
       for (let i = 0; i < regels.length; i += 10) {
         const deel = regels.slice(i, i + 10);
-        const r = await fetch(`${ART_API}/lijst`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ regels: deel.map(x => ({ tekst: x.tekst, extra: x.extra })) }) });
+        const r = await fetch(`${ART_API}/lijst?offerte=${OFFERTE}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ regels: deel.map(x => ({ tekst: x.tekst, extra: x.extra })) }) });
         if (!plakA || plakA.run !== mijn) return;   // intussen gesloten of opnieuw begonnen
         if (!r.ok) throw new Error('Opzoeken in de artikellijst is niet gelukt.');
         const uit = await r.json();
@@ -1826,7 +1826,7 @@ mark { background: var(--let-zacht); color: inherit; border-radius: 2px; padding
       g = s.groepen.find(x => x.naam.toLowerCase() === 'geplakt');
       if (!g) { g = { id: volgId++, naam: 'Geplakt', ouder: null, wo: true, open: true }; s.groepen.push(g); nieuw = true; }
     }
-    let na = gekozen?.t === 'r' ? gekozen.id : null, zonder = 0, eerste = null;
+    let na = gekozen?.t === 'r' ? gekozen.id : null, zonder = 0, eerste = null, afgesproken = 0;
     const op = new Date().toLocaleDateString('nl-NL'), naam = artNaamAan();
     for (const x of lijst) {
       const r = nieuweRegel(g.id, na); na = r.id; eerste ??= r.id;
@@ -1834,10 +1834,13 @@ mark { background: var(--let-zacht); color: inherit; border-radius: 2px; padding
       r.soort = 'mat'; r.act = null; r.aantal = x.aantal;
       r.oms = a && naam ? artNaam(a) : geplakt;
       if (a) { r.art = { id: a.id, code: a.code, prijs: a.kostprijs, op }; if (a.kostprijs > 0) r.kost = a.kostprijs; else zonder++; } else zonder++;
+      // prijsafspraak met de klant (9-12-2026): eigen opslag zodat de verkoopprijs per stuk de afgesproken prijs is
+      if (a?.afspraak > 0 && r.kost > 0) { r.eigen = Math.round((a.afspraak / r.kost - 1) * 1e6) / 1e4; r.art.afspraak = a.afspraak; afgesproken++; }
     }
     sluitPlakArt();
     meld(`${lijst.length} materiaalregel${lijst.length === 1 ? '' : 's'} toegevoegd in ${nieuw ? 'de nieuwe groep ' : ''}${g.naam}`
-      + (zonder ? `; ${zonder} zonder kostprijs (dubbelklik op de omschrijving om een artikel te zoeken, of vul de prijs zelf in).` : '.'), zonder > 0);
+      + (zonder ? `; ${zonder} zonder kostprijs (dubbelklik op de omschrijving om een artikel te zoeken, of vul de prijs zelf in).` : '.')
+      + (afgesproken ? ` ${afgesproken} met een prijsafspraak met de klant: die regels hebben een eigen opslag, zodat de verkoopprijs de afgesproken prijs is.` : ''), zonder > 0);
     gekozen = { t: 'r', id: na }; flitsId = 'r' + eerste; bewaar(); render();
   }
   function openPlakArt() {

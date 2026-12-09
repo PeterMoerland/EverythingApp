@@ -988,7 +988,7 @@ calcApi.MapGet("/artikelen", async (string? q, int? max, int? offerte, ArtikelPr
 });
 // Een geplakte lijst met artikelcodes of omschrijvingen opzoeken (vraag Freek 18-11-2026, knop "Artikelen plakken…" in de
 // boom): per regel de beste vijf en of de eerste zeker is. De boom stuurt de lijst in stukjes (hooguit 25 per keer).
-calcApi.MapPost("/artikelen/lijst", async (HttpRequest req, ArtikelPrijsZoeker zoeker) =>
+calcApi.MapPost("/artikelen/lijst", async (HttpRequest req, int? offerte, ArtikelPrijsZoeker zoeker, IOfferteRepository offertes, Prijsafspraken klantprijzen) =>
 {
     System.Text.Json.Nodes.JsonNode? body;
     try { body = await System.Text.Json.Nodes.JsonNode.ParseAsync(req.Body); } catch { body = null; }
@@ -996,7 +996,9 @@ calcApi.MapPost("/artikelen/lijst", async (HttpRequest req, ArtikelPrijsZoeker z
     string Tekst(System.Text.Json.Nodes.JsonNode? n, string veld) { try { return n?[veld]?.GetValue<string>() ?? ""; } catch { return ""; } }
     var regels = lijst.Take(25).Select(n => (Tekst(n, "tekst"), Tekst(n, "extra"))).ToList();
     var uit = await zoeker.ZoekLijstAsync(regels, 5);
-    return Results.Json(new { regels = uit.Select(u => new { zeker = u.Zeker, treffers = u.Treffers.Select(ArtikelJson) }) });
+    // met ?offerte=: de prijsafspraken van de klant erbij (9-12-2026)
+    var afspraken = await AfsprakenVoor(offerte, uit.SelectMany(u => u.Treffers).Select(t => t.Id), offertes, klantprijzen);
+    return Results.Json(new { regels = uit.Select(u => new { zeker = u.Zeker, treffers = u.Treffers.Select(t => ArtikelJsonMet(t, afspraken)) }) });
 });
 calcApi.MapPut("/{offerteId:int}", async (int offerteId, HttpRequest req, ICalculatieRepository repo, HuidigeGebruiker ik) =>
 {
