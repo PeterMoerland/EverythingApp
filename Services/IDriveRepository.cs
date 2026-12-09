@@ -181,7 +181,14 @@ public class MySqlDriveRepository : IDriveRepository
         cmd.Parameters.AddWithValue("@opm", t.Opmerking.Trim());
         if (t.Id == 0) cmd.Parameters.AddWithValue("@door", (object?)door ?? DBNull.Value);
         else cmd.Parameters.AddWithValue("@id", t.Id);
-        await cmd.ExecuteNonQueryAsync();
+        try { await cmd.ExecuteNonQueryAsync(); }
+        catch (MySqlException ex) when (ex.Number == 1062)   // dubbele fabrikant + productcode (uq_drivetype_vendor_code)
+        {
+            throw new InvalidOperationException(
+                $"Er is al een controllertype met productcode {cmd.Parameters["@code"].Value}" +
+                (metVendor && cmd.Parameters["@vendor"].Value is string v && v.Length > 0 ? $" en fabrikantcode {v}" : " zonder fabrikantcode") +
+                ". Vul een andere productcode in, of de fabrikantcode (Vendor ID) als het om een andere fabrikant gaat.");
+        }
         return t.Id == 0 ? (int)cmd.LastInsertedId : t.Id;
     }
 

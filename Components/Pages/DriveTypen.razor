@@ -507,13 +507,23 @@
     {
         try
         {
-            var id = await Drives.BewaarTypeAsync(new DriveSoort { Naam = "(nieuw type)", ProductCode = "0x00000000" }, Ik.WerknemerId);
+            // Staat er nog een "(nieuw type)" dat niet is ingevuld, dan dat openen in plaats van er nog een te maken.
+            if (_typen.FirstOrDefault(t => t.Naam.Trim() == "(nieuw type)") is { } open) { await KiesType(open); return; }
+            // Een tijdelijke productcode die nog vrij is: fabrikant + productcode moeten uniek zijn
+            // (uq_drivetype_vendor_code), en 0x00000000 kan al bezet zijn (melding Peter 9-12-2026: MPRA2-IO had hem).
+            var bezet = _typen.Where(t => string.IsNullOrWhiteSpace(t.VendorId))
+                              .Select(t => NormCode(t.ProductCode)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var nr = 0L;
+            while (bezet.Contains($"0x{nr:X8}")) nr++;
+            var id = await Drives.BewaarTypeAsync(new DriveSoort { Naam = "(nieuw type)", ProductCode = $"0x{nr:X8}" }, Ik.WerknemerId);
             await LaadTypen();
             var n = _typen.FirstOrDefault(t => t.Id == id);
             if (n is not null) await KiesType(n);
         }
         catch (Exception ex) { Toon("Toevoegen mislukt: " + ex.Message, true); }
     }
+
+    private static string NormCode(string code) => MySqlDriveRepository.NormaliseerCode(code);
 
     private async Task ZetType(Action<string> zet, ChangeEventArgs e)
     {
