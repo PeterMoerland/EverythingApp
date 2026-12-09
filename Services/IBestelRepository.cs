@@ -12,7 +12,8 @@ public interface IBestelRepository
     /// <summary>Bestellingen zoeken op nummer, leverancier, omschrijving of besteller.</summary>
     /// <param name="metGeannuleerd">false = geannuleerde bestellingen (Cancel) weglaten, tenzij op die status gefilterd wordt.</param>
     Task<List<BestelRegel>> ZoekAsync(string? zoek, int? status, int? leverancierId,
-                                      int? besteldDoor, int max, bool metGeannuleerd = true, int? bvId = null);
+                                      int? besteldDoor, int max, bool metGeannuleerd = true, int? bvId = null,
+                                      int? werkorderId = null, int? projectnummer = null);
 
     /// <summary>
     /// Zoeken door de bestelregels van alle bestellingen (artikelnummer, omschrijving, MDE-nummer, opmerking,
@@ -143,7 +144,8 @@ public class GeenBestelRepository : IBestelRepository
     public Task<HashSet<int>> WerkordersZonderBestelrechtAsync() => Task.FromResult(new HashSet<int>());
     public Task<Dictionary<int, int>> WerkorderBvsAsync() => Task.FromResult(new Dictionary<int, int>());
     public Task<List<BestelRegel>> ZoekAsync(string? zoek, int? status, int? leverancierId,
-                                             int? besteldDoor, int max, bool metGeannuleerd = true, int? bvId = null)
+                                             int? besteldDoor, int max, bool metGeannuleerd = true, int? bvId = null,
+                                      int? werkorderId = null, int? projectnummer = null)
         => Task.FromResult(new List<BestelRegel>());
     public Task<List<BestelregelTreffer>> ZoekRegelsAsync(string zoek, int max, bool metGeannuleerd = false)
         => Task.FromResult(new List<BestelregelTreffer>());
@@ -355,7 +357,8 @@ public class MySqlBestelRepository : IBestelRepository
     }
 
     public async Task<List<BestelRegel>> ZoekAsync(string? zoek, int? status, int? leverancierId,
-                                                   int? besteldDoor, int max, bool metGeannuleerd = true, int? bvId = null)
+                                                   int? besteldDoor, int max, bool metGeannuleerd = true, int? bvId = null,
+                                      int? werkorderId = null, int? projectnummer = null)
     {
         var delen = new List<string>();
         var bvKolom = (await KolommenAsync()).Contains("BvID");
@@ -371,6 +374,9 @@ public class MySqlBestelRepository : IBestelRepository
         if (status is not null) delen.Add("o.`Status` = @s");
         if (leverancierId is not null) delen.Add("o.`Supplier` = @lev");
         if (besteldDoor is not null) delen.Add("o.`Created by` = @door");
+        // filter op werkorder of op project (alle werkorders van het projectnummer; wens Peter 9-12-2026)
+        if (werkorderId is not null) delen.Add("o.`Workorder-id` = @wo");
+        if (projectnummer is not null) delen.Add("p.`Projectnumber` = @pnr");
         if (!metGeannuleerd && status != BestelVelden.StatusGeannuleerd)
             delen.Add($"COALESCE(o.`Status`, 0) <> {BestelVelden.StatusGeannuleerd}");
 
@@ -405,6 +411,8 @@ public class MySqlBestelRepository : IBestelRepository
         if (leverancierId is not null) cmd.Parameters.AddWithValue("@lev", leverancierId.Value);
         if (besteldDoor is not null) cmd.Parameters.AddWithValue("@door", besteldDoor.Value);
         if (bvId is not null) cmd.Parameters.AddWithValue("@bv", bvId.Value);
+        if (werkorderId is not null) cmd.Parameters.AddWithValue("@wo", werkorderId.Value);
+        if (projectnummer is not null) cmd.Parameters.AddWithValue("@pnr", projectnummer.Value);
 
         await using var rd = await cmd.ExecuteReaderAsync();
         while (await rd.ReadAsync())

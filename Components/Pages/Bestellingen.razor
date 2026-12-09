@@ -84,6 +84,11 @@
                             </select>
                         </div>
                     }
+                    @* filter op project of werkorder (wens Peter 9-12-2026): typen zoekt in nummer, omschrijving en klant *@
+                    <div class="zoekregel bs-projectfilter" title="Alleen bestellingen voor dit project (alle werkorders) of deze werkorder">
+                        <ZoekKeuze Waarde="@(_projectFilter?.ToString() ?? string.Empty)" Opties="ProjectFilterOpties" OpGekozen="ProjectFilterGewijzigd" Leeg="Alle projecten en werkorders" />
+                        <button class="klein" title="Filter op project/werkorder wissen" disabled="@(_projectFilter is null)" @onclick="() => ProjectFilterGewijzigd(string.Empty)">✕</button>
+                    </div>
                     <div class="zoekregel">
                         <select value="@BesteldDoorTekst" @onchange="BesteldDoorGewijzigd">
                             <option value="">Besteld door iedereen</option>
@@ -829,6 +834,37 @@
     private int? _besteldDoor;
     private int? _bvFilter;
 
+    // ---- filter op project of werkorder (wens Peter 9-12-2026) ----
+    // Eén keuzelijst: een project heeft als sleutel min het projectnummer (alle werkorders van dat project), een werkorder
+    // zijn Werkbon-id. Opgebouwd uit de open werkorders; het projectnummer is het deel van het werkordernummer voor het streepje.
+    private int? _projectFilter;
+    private List<Keuze>? _projectFilterOpties;
+
+    private List<Keuze> ProjectFilterOpties => _projectFilterOpties ??= BouwProjectFilter();
+
+    private List<Keuze> BouwProjectFilter()
+    {
+        var uit = new List<Keuze>();
+        foreach (var groep in _openWerkorders
+                     .Select(w => (w, nr: int.TryParse(w.Nummer.Split('-')[0].Trim(), out var n) ? n : (int?)null))
+                     .Where(x => x.nr is not null)
+                     .GroupBy(x => x.nr!.Value)
+                     .OrderByDescending(g => g.Key))
+        {
+            var eerste = groep.First().w;
+            uit.Add(new ZoekbareKeuze(-groep.Key, $"📁 {groep.Key} · {eerste.Project}".TrimEnd(' ', '·'), eerste.Klant ?? ""));
+            foreach (var (w, _) in groep.OrderBy(x => x.w.Nummer, StringComparer.OrdinalIgnoreCase))
+                uit.Add(new Keuze(w.WerkbonId, "   ↳ " + WerkorderTekst(w)));
+        }
+        return uit;
+    }
+
+    private async Task ProjectFilterGewijzigd(string waarde)
+    {
+        _projectFilter = int.TryParse(waarde, out var v) ? v : null;
+        await Laad();
+    }
+
     private async Task BvFilterGewijzigd(ChangeEventArgs e)
     {
         _bvFilter = int.TryParse((string?)e.Value, out var v) ? v : null;
@@ -940,6 +976,7 @@
             {
                 var open = await Uren.GetOpenWorkordersAsync();
                 _openWerkorders = open;
+                _projectFilterOpties = null;
                 // alleen werkorders waarop ingekocht mag worden (Workorders.InkoopToegestaan); de huidige van een
                 // bestelling komt er per bestelling bij (WerkorderLijst), anders is het veld leeg
                 _werkorders = open.Where(w => w.InkoopToegestaan)
@@ -1007,7 +1044,12 @@
 
     private async Task Laad(bool kiesBijEen = false)
     {
-        try { _lijst = await Repo.ZoekAsync(_zoek, _statusFilter, null, _besteldDoor, 100, _metGeannuleerd, _bvFilter); }
+        try
+        {
+            _lijst = await Repo.ZoekAsync(_zoek, _statusFilter, null, _besteldDoor, _projectFilter is null ? 100 : 500, _metGeannuleerd, _bvFilter,
+                                          werkorderId: _projectFilter > 0 ? _projectFilter : null,
+                                          projectnummer: _projectFilter < 0 ? -_projectFilter : null);
+        }
         catch (Exception ex) { _lijst = new(); Toon("Zoeken mislukt: " + ex.Message, true); return; }
 
         if (kiesBijEen && _lijst.Count == 1) { await Kies(_lijst[0]); return; }

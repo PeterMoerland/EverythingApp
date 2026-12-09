@@ -4,7 +4,7 @@
    Esc annuleert, klikken kiest. "—" bovenaan = leegmaken. Gebruikt door VeldRaster bij een Veld met Zoekbaar. *@
 
 <div class="zk" @onfocusout="FocusWeg">
-    <input class="zk-invoer" value="@(_open ? _zoek : GekozenNaam)" placeholder="@(_open ? GekozenNaam : "— typ om te zoeken —")"
+    <input class="zk-invoer" value="@(_open ? _zoek : GekozenNaam)" placeholder="@(_open ? GekozenNaam : Leeg)"
            @onfocus="Open" @oninput="Getypt" @onkeydown="Toets" autocomplete="off" />
     @if (_open)
     {
@@ -36,6 +36,8 @@
     /// <summary>Het gekozen id als tekst ("" = niets), zoals een gewone select het geeft.</summary>
     [Parameter] public string Waarde { get; set; } = "";
     [Parameter] public List<Keuze> Opties { get; set; } = new();
+    /// <summary>De grijze tekst in een leeg vak.</summary>
+    [Parameter] public string Leeg { get; set; } = "— typ om te zoeken —";
     /// <summary>Het gekozen id als tekst, of "" bij leegmaken.</summary>
     [Parameter] public EventCallback<string> OpGekozen { get; set; }
 
