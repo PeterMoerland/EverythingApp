@@ -156,7 +156,7 @@ else
                                     @Geld(afspraak.InkoopBijAfspraak)@if (Math.Abs(afspraak.KostNu - afspraak.InkoopBijAfspraak) >= 0.001m) { <text> → @Geld(afspraak.KostNu)</text> }
                                     @if (afspraak.Verouderd && afspraak.InkoopVerschilProcent is decimal pct) { <small> (+@pct.ToString("0.#", Nl) %)</small> }
                                 </td>
-                                <td class="r">@MargeTekst(afspraak)</td>
+                                <td class="r pa-marge" title="Dubbelklik: een marge invullen en de prijs laten uitrekenen" @ondblclick="() => OpenMarge(afspraak)">@MargeTekst(afspraak)</td>
                                 <td><input type="date" value="@DatumWaarde(afspraak.Van)" @onchange="e => { afspraak.Van = LeesDatum(e); return BewaarAfspraak(afspraak, false); }" /></td>
                                 <td><input type="date" value="@DatumWaarde(afspraak.Tot)" @onchange="e => { afspraak.Tot = LeesDatum(e); return BewaarAfspraak(afspraak, false); }" /></td>
                                 <td><input value="@afspraak.Opmerking" maxlength="200" @onchange='e => { afspraak.Opmerking = (string?)e.Value ?? ""; return BewaarAfspraak(afspraak, false); }' /></td>
@@ -195,6 +195,46 @@ else
 }
 <PrijsafsprakenDocumentVenster KlantId="_documentVoor" KlantNaam="@KlantNaam" OpGesloten="_ => _documentVoor = null" />
 
+@* ---- dubbelklik op Marge: een marge invullen, de app rekent de prijs uit (verzoek Peter 9-12-2026) ---- *@
+@if (_margeVoor is { } mv)
+{
+    <div class="cmdk-overlay midden" @onclick="() => _margeVoor = null">
+        <div class="fusion-kijker pa-margevenster" role="dialog" aria-modal="true" @onclick:stopPropagation="true">
+            <div class="fusion-kijker-kop">
+                <b>Prijs uit marge · @mv.Code</b>
+                <span style="flex:1"></span>
+                <button class="klein" @onclick="() => _margeVoor = null">✕</button>
+            </div>
+            <div class="fusion-kijker-inhoud kp-inhoud">
+                <p class="uitleg">@mv.Omschrijving</p>
+                <table class="kiezer-tabel kp-opbouw">
+                    <tr><td>Kostprijs nu</td><td class="r">@Geld(mv.KostNu)</td></tr>
+                    <tr><td>Overhead</td><td class="r">@ToeslagOpbouw.Procent(_opbouw.Overhead ?? 0)</td></tr>
+                    <tr><td>Kostprijs + overhead</td><td class="r">@Geld(MargeBasis(mv))</td></tr>
+                    <tr>
+                        <td><label for="pa-margeinvoer">Marge</label></td>
+                        <td class="r"><input id="pa-margeinvoer" class="r pa-margeinvoer" value="@_margeInvoer" autofocus
+                                             @oninput='e => _margeInvoer = (string?)e.Value ?? ""'
+                                             @onkeydown='e => e.Key == "Enter" ? NeemMargeOver() : Task.CompletedTask' /> %</td>
+                    </tr>
+                    <tr><td>Nu afgesproken</td><td class="r">@Geld(mv.Prijs) <small>(marge @MargeTekst(mv))</small></td></tr>
+                    <tr class="kp-uitkomst"><td><b>Nieuwe prijs</b></td><td class="r"><b>@(MargePrijs(mv) is decimal np ? Geld(np) : "—")</b></td></tr>
+                </table>
+                @if (mv.KostNu <= 0)
+                {
+                    <div class="melding fout">Dit artikel heeft geen kostprijs; uit een marge is geen prijs te berekenen.</div>
+                }
+                <small class="uitleg">De nieuwe prijs legt ook de kostprijs van vandaag vast, net als een prijs die je zelf intypt.</small>
+                <div class="btngroep-rand">
+                    <span class="groei"></span>
+                    <button class="klein" @onclick="() => _margeVoor = null">Annuleren</button>
+                    <button class="primair" disabled="@(MargePrijs(mv) is null)" @onclick="NeemMargeOver">Prijs overnemen</button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
 @code {
     [Parameter] public int KlantId { get; set; }
     [Parameter] public string KlantNaam { get; set; } = "";
@@ -204,6 +244,8 @@ else
     [Parameter] public EventCallback OpGewijzigd { get; set; }
 
     private int? _documentVoor;
+    private Prijsafspraak? _margeVoor;
+    private string _margeInvoer = "";
     /// <summary>De foto die groot getoond wordt (muis op de miniatuur) en waar de muis staat.</summary>
     private (int ArtikelId, int X, int Y)? _fotoGroot;
 
@@ -256,6 +298,31 @@ else
     private static string InkoopTitel(Prijsafspraak a)
         => $"Kostprijs bij de afspraak {Geld(a.InkoopBijAfspraak)}, nu {Geld(a.KostNu)}" +
            (a.BerekendBijAfspraak is decimal b ? $"; voorstel toen {Geld(b)}" : "");
+
+    // ---- prijs uit een marge (dubbelklik op Marge) ----
+    private decimal MargeBasis(Prijsafspraak a) => a.KostNu * (1 + (_opbouw.Overhead ?? 0) / 100m);
+
+    /// <summary>Kostprijs × (1 + overhead) × (1 + ingevulde marge), op centen; null zonder kostprijs of geldige marge.</summary>
+    private decimal? MargePrijs(Prijsafspraak a)
+        => a.KostNu > 0 && Bedragen.Lees(_margeInvoer.Replace("%", "")) is decimal m && m > -100 && m <= 1000
+            ? Math.Round(MargeBasis(a) * (1 + m / 100m), 2) : null;
+
+    private void OpenMarge(Prijsafspraak a)
+    {
+        if (!MagWijzigen) return;
+        var basis = MargeBasis(a);
+        // begin met de huidige marge, afgerond op een heel getal: meestal wil je naar iets ronds
+        _margeInvoer = basis > 0 ? Math.Round((a.Prijs / basis - 1) * 100m, 0).ToString("0", Nl) : "";
+        _margeVoor = a;
+    }
+
+    private async Task NeemMargeOver()
+    {
+        if (_margeVoor is not { } a || MargePrijs(a) is not decimal nieuw) return;
+        _margeVoor = null;
+        a.Prijs = nieuw;
+        await BewaarAfspraak(a, true);
+    }
 
     private string MargeTekst(Prijsafspraak a)
     {

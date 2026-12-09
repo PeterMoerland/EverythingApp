@@ -903,7 +903,7 @@
 
     public void Dispose()
     {
-        try { _ = JS.InvokeVoidAsync("mdeUndo.uit"); } catch { }
+        JS.Probeer("mdeUndo.uit");
         _zelf?.Dispose();
     }
 

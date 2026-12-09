@@ -3940,7 +3940,7 @@
         PhasingLive(res);
         var samenvatting = Tekst(res, "samenvatting");
         if (res.TryGetProperty("herstartNodig", out var h) && h.ValueKind == JsonValueKind.True)
-            _ = JS.InvokeVoidAsync("mdeMelding", "Phasing opgeslagen. Geef de drive nu spanning uit/aan.", "✅ Spanning uit/aan nodig");
+            JS.Probeer("mdeMelding", "Phasing opgeslagen. Geef de drive nu spanning uit/aan.", "✅ Spanning uit/aan nodig");
         return samenvatting;
     });
 

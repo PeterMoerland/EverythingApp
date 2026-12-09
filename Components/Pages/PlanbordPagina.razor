@@ -1858,8 +1858,8 @@
     public void Dispose()
     {
         Bord.Gewijzigd -= BijWijziging;
-        try { _ = JS.InvokeVoidAsync("mdePlan.los"); } catch { }
-        try { _ = JS.InvokeVoidAsync("mdeUndo.uit"); } catch { }
+        JS.Probeer("mdePlan.los");
+        JS.Probeer("mdeUndo.uit");
         _ref?.Dispose();
     }
 }

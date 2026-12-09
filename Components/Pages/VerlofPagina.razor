@@ -598,7 +598,7 @@
     public void Dispose()
     {
         Dienst.Gewijzigd -= BijWijziging;
-        try { _ = JS.InvokeVoidAsync("mdeVerlof.los"); } catch { }
+        JS.Probeer("mdeVerlof.los");
         _zelf?.Dispose();
     }
 }
