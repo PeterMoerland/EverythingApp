@@ -7,6 +7,7 @@ Opbouw van een regel: `- **Onderdeel** — Nieuw/Verbeterd/Opgelost: wat er vera
 
 ## 9-12-2026
 
+- **Relaties** — Nieuw: het document met de prijsafspraken kun je nu ook mailen vanuit het venster, via je eigen Gmail (contactpersoon kiezen, onderwerp en tekst in de taal van het document, je handtekening eronder). Na versturen staat de PDF vanzelf bij de documenten van de relatie (verzoek van Peter).
 - **Planning** — Verbeterd: afhankelijkheden doen nu iets: schuif je een balk of symbool op (verslepen, de rechterrand, of de einddatum in het venster), dan schuift alles wat er via de pijlen achter hangt evenveel mee, ook verder in de keten. Ctrl+Z zet alles in één keer terug (punt van Freek).
 - **Relaties** — Opgelost: een bankrekening in een land zonder IBAN (bijvoorbeeld Hong Kong) kan nu met het rekeningnummer en de BIC. Een BIC die uit een PDF is gekopieerd (met onzichtbare tekens of tekst erachter) wordt nu goed gelezen (melding van Michiel).
 - **Relaties** — Nieuw: bij Prijsafspraken de knop Document voor de klant…: een PDF met de lopende prijsafspraken (artikelcode, omschrijving, prijs, geldigheid; nooit inkoop of marge) in de huisstijl van de gekozen BV, Nederlands of Engels. Downloaden of bewaren bij de documenten van de relatie (verzoek van Peter).

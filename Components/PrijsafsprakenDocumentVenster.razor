@@ -1,9 +1,13 @@
-@* Het document met de prijsafspraken voor de klant (verzoek Peter, 9-12-2026): BV, taal, t.a.v. en datum kiezen,
-   de PDF bekijken, downloaden of bij de documenten van de relatie bewaren (filestore, StoreType relatie).
+@* Het document met de prijsafspraken voor de klant (verzoek Peter, 9-12-2026): BV, taal, contactpersoon en datum
+   kiezen, de PDF bekijken, downloaden, bij de documenten van de relatie bewaren (filestore, StoreType relatie) of
+   mailen via de eigen Gmail, zoals de orderbevestiging (na versturen wordt de PDF vanzelf bewaard).
    Opmaak en inhoud: Services/PrijsafsprakenPdfService.cs. KlantId null = dicht. *@
 @inject PrijsafsprakenPdfService Pdf
 @inject IVerkoopFactuurRepository Facturen
+@inject IRelatieRepository Relaties
 @inject FilestoreService Filestore
+@inject GoogleHerstel Herstel
+@inject MailService Post
 @inject HuidigeGebruiker Ik
 @inject IJSRuntime JS
 @implements IAsyncDisposable
@@ -41,14 +45,24 @@
                             </div>
                             <div class="wn-veld breed">
                                 <label>Taal</label>
-                                <select value="@(_engels ? "en" : "nl")" @onchange='e => { _engels = (string?)e.Value == "en"; return Maak(); }'>
+                                <select value="@(_engels ? "en" : "nl")" @onchange='e => { _engels = (string?)e.Value == "en"; VulMail(); return Maak(); }'>
                                     <option value="nl">Nederlands</option>
                                     <option value="en">Engels</option>
                                 </select>
                             </div>
                             <div class="wn-veld breed">
+                                <label>Contactpersoon</label>
+                                <select value="@(_contactId?.ToString() ?? "")" @onchange="ContactGekozen">
+                                    <option value="">—</option>
+                                    @foreach (var c in _contacten)
+                                    {
+                                        <option value="@c.Id">@c.Naam@(c.Mail.Length == 0 ? " · geen mail" : "")</option>
+                                    }
+                                </select>
+                            </div>
+                            <div class="wn-veld breed">
                                 <label>T.a.v.</label>
-                                <input value="@_tav" placeholder="contactpersoon (mag leeg)" @onchange='e => { _tav = (string?)e.Value ?? ""; return Maak(); }' />
+                                <input value="@_tav" placeholder="op het document (mag leeg)" @onchange='e => { _tav = (string?)e.Value ?? ""; VulMail(); return Maak(); }' />
                             </div>
                             <div class="wn-veld breed">
                                 <label>Geldend op</label>
@@ -63,6 +77,53 @@
                             Op het document staan alleen artikelcode, omschrijving, prijs en geldigheid; nooit inkoop of marge.
                             Verouderde afspraken (inkoop gestegen) staan er ook op: werk ze eerst bij als dat nodig is.
                         </p>
+
+                        <h3 class="wn-kop">Mail</h3>
+                        @if (_verstuurd is not null)
+                        {
+                            <p class="factuur-waarschuwing">@_verstuurd</p>
+                        }
+                        <div class="wn-velden een-kolom">
+                            <div class="wn-veld breed">
+                                <label>Aan</label>
+                                <input value="@_aan" @onchange="e => _aan = Tekst(e)" placeholder="inkoop@klant.nl" />
+                            </div>
+                            <div class="wn-veld breed">
+                                <label>CC</label>
+                                <input value="@_cc" @onchange="e => _cc = Tekst(e)" />
+                            </div>
+                            <div class="wn-veld breed">
+                                <label>Onderwerp</label>
+                                <input value="@_onderwerp" @onchange="e => { _onderwerp = Tekst(e); _onderwerpZelf = true; }" />
+                            </div>
+                            <div class="wn-veld breed">
+                                <label>Tekst</label>
+                                <textarea rows="8" value="@_tekst" @onchange="e => { _tekst = (string?)e.Value ?? string.Empty; _tekstZelf = true; }"></textarea>
+                            </div>
+                            <div class="wn-veld breed">
+                                <label>Handtekening</label>
+                                @if (_handtekening is null)
+                                {
+                                    <span class="alleen-lezen zij-extra">ophalen uit je Gmail…</span>
+                                }
+                                else if (_handtekening.Length == 0)
+                                {
+                                    <span class="alleen-lezen zij-extra">Geen handtekening gevonden in je Gmail.</span>
+                                }
+                                else
+                                {
+                                    <div class="factuur-handtekening">
+                                        <label class="vink"><input type="checkbox" checked="@_metHandtekening"
+                                               @onchange="e => _metHandtekening = e.Value is true" /> Mijn Gmail-handtekening eronder</label>
+                                        @if (_metHandtekening) { <div class="factuur-handtekening-voorbeeld">@((MarkupString)_handtekening)</div> }
+                                    </div>
+                                }
+                            </div>
+                            <div class="wn-veld breed">
+                                <label>Van</label>
+                                <span class="alleen-lezen">@(Ik.Email.Length > 0 ? Ik.Email : "—") <span class="zij-extra">(je eigen Gmail; de mail komt in je map Verzonden)</span></span>
+                            </div>
+                        </div>
                     </div>
                     <div class="factuur-rechterkant">
                         <div class="factuur-kijker">
@@ -81,10 +142,12 @@
                 {
                     <a class="knopje" href="@_url" download="@_naam">⬇ Downloaden</a>
                 }
-                <button class="primair" disabled="@(_pdf is null || _bezig.Length > 0 || _bewaard)" @onclick="Bewaar"
-                        title="De PDF bij de documenten van deze relatie zetten, zodat je later ziet wat er is verstuurd">
+                <button class="klein" disabled="@(_pdf is null || _bezig.Length > 0 || _bewaard)" @onclick="Bewaar"
+                        title="De PDF bij de documenten van deze relatie zetten, zonder te mailen">
                     @(_bewaard ? "✓ Bewaard bij Documenten" : "Bewaren bij Documenten")
                 </button>
+                <button class="primair" disabled="@(_pdf is null || _bezig.Length > 0)" @onclick="Versturen"
+                        title="Mailen via je eigen Gmail; daarna staat de PDF ook bij de documenten van de relatie">✉ Versturen</button>
             </div>
         </div>
     </div>
@@ -96,6 +159,13 @@
     [Parameter] public EventCallback<bool> OpGesloten { get; set; }
 
     private int? _geladenVoor;
+    private List<Contactpersoon> _contacten = new();
+    private int? _contactId;
+    private string _aan = "", _cc = "", _onderwerp = "", _tekst = "";
+    private bool _onderwerpZelf, _tekstZelf, _metHandtekening = true;
+    private string? _handtekening, _verstuurd;
+
+    private static string Tekst(ChangeEventArgs e) => ((string?)e.Value ?? "").Trim();
     private List<Administratie> _bvs = new();
     private int? _bvId;
     private bool _engels, _bewaard, _fout;
@@ -111,6 +181,7 @@
         _geladenVoor = KlantId;
         await WisUrl();
         _pdf = null; _melding = null; _bewaard = false; _regels = -1; _tav = ""; _datum = Prijsafspraken.Vandaag;
+        _contactId = null; _aan = ""; _cc = ""; _onderwerpZelf = false; _tekstZelf = false; _verstuurd = null; _handtekening = null;
         if (KlantId is not int k) return;
         try
         {
@@ -118,14 +189,94 @@
             var (engels, bv) = await Pdf.StandaardAsync(k);
             _engels = engels;
             _bvId = bv is int b && _bvs.Any(x => x.Id == b) ? b : _bvs.FirstOrDefault()?.Id;
+            try { _contacten = (await Relaties.GetContactpersonenAsync(k, false)).Where(c => !c.GeenPersoon || c.Mail.Length > 0).ToList(); }
+            catch { _contacten = new(); }
         }
         catch (Exception ex) { Toon("Ophalen mislukt: " + ex.GetBaseException().Message, true); }
+        VulMail();
         await Maak();
+        if (Ik.Email.Length > 0)
+            try { _handtekening = await Post.HandtekeningAsync(MailService.Eigen(Ik.Email)); } catch { _handtekening = ""; }
+        else _handtekening = "";
+        StateHasChanged();
+    }
+
+    private async Task ContactGekozen(ChangeEventArgs e)
+    {
+        _contactId = int.TryParse((string?)e.Value, out var id) ? id : null;
+        var c = _contacten.FirstOrDefault(x => x.Id == _contactId);
+        _tav = c?.Naam ?? "";
+        if (c is not null && c.Mail.Length > 0) _aan = c.Mail;
+        VulMail();
+        await Maak();
+    }
+
+    private string Afzender => _bvs.FirstOrDefault(b => b.Id == _bvId)?.Naam ?? "";
+
+    /// <summary>Onderwerp en tekst opnieuw invullen (taal, BV of contactpersoon gewijzigd), behalve wat de gebruiker zelf typte.</summary>
+    private void VulMail()
+    {
+        var naam = _tav.Trim();
+        if (!_onderwerpZelf)
+            _onderwerp = (_engels ? "Price agreements" : "Prijsafspraken") + (Afzender.Length > 0 ? " - " + Afzender : "");
+        if (!_tekstZelf)
+            _tekst = _engels
+                ? $"Dear {(naam.Length > 0 ? naam : "Sir or Madam")},\n\nPlease find attached an overview of the prices we have agreed with you." +
+                  "\n\nIf you have any questions, please let us know.\n\nKind regards,"
+                : $"Beste{(naam.Length > 0 ? " " + naam : "")},\n\nIn de bijlage vindt u een overzicht van de prijzen die wij met u hebben afgesproken." +
+                  "\n\nHeeft u vragen, laat het ons dan weten.\n\nMet vriendelijke groet,";
+    }
+
+    private async Task Versturen()
+    {
+        if (_pdf is null || KlantId is not int k) return;
+        if (Ik.Email.Length == 0) { Toon("Versturen kan alleen als je met je eigen Google-account bent aangemeld.", true); return; }
+        if (!_aan.Contains('@')) { Toon("Vul een geldig e-mailadres in bij Aan.", true); return; }
+        if (_regels == 0 && !await Vraag("Er staan geen prijsafspraken op het document. Toch versturen?")) return;
+        if (!await Vraag($"De prijsafspraken ({_regels} artikel(en)) nu mailen naar {_aan}?")) return;
+        try
+        {
+            _bezig = "Mail versturen…";
+            StateHasChanged();
+            var metHt = _metHandtekening && _handtekening is { Length: > 0 };
+            await Herstel.VoerUitAsync(() => Post.VerstuurAsync(MailService.Eigen(Ik.Email), _aan, _onderwerp,
+                                     metHt ? MailService.MetHandtekening(_tekst, _handtekening!) : _tekst,
+                                     new[] { (_naam, _pdf) }, _cc.Length > 0 ? _cc : null, html: metHt));
+        }
+        catch (Exception ex)
+        {
+            _bezig = "";
+            Toon("Mail versturen mislukt; er is niets verstuurd of bewaard. " + ex.GetBaseException().Message, true);
+            return;
+        }
+        _verstuurd = $"Verstuurd naar {_aan} op {DateTime.Now:dd-MM-yyyy HH:mm}. Opnieuw versturen kan.";
+        // de mail is weg: de PDF bij de documenten zetten (als dat nog niet gebeurd is), fouten alleen melden
+        if (!_bewaard)
+        {
+            try
+            {
+                _bezig = "PDF bewaren…";
+                StateHasChanged();
+                using var stroom = new MemoryStream(_pdf);
+                await Filestore.ToevoegenAsync(stroom, _naam, FilestoreService.StoreTypeRelatie, k, Ik.WerknemerId ?? 0);
+                _bewaard = true;
+            }
+            catch (Exception ex) { _bezig = ""; Toon($"Verstuurd naar {_aan}, maar de PDF staat niet bij de documenten: " + ex.GetBaseException().Message, true); return; }
+        }
+        _bezig = "";
+        Toon($"Verstuurd naar {_aan}; de PDF staat bij de documenten van {KlantNaam}.", false);
+    }
+
+    private async Task<bool> Vraag(string tekst)
+    {
+        try { return await JS.InvokeAsync<bool>("mdeBevestig", tekst); }
+        catch { return false; }
     }
 
     private async Task BvGekozen(ChangeEventArgs e)
     {
         _bvId = int.TryParse((string?)e.Value, out var b) ? b : null;
+        VulMail();
         await Maak();
     }
 
