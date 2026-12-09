@@ -116,7 +116,7 @@
                                     @onclick="KiesBezoeken">Bezoeken@(_bezoekenGeladen ? $" ({_bezoeken.Count})" : "")</button>
                         }
                         @* Prijsafspraken staan sinds 9-12-2026 op een eigen scherm (Relaties ▸ Prijsafspraken); dit opent het met deze klant *@
-                        @if (Prijsafspraken.Beschikbaar && (Ik.MagVerkoop || Ik.Mag("Artikelbeheer")))
+                        @if (Prijsafspraken.Beschikbaar && Waar("Customer") && (Ik.MagVerkoop || Ik.Mag("Artikelbeheer")))
                         {
                             <button title="Tarieven, marge en productprijzen van deze klant (scherm Prijsafspraken)"
                                     @onclick='() => Nav.NavigateTo($"relaties/prijsafspraken?klant={_gekozenId}&naam={Uri.EscapeDataString(_gekozenNaam ?? "")}")'>Prijsafspraken ↗</button>

@@ -16,48 +16,88 @@ else
     {
         <div class="melding @(_fout ? "fout" : "ok")" @onclick="() => _melding = null">@_melding</div>
     }
-    <div class="tl-balk">
-        <button class="klein" @onclick="NieuwePeriode" title="Een nieuwe periode, met de waarden van de laatste als begin">＋ Nieuwe periode</button>
-        <label class="vink"><input type="checkbox" checked="@_ookVerlopen" @onchange="e => _ookVerlopen = e.Value is true" /> Ook verlopen periodes (@_tarieven.Count(t => !Lopend(t)))</label>
-    </div>
-    <p class="uitleg">
-        Dezelfde tariefafspraken als in Access: projecten (de grijze vakjes bij een project) en de uren-import gebruiken ze ook.
-        Percentages zijn van het basistarief of de kostprijs: 125 = 125 %. De marge op producten staat op het tabblad Marges.
-    </p>
-
-    @foreach (var tf in _tarieven.Where(t => _ookVerlopen || Lopend(t)))
-    {
-        var t = tf;
-        <section class="kt-kaart @(Lopend(t) ? (Actueel(t) ? "kt-nu" : "") : "kt-verlopen")" @key="t.Id">
-            <header class="kt-kop">
-                <b>@(t.Van?.ToString("d-M-yyyy") ?? "…") t/m @(t.Tot?.ToString("d-M-yyyy") ?? "onbeperkt")</b>
-                <span class="kt-stand">@(Actueel(t) ? "geldt nu" : Lopend(t) ? "gaat nog in" : "verlopen")</span>
-                <span class="groei"></span>
-                <button class="klein rood" title="Deze periode verwijderen" @onclick="() => Verwijder(t)">✕</button>
-            </header>
-            <div class="kt-velden">
-                <label>Geldig van<input type="date" value="@Dat(t.Van)" @onchange="e => { t.Van = LeesDatum(e); return Bewaar(t); }" /></label>
-                <label>Geldig tot<input type="date" value="@Dat(t.Tot)" @onchange="e => { t.Tot = LeesDatum(e); return Bewaar(t); }" /></label>
-                <label>Basistarief (€/uur)<input class="r" value="@G(t.Basistarief)" @onchange="e => Zet(t, e, v => t.Basistarief = v)" /></label>
-                <label>Laag tarief (€/uur)<input class="r" value="@G(t.LaagTarief)" @onchange="e => Zet(t, e, v => t.LaagTarief = v)" /></label>
-                <label>Minimumtarief (€)<input class="r" value="@G(t.MinimumTarief)" @onchange="e => Zet(t, e, v => t.MinimumTarief = v)" /></label>
-                <label>Reistarief (€/uur)<input class="r" value="@G(t.Reistarief)" @onchange="e => Zet(t, e, v => t.Reistarief = v)" /></label>
-                <label>Kilometer (€/km)<input class="r" value="@G(t.Kilometer)" @onchange="e => Zet(t, e, v => t.Kilometer = v)" /></label>
-                <label>Overwerk (%)<input class="r" value="@G(t.OverwerkBasis)" @onchange="e => Zet(t, e, v => t.OverwerkBasis = v)" /></label>
-                <label>Overwerk zondag (%)<input class="r" value="@G(t.OverwerkZon)" @onchange="e => Zet(t, e, v => t.OverwerkZon = v)" /></label>
-                <label>Buitenland (%)<input class="r" value="@G(t.Buitenland)" @onchange="e => Zet(t, e, v => t.Buitenland = v)" /></label>
-                <label>Betalingstermijn (dagen)<input class="r" value="@t.Betalingstermijn" @onchange="e => ZetTermijn(t, e)" /></label>
-                <label>Toeslag uren (%)<input class="r" value="@G(t.ToeslagUren)" @onchange="e => Zet(t, e, v => t.ToeslagUren = v)" /></label>
-                <label>Toeslag onkosten (%)<input class="r" value="@G(t.ToeslagExpenses)" @onchange="e => Zet(t, e, v => t.ToeslagExpenses = v)" /></label>
-                <label>Toeslag materiaal (%)<input class="r" value="@G(t.ToeslagMateriaal)" @onchange="e => Zet(t, e, v => t.ToeslagMateriaal = v)" /></label>
-                <label class="kt-breed">Opmerking<input value="@t.Opmerking" @onchange='e => { t.Opmerking = (string?)e.Value ?? ""; return Bewaar(t); }' /></label>
+    <div class="kt-scherm">
+        @* ---- links: de periodes, zoals in Access ---- *@
+        <aside class="kt-periodes">
+            <div class="kt-periodekop"><span>Van</span><span>Tot en met</span></div>
+            <div class="kt-periodelijst">
+                @foreach (var tf in _tarieven)
+                {
+                    var p = tf;
+                    <button type="button" class="kt-periode @(p == Gekozen ? "actief" : "") @(Lopend(p) ? (Actueel(p) ? "kt-nu" : "") : "kt-verlopen")" @key="p.Id"
+                            title="@(Actueel(p) ? "Geldt nu" : Lopend(p) ? "Gaat nog in" : "Verlopen")" @onclick="() => _gekozenId = p.Id">
+                        <span>@(p.Van?.ToString("d-M-yyyy") ?? "…")</span><span>@(p.Tot?.ToString("d-M-yyyy") ?? "onbeperkt")</span>
+                    </button>
+                }
+                @if (_tarieven.Count == 0)
+                {
+                    <div class="kiezer-info">Nog geen tariefafspraak.</div>
+                }
             </div>
-        </section>
-    }
-    @if (!_tarieven.Any(t => _ookVerlopen || Lopend(t)))
-    {
-        <p class="uitleg">@(_tarieven.Count == 0 ? "Nog geen tariefafspraak met deze klant." : "Geen lopende tariefafspraak; vink Ook verlopen periodes aan om de oude te zien.")</p>
-    }
+            <div class="kt-periodeknoppen">
+                <button class="klein" @onclick="NieuwePeriode" title="Een nieuwe periode, met de waarden van de laatste als begin">＋ Periode</button>
+                <button class="klein rood" disabled="@(Gekozen is null)" title="De gekozen periode verwijderen" @onclick="() => Verwijder(Gekozen!)">Verwijderen…</button>
+            </div>
+        </aside>
+
+        @* ---- rechts: de afspraak van de gekozen periode ---- *@
+        @if (Gekozen is { } t)
+        {
+            <section class="kt-afspraak" @key="t.Id">
+                <div class="kt-groep kt-periodegroep">
+                    <label>Geldig van<input type="date" value="@Dat(t.Van)" @onchange="e => { t.Van = LeesDatum(e); return Bewaar(t); }" /></label>
+                    <label>Tot en met<input type="date" value="@Dat(t.Tot)" @onchange="e => { t.Tot = LeesDatum(e); return Bewaar(t); }" /></label>
+                    <label class="kt-contact">Contactpersoon
+                        <select value="@(t.ContactpersoonId?.ToString() ?? "")" @onchange="e => { t.ContactpersoonId = int.TryParse((string?)e.Value, out var c) ? c : null; return Bewaar(t); }">
+                            <option value="">—</option>
+                            @foreach (var c in _contacten)
+                            {
+                                <option value="@c.Id">@c.Naam@(c.UitDienst ? " (uit dienst)" : "")</option>
+                            }
+                        </select>
+                    </label>
+                    <span class="kt-stand">@(Actueel(t) ? "✓ geldt nu" : Lopend(t) ? "gaat nog in" : "verlopen")</span>
+                </div>
+
+                <div class="kt-groepen">
+                    <fieldset class="kt-groep">
+                        <legend>Tarieven</legend>
+                        <label>Basistarief<span class="kt-invoer"><i>€</i><input class="r" value="@Geld(t.Basistarief)" @onchange="e => Zet(t, e, v => t.Basistarief = v)" /><i>/uur</i></span></label>
+                        <label>Reistarief<span class="kt-invoer"><i>€</i><input class="r" value="@Geld(t.Reistarief)" @onchange="e => Zet(t, e, v => t.Reistarief = v)" /><i>/uur</i></span></label>
+                        <label>Kilometer<span class="kt-invoer"><i>€</i><input class="r" value="@Geld(t.Kilometer)" @onchange="e => Zet(t, e, v => t.Kilometer = v)" /><i>/km</i></span></label>
+                        <label>Laag tarief<span class="kt-invoer"><i>€</i><input class="r" value="@Geld(t.LaagTarief)" @onchange="e => Zet(t, e, v => t.LaagTarief = v)" /><i>/uur</i></span></label>
+                        <label>Minimumtarief<span class="kt-invoer"><i>€</i><input class="r" value="@Geld(t.MinimumTarief)" @onchange="e => Zet(t, e, v => t.MinimumTarief = v)" /><i></i></span></label>
+                        <label>Betalingstermijn<span class="kt-invoer"><i></i><input class="r" value="@t.Betalingstermijn" @onchange="e => ZetTermijn(t, e)" /><i>dagen</i></span></label>
+                    </fieldset>
+                    <fieldset class="kt-groep">
+                        <legend>Percentages</legend>
+                        <label>Overwerk<span class="kt-invoer"><i></i><input class="r" value="@G(t.OverwerkBasis)" @onchange="e => Zet(t, e, v => t.OverwerkBasis = v)" /><i>%</i></span></label>
+                        <label>Overwerk zon- en feestdag<span class="kt-invoer"><i></i><input class="r" value="@G(t.OverwerkZon)" @onchange="e => Zet(t, e, v => t.OverwerkZon = v)" /><i>%</i></span></label>
+                        <label>Buitenland<span class="kt-invoer"><i></i><input class="r" value="@G(t.Buitenland)" @onchange="e => Zet(t, e, v => t.Buitenland = v)" /><i>%</i></span></label>
+                    </fieldset>
+                    <fieldset class="kt-groep">
+                        <legend>Toeslagen voor projecten</legend>
+                        <label>Uren<span class="kt-invoer"><i></i><input class="r" value="@G(t.ToeslagUren)" @onchange="e => Zet(t, e, v => t.ToeslagUren = v)" /><i>%</i></span></label>
+                        <label>Onkosten<span class="kt-invoer"><i></i><input class="r" value="@G(t.ToeslagExpenses)" @onchange="e => Zet(t, e, v => t.ToeslagExpenses = v)" /><i>%</i></span></label>
+                        <label>Materiaal<span class="kt-invoer"><i></i><input class="r" value="@G(t.ToeslagMateriaal)" @onchange="e => Zet(t, e, v => t.ToeslagMateriaal = v)" /><i>%</i></span></label>
+                    </fieldset>
+                </div>
+
+                <label class="kt-opmerking">Opmerking
+                    <textarea rows="4" @onchange='e => { t.Opmerking = (string?)e.Value ?? ""; return Bewaar(t); }'>@t.Opmerking</textarea>
+                </label>
+                <p class="uitleg">
+                    Elke wijziging wordt meteen bewaard, in dezelfde tabel als Access: projecten (de grijze vakjes) en de uren-import
+                    gebruiken deze afspraken ook. Percentages: 125 = 125 % van het basistarief of de kostprijs.
+                    De marge op producten staat op het tabblad Marges.
+                </p>
+            </section>
+        }
+        else
+        {
+            <section class="kt-afspraak"><div class="kiezer-info">Maak een periode met ＋ Periode.</div></section>
+        }
+    </div>
 }
 
 @code {
@@ -66,7 +106,13 @@ else
 
     private static readonly System.Globalization.CultureInfo Nl = new("nl-NL");
     private int _geladenVoor = -1;
-    private bool _geladen, _fout, _ookVerlopen;
+    private bool _geladen, _fout;
+    private int? _gekozenId;
+    private List<Contactpersoon> _contacten = new();
+
+    /// <summary>De gekozen periode; zonder keuze de periode die nu geldt, anders de nieuwste.</summary>
+    private Tariefafspraak? Gekozen => _tarieven.FirstOrDefault(t => t.Id == _gekozenId)
+                                       ?? _tarieven.FirstOrDefault(Actueel) ?? _tarieven.FirstOrDefault();
     private string? _melding;
     private List<Tariefafspraak> _tarieven = new();
 
@@ -87,9 +133,12 @@ else
     {
         try { _tarieven = (await Repo.GetTariefafsprakenAsync(KlantId)).OrderByDescending(t => t.Van ?? DateOnly.MinValue).ToList(); }
         catch (Exception ex) { Toon("Ophalen mislukt: " + ex.GetBaseException().Message, true); _tarieven = new(); }
+        try { _contacten = await Repo.GetContactpersonenAsync(KlantId, true); } catch { _contacten = new(); }
+        _gekozenId = null;
     }
 
     private static string G(decimal? d) => d?.ToString("0.####", Nl) ?? "";
+    private static string Geld(decimal? d) => d?.ToString("#,0.00##", Nl) ?? "";
     private static string Dat(DateOnly? d) => d?.ToString("yyyy-MM-dd") ?? "";
     private static DateOnly? LeesDatum(ChangeEventArgs e)
         => DateOnly.TryParse((string?)e.Value, System.Globalization.CultureInfo.InvariantCulture, out var d) ? d : null;
@@ -140,7 +189,7 @@ else
             ToeslagUren = laatste?.ToeslagUren, ToeslagExpenses = laatste?.ToeslagExpenses, ToeslagMateriaal = laatste?.ToeslagMateriaal,
         };
         await Bewaar(nieuw);
-        if (nieuw.Id != 0) { _tarieven.Insert(0, nieuw); Toon($"Nieuwe periode vanaf {van:d-M-yyyy}" + (laatste is null ? "." : ", met de waarden van de vorige."), false); }
+        if (nieuw.Id != 0) { _tarieven.Insert(0, nieuw); _gekozenId = nieuw.Id; Toon($"Nieuwe periode vanaf {van:d-M-yyyy}" + (laatste is null ? "." : ", met de waarden van de vorige."), false); }
     }
 
     private async Task Verwijder(Tariefafspraak t)
@@ -153,6 +202,7 @@ else
         {
             await Repo.VerwijderTariefafspraakAsync(t.Id);
             _tarieven.Remove(t);
+            _gekozenId = null;
             Toon("Periode verwijderd.", false);
             await OpGewijzigd.InvokeAsync();
         }
