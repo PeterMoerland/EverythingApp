@@ -4,7 +4,8 @@
 @inject IJSRuntime JS
 
 @* Onderhoud: alle kostprijzen gelijkzetten met de hoogste leveranciersprijs, met een overzicht vooraf
-   (wens Peter 8-12-2026, alleen Directie). Rekenwerk en schrijven: Services/PrijzenBijwerken.cs *@
+   (wens Peter 8-12-2026, alleen Directie); sinds 9-12-2026 ook alleen de verkoopprijs als die niet bij de toeslag past.
+   Rekenwerk en schrijven: Services/PrijzenBijwerken.cs *@
 
 <div class="page">
     <header class="topbar">
@@ -45,7 +46,7 @@
                         <b>@n</b><span>@s.Naam</span>
                     </button>
                 }
-                <span class="pb-teller pb-stil" title="Kostprijs is al gelijk aan de hoogste leveranciersprijs"><b>@o.Ongewijzigd</b><span>klopt al</span></span>
+                <span class="pb-teller pb-stil" title="Kostprijs is al gelijk aan de hoogste leveranciersprijs en de verkoopprijs past bij de toeslag"><b>@o.Ongewijzigd</b><span>klopt al</span></span>
                 @if (o.ZonderPrijs > 0)
                 {
                     <span class="pb-teller pb-stil" title="Leverancier zonder prijs (€ 0): blijft zoals het is"><b>@o.ZonderPrijs</b><span>leverancier € 0</span></span>
@@ -64,7 +65,8 @@
                 </button>
             </div>
             <p class="uitleg">
-                Standaard staan hoger en nieuw aangevinkt. Lager en opvallend (meer dan @PrijzenBijwerken.OpvallendFactor.ToString("0")× hoger of lager,
+                Standaard staan hoger, nieuw en verkoopprijs aangevinkt. Verkoopprijs = de kostprijs klopt al, alleen de
+                verkoopprijs past niet bij de toeslag van @o.Opbouw.Tekst en wordt kostprijs + toeslag. Lager en opvallend (meer dan @PrijzenBijwerken.OpvallendFactor.ToString("0")× hoger of lager,
                 meestal een fout in de verpakkingseenheid) vink je zelf aan na controle. Klik op een artikel om het te bekijken.
                 Samenstellingen en artikelen zonder leverancier doen niet mee.
             </p>
@@ -89,7 +91,8 @@
                                 <td><span class="ib-nr ib-nr-eigen" title="Het artikel bekijken" @onclick="() => _bekeken = id">@id</span></td>
                                 <td class="pb-tekst" title="@r.Omschrijving"><b>@r.Code</b> <small>@r.Omschrijving</small></td>
                                 <td class="r">@Geld(r.Nu)</td>
-                                <td class="r"><b>@Geld(r.Nieuw)</b></td>
+                                <td class="r">@if (r.AlleenVerkoop) { <small>gelijk</small> } else { <b>@Geld(r.Nieuw)</b> }</td>
+                                <td class="r pb-verkoop" title="Verkoopprijs project nu → straks">@Geld(r.VerkoopNu) → <b>@Geld(r.VerkoopNieuw)</b></td>
                                 <td class="r pb-@Css(r.Soort)">@(r.Procent is decimal p ? (p > 0 ? "+" : "") + p.ToString("0.#") + " %" : "nieuw")</td>
                                 <td class="pb-tekst" title="@($"{r.Leveranciers} leverancier(s); de duurste telt")">@r.Leverancier@(r.Leveranciers > 1 ? $" (+{r.Leveranciers - 1})" : "")</td>
                                 <td class="r pb-ve" title="Prijs per verpakkingseenheid, stuks per VE en korting bij deze leverancier">
@@ -134,11 +137,12 @@
         (PrijzenBijwerken.Soort.Nieuw, "nieuw", "nieuw", "Nog geen kostprijs (€ 0); standaard aangevinkt"),
         (PrijzenBijwerken.Soort.Lager, "lager", "lager", "Leverancier is goedkoper; standaard uitgevinkt"),
         (PrijzenBijwerken.Soort.Opvallend, "opvallend", "opvallend", "Meer dan 3× hoger of lager: meestal een fout in de verpakkingseenheid; standaard uitgevinkt"),
+        (PrijzenBijwerken.Soort.Verkoop, "verkoopprijs", "verkoop", "Kostprijs klopt al, alleen de verkoopprijs past niet bij de toeslag; standaard aangevinkt"),
     };
 
     private static readonly (string Sleutel, string Naam, string Css)[] Kolommen =
     {
-        ("id", "MDE#", ""), ("code", "Artikel", ""), ("nu", "Nu", "r"), ("nieuw", "Nieuw", "r"), ("verschil", "Verschil", "r"),
+        ("id", "MDE#", ""), ("code", "Artikel", ""), ("nu", "Kostprijs nu", "r"), ("nieuw", "Nieuw", "r"), ("verkoop", "Verkoopprijs", "r"), ("verschil", "Verschil", "r"),
         ("lev", "Leverancier (duurste)", ""), ("ve", "Prijs / VE", "r"), ("datum", "Laatst gewijzigd", ""),
     };
 
@@ -158,7 +162,7 @@
         {
             _overzicht = await Prijzen.OverzichtAsync();
             _gekozen.Clear();
-            foreach (var r in _overzicht.Regels.Where(r => r.Soort is PrijzenBijwerken.Soort.Hoger or PrijzenBijwerken.Soort.Nieuw))
+            foreach (var r in _overzicht.Regels.Where(r => r.Soort is PrijzenBijwerken.Soort.Hoger or PrijzenBijwerken.Soort.Nieuw or PrijzenBijwerken.Soort.Verkoop))
                 _gekozen.Add(r.ArtikelId);
             _toon = Stap;
         }
@@ -188,6 +192,7 @@
             "code" => r => r.Code,
             "nu" => r => r.Nu,
             "nieuw" => r => r.Nieuw,
+            "verkoop" => r => r.VerkoopNieuw,
             "lev" => r => r.Leverancier,
             "ve" => r => r.PrijsPerVe,
             "datum" => r => r.LaatstGewijzigd ?? DateTime.MinValue,
@@ -206,8 +211,10 @@
         var regels = _overzicht.Regels.Where(r => _gekozen.Contains(r.ArtikelId)).ToList();
         if (regels.Count == 0) return;
         int Tel(PrijzenBijwerken.Soort s) => regels.Count(r => r.Soort == s);
-        var tekst = $"{regels.Count} kostprijzen bijwerken naar de hoogste leveranciersprijs: {Tel(PrijzenBijwerken.Soort.Hoger)} hoger, " +
-                    $"{Tel(PrijzenBijwerken.Soort.Nieuw)} nieuw, {Tel(PrijzenBijwerken.Soort.Lager)} lager, {Tel(PrijzenBijwerken.Soort.Opvallend)} opvallend. " +
+        var kost = regels.Count - Tel(PrijzenBijwerken.Soort.Verkoop);
+        var tekst = $"{kost} kostprijzen bijwerken naar de hoogste leveranciersprijs: {Tel(PrijzenBijwerken.Soort.Hoger)} hoger, " +
+                    $"{Tel(PrijzenBijwerken.Soort.Nieuw)} nieuw, {Tel(PrijzenBijwerken.Soort.Lager)} lager, {Tel(PrijzenBijwerken.Soort.Opvallend)} opvallend; " +
+                    $"daarnaast {Tel(PrijzenBijwerken.Soort.Verkoop)} alleen de verkoopprijs. " +
                     $"De verkoopprijs project wordt kostprijs + {_overzicht.Opbouw.Tekst}. Elke wijziging komt in de prijshistorie van het artikel; " +
                     "terugzetten gaat alleen met de hand per artikel.";
         try
@@ -220,7 +227,7 @@
         try
         {
             var uitkomst = await Prijzen.BijwerkenAsync(regels, Ik.WerknemerId, n => { _voortgang = n; _ = InvokeAsync(StateHasChanged); });
-            _melding = $"{uitkomst.Bijgewerkt} kostprijzen bijgewerkt." +
+            _melding = $"{uitkomst.Bijgewerkt} artikelen bijgewerkt." +
                        (uitkomst.Overgeslagen.Count > 0
                            ? $" {uitkomst.Overgeslagen.Count} overgeslagen omdat de kostprijs intussen gewijzigd was: " +
                              string.Join(", ", uitkomst.Overgeslagen.Take(10).Select(x => x.Regel.Code)) + (uitkomst.Overgeslagen.Count > 10 ? " …" : "") + "."

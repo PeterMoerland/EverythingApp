@@ -7,6 +7,7 @@ Opbouw van een regel: `- **Onderdeel** — Nieuw/Verbeterd/Opgelost: wat er vera
 
 ## 9-12-2026
 
+- **Prijzen bijwerken** — Nieuw: ook artikelen waarvan de kostprijs klopt maar de verkoopprijs niet bij de toeslag past (soort verkoopprijs, standaard aangevinkt); daarvan wordt alleen de verkoopprijs bijgewerkt. Een kolom toont de verkoopprijs nu → straks (verzoek van Peter).
 - **Algemene instellingen** — Nieuw: de toeslag van inkoop naar verkoop bestaat uit overhead en marge, gestapeld (inkoop × (1 + overhead) × (1 + marge); 22 % en 30 % geeft 58,6 %). De opbouw staat ook bij de prijs van een artikel, Prijzen bijwerken, verkooporders en offertes (verzoek van Peter).
 - **Algemene instellingen** — Verbeterd: het tabblad Inkoop en verkoop heet nu Financieel (verzoek van Peter).
 

@@ -5157,6 +5157,8 @@ html[data-thema="donker"] .ib-impchip.anders { color: #f0b860; }
 .pb-teller.pb-nieuw { border-left-color: #2e7d32; }
 .pb-teller.pb-lager { border-left-color: #8c8c8c; }
 .pb-teller.pb-opvallend { border-left-color: #c77700; }
+.pb-teller.pb-verkoop { border-left-color: #a2357a; }
+.pb-tabel td.pb-verkoop { white-space: nowrap; }
 .pb-balk { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-bottom: .3rem; }
 .pb-balk input[type=search] { flex: 1; min-width: 16rem; }
 .pb-gekozen { margin-left: auto; color: #5b6570; }
