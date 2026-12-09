@@ -2030,6 +2030,13 @@ html[data-thema="donker"] .aw-soort { background: #263140; color: #c5cfdb; }
 .nw-iprij { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
 .nw-iprij input { flex: 1; min-width: 10rem; }
 .nw-groepen input { width: 100%; box-sizing: border-box; }
+/* pingen en scannen (9-12-2026) */
+.nw-ping { margin-left: .35rem; font-size: .8rem; }
+.nw-ping.aan { color: #1e8c35; }
+.nw-ping.uit { color: #a0a8b3; }
+.nw-onbekend td { background: #fff6e8; }
+.nw-onbekend-telling { color: #b35c00; font-weight: 600; }
+html[data-thema="donker"] .nw-onbekend td { background: #33280f; }
 html[data-thema="donker"] .nw-chip { background: #1a212b; border-color: #334051; }
 html[data-thema="donker"] .nw-chip.aan { background: var(--accent); border-color: var(--accent); }
 html[data-thema="donker"] .nw-tabel th { background: #12171e; color: #9fb0c4; border-color: #334051; }

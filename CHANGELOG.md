@@ -7,6 +7,7 @@ Opbouw van een regel: `- **Onderdeel** — Nieuw/Verbeterd/Opgelost: wat er vera
 
 ## 9-12-2026
 
+- **Netwerk** — Nieuw: adressen pingen (stip per adres), een groep scannen op adressen die in gebruik zijn maar niet in de lijst staan (met de naam uit de DNS en een knop om ze op te nemen), en in het venster Ping en Vrij adres zoeken, dat alleen een adres geeft dat ook niet op ping antwoordt (punt van Gerard).
 - **Offertes** — Nieuw: een artikel op de offerte krijgt automatisch de prijs voor de klant: de prijsafspraak als die er is, anders kostprijs met overhead en de marge van de klant. Ook het venster Prijs berekenen (Vast = de afspraak, Standaard = de opslag van de klant) en Materiaalprijzen controleren rekenen met de klantprijs (verzoek van Peter).
 - **Relaties** — Nieuw: het document met de prijsafspraken kun je nu ook mailen vanuit het venster, via je eigen Gmail (contactpersoon kiezen, onderwerp en tekst in de taal van het document, je handtekening eronder). Na versturen staat de PDF vanzelf bij de documenten van de relatie (verzoek van Peter).
 - **Planning** — Verbeterd: afhankelijkheden doen nu iets: schuif je een balk of symbool op (verslepen, de rechterrand, of de einddatum in het venster), dan schuift alles wat er via de pijlen achter hangt evenveel mee, ook verder in de keten. Ctrl+Z zet alles in één keer terug (punt van Freek).

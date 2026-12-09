@@ -7,7 +7,10 @@
 @* Netwerk (wens gebruiker 23-11-2026): de vaste IP-adressen per groep uit Access (IPgroep en NetworkTopologie).
    Zien en bijwerken: het recht Netwerk (Werknemers ▸ Rechten) of Directie. Wachtwoorden alleen voor Directie: de lijst
    leest ze niet mee, een wachtwoord wordt per adres opgehaald als iemand van de Directie op Tonen klikt (en dat komt in
-   het logboek van de app). Een opmerking waar een wachtwoord of sleutel in lijkt te staan is ook alleen voor Directie. *@
+   het logboek van de app). Een opmerking waar een wachtwoord of sleutel in lijkt te staan is ook alleen voor Directie.
+   Pingen en scannen (punt Gerard, 9-12-2026; Services/NetwerkPing.cs): de server van de app pingt de adressen in de lijst,
+   scant het bereik van de groepen op adressen die antwoorden maar niet in de lijst staan, en zoekt een vrij adres dat
+   ook echt niet antwoordt. Geen antwoord is geen bewijs dat een adres vrij is (firewall). *@
 
 <PageTitle>Netwerk — MDE</PageTitle>
 
@@ -19,6 +22,8 @@
         @if (_mag)
         {
             <input class="nw-zoek" data-zoeklijst placeholder="Zoeken: adres, naam, opmerking…" value="@_zoek" @oninput="e => _zoek = (string?)e.Value ?? string.Empty" />
+            <button class="klein" disabled="@_pingBezig" title="Alle adressen die nu in beeld zijn pingen vanaf de server" @onclick="PingZichtbaar">📶 Pingen</button>
+            <button class="klein" disabled="@_pingBezig" title="Het bereik van elke groep pingen: welke adressen antwoorden maar staan niet in de lijst?" @onclick="ScanAlles">🔍 Scannen</button>
             <button class="klein" @onclick="() => _groepenOpen = true">Groepen…</button>
             <button class="primair" @onclick="() => Nieuw(null)">＋ Adres</button>
         }
@@ -27,6 +32,10 @@
     @if (_melding is not null)
     {
         <div class="melding @(_fout ? "fout" : "ok")">@_melding</div>
+    }
+    @if (_pingStatus.Length > 0)
+    {
+        <p class="uitleg">@_pingStatus</p>
     }
 
     @if (!_geladen)
@@ -70,9 +79,31 @@
                             <b>@(groep?.Omschrijving ?? "Zonder groep")</b>
                             @if (groep is not null) { <span class="nw-bereik">@groep.Van – @groep.Tot</span> }
                             <span class="nw-bereik">@g.Adressen.Count @(g.Adressen.Count == 1 ? "adres" : "adressen")</span>
-                            @if (groep is not null) { <button class="klein nw-erbij" title="Een adres toevoegen in deze groep" @onclick="() => Nieuw(groep)">＋</button> }
+                            @if (groep is not null)
+                            {
+                                <button class="klein nw-erbij" title="Een adres toevoegen in deze groep" @onclick="() => Nieuw(groep)">＋</button>
+                                <button class="klein" disabled="@_pingBezig" title="Het bereik van deze groep scannen op adressen die antwoorden maar niet in de lijst staan" @onclick="() => Scan(new[] { groep })">🔍</button>
+                                @if (_onbekend.TryGetValue(groep.Id, out var onb))
+                                {
+                                    <span class="nw-bereik @(onb.Count > 0 ? "nw-onbekend-telling" : "")">@(onb.Count == 0 ? "geen onbekende adressen" : $"{onb.Count} in gebruik maar niet in de lijst")</span>
+                                }
+                            }
                         </td>
                     </tr>
+                    @if (groep is not null && _onbekend.TryGetValue(groep.Id, out var onbekend))
+                    {
+                        @foreach (var u in onbekend.Where(x => !_adressen.Any(a => a.Ip == x.Ip)))
+                        {
+                            var uit = u;
+                            <tr class="nw-onbekend" @key="@($"o{groep.Id}-{uit.Ip}")">
+                                <td class="nw-ip"><span class="nw-ping aan" title="Antwoordt (@uit.Ms ms)">●</span> @uit.Ip</td>
+                                <td colspan="5">
+                                    <b>Niet in de lijst</b>, maar antwoordt op ping (@uit.Ms ms)@(uit.Naam.Length > 0 ? $" · naam in de DNS: {uit.Naam}" : "")
+                                </td>
+                                <td><button class="klein" title="Dit adres in de lijst zetten" @onclick="() => NeemOnbekendOp(groep, uit)">＋ In de lijst</button></td>
+                            </tr>
+                        }
+                    }
                     @foreach (var a in g.Adressen)
                     {
                         var adres = a;
@@ -83,6 +114,10 @@
                                     <a href="@($"http://{adres.Ip}:{poort}")" target="_blank" rel="noopener noreferrer" title="Open de webpagina van dit apparaat" @onclick:stopPropagation>@adres.Ip</a>
                                 }
                                 else { @adres.Ip }
+                                @if (_ping.TryGetValue(adres.Ip, out var pg))
+                                {
+                                    <span class="nw-ping @(pg.Antwoord ? "aan" : "uit")" title="@(pg.Antwoord ? $"Antwoordt op ping ({pg.Ms} ms)" : "Geen antwoord op ping (uit, weg, of een firewall die ping tegenhoudt)")">●</span>
+                                }
                                 @if (!Netwerk.InBereik(adres.Ip, groep)) { <span class="nw-let" title="Dit adres valt buiten het bereik van de groep">buiten bereik</span> }
                                 @if (_dubbel.Contains(adres.Ip)) { <span class="nw-let" title="Dit adres staat meer dan één keer in de lijst">dubbel</span> }
                             </td>
@@ -154,8 +189,17 @@
                             {
                                 <button class="klein" title="Het eerste adres in deze groep dat nog niet in de lijst staat" @onclick="() => o.Ip = vrij">eerste vrije: @vrij</button>
                             }
+                            @if (_groepen.FirstOrDefault(g => g.Id == o.GroepId) is { } gk)
+                            {
+                                <button class="klein" disabled="@_pingBezig" title="Het eerste adres dat niet in de lijst staat én niet op ping antwoordt" @onclick="() => ZoekVrij(o, gk)">vrij adres zoeken (ping)</button>
+                            }
+                            <button class="klein" disabled="@(_pingBezig || Netwerk.Getal(o.Ip) is null)" title="Dit adres nu pingen vanaf de server" @onclick="() => PingEen(o.Ip)">📶 Ping</button>
                         </span>
                     </div>
+                    @if (_openPing.Length > 0)
+                    {
+                        <div class="wn-veld"><label></label><span class="uitleg">@_openPing</span></div>
+                    }
                     <div class="wn-veld"><label>Omschrijving</label><input value="@o.Omschrijving" maxlength="200" @onchange="e => o.Omschrijving = Tekst(e)" /></div>
                     <div class="wn-veld"><label>Login</label><input value="@o.LoginUser" maxlength="50" autocomplete="off" @onchange="e => o.LoginUser = Tekst(e)" /></div>
                     @if (_directie)
@@ -327,10 +371,102 @@
     {
         _open = a.Kopie();
         _openOpmerkingWas = a.Opmerking;
-        _nieuwWw = ""; _wwWissen = false; _openFout = null;
+        _nieuwWw = ""; _wwWissen = false; _openFout = null; _openPing = "";
     }
 
-    private void Sluit() { _open = null; _openFout = null; }
+    private void Sluit() { _open = null; _openFout = null; _openPing = ""; }
+
+    // ---- pingen en scannen (punt Gerard, 9-12-2026) ----
+    private bool _pingBezig;
+    private string _pingStatus = "", _openPing = "";
+    /// <summary>De laatste ping per adres.</summary>
+    private readonly Dictionary<string, PingUitkomst> _ping = new();
+    /// <summary>Per groep: adressen in het bereik die antwoorden maar niet in de lijst staan (na een scan).</summary>
+    private readonly Dictionary<int, List<PingUitkomst>> _onbekend = new();
+
+    private async Task PingZichtbaar()
+    {
+        var ips = Zichtbaar().SelectMany(b => b.Adressen).Select(a => a.Ip).Where(ip => Netwerk.Getal(ip) is not null).Distinct().ToList();
+        if (ips.Count == 0) return;
+        _pingBezig = true; _pingStatus = $"{ips.Count} adressen pingen…";
+        StateHasChanged();
+        try
+        {
+            var uit = await NetwerkPing.PingAlleAsync(ips);
+            foreach (var u in uit) _ping[u.Ip] = u;
+            var aan = uit.Count(u => u.Antwoord);
+            _pingStatus = $"Gepingd om {DateTime.Now:HH:mm}: {aan} van de {uit.Count} adressen antwoorden. Een grijze stip = geen antwoord (uit, weg, of een firewall).";
+            Log.LogInformation("Netwerk: {Naam} pingde {Aantal} adressen", Ik.Naam, uit.Count);
+        }
+        catch (Exception ex) { _pingStatus = "Pingen mislukt: " + ex.Message; }
+        finally { _pingBezig = false; }
+    }
+
+    private Task ScanAlles() => Scan(_groepen.Where(g => _groepFilter is null || g.Id == _groepFilter).ToList());
+
+    private async Task Scan(IReadOnlyList<IpGroep> groepen)
+    {
+        var teScannen = groepen.Select(g => (Groep: g, Ips: NetwerkPing.Bereik(g))).ToList();
+        var teGroot = teScannen.Where(t => t.Ips.Count == 0).Select(t => t.Groep.Omschrijving).ToList();
+        teScannen = teScannen.Where(t => t.Ips.Count > 0).ToList();
+        if (teScannen.Count == 0)
+        {
+            _pingStatus = $"Niets te scannen: het bereik ontbreekt of is groter dan {NetwerkPing.MaxScan} adressen ({string.Join(", ", teGroot)}).";
+            return;
+        }
+        _pingBezig = true;
+        _pingStatus = $"{teScannen.Sum(t => t.Ips.Count)} adressen in {teScannen.Count} groep(en) scannen… (dit duurt een paar seconden)";
+        StateHasChanged();
+        try
+        {
+            var inLijst = _adressen.Select(a => a.Ip).ToHashSet();
+            var totaal = 0;
+            foreach (var (g, ips) in teScannen)
+            {
+                var uit = await NetwerkPing.PingAlleAsync(ips, metNaam: true);
+                foreach (var u in uit.Where(u => inLijst.Contains(u.Ip))) _ping[u.Ip] = u;
+                _onbekend[g.Id] = uit.Where(u => u.Antwoord && !inLijst.Contains(u.Ip)).ToList();
+                totaal += _onbekend[g.Id].Count;
+                StateHasChanged();
+            }
+            _pingStatus = $"Gescand om {DateTime.Now:HH:mm}: {(totaal == 0 ? "geen adressen" : totaal == 1 ? "1 adres" : $"{totaal} adressen")} in gebruik die niet in de lijst staan." +
+                          (teGroot.Count > 0 ? $" Niet gescand (bereik ontbreekt of te groot): {string.Join(", ", teGroot)}." : "") +
+                          " Apparaten die ping tegenhouden zie je niet.";
+            Log.LogInformation("Netwerk: {Naam} scande {Groepen} groep(en), {Onbekend} onbekende adressen", Ik.Naam, teScannen.Count, totaal);
+        }
+        catch (Exception ex) { _pingStatus = "Scannen mislukt: " + ex.Message; }
+        finally { _pingBezig = false; }
+    }
+
+    private void NeemOnbekendOp(IpGroep g, PingUitkomst u)
+        => Open(new IpAdres { GroepId = g.Id, Ip = u.Ip, Omschrijving = u.Naam.Length > 0 ? u.Naam.Split('.')[0] : "" });
+
+    private async Task PingEen(string ip)
+    {
+        _pingBezig = true; _openPing = $"{ip} pingen…";
+        StateHasChanged();
+        var u = await NetwerkPing.PingAsync(ip.Trim(), 1500);
+        _ping[u.Ip] = u;
+        _openPing = !NetwerkPing.Prive(ip.Trim()) ? "Alleen adressen in het eigen netwerk (10.x, 172.16-31.x, 192.168.x) worden gepingd."
+                  : u.Antwoord ? $"{ip} antwoordt ({u.Ms} ms): dit adres is in gebruik."
+                  : $"{ip} antwoordt niet: waarschijnlijk vrij (of het apparaat staat uit of houdt ping tegen).";
+        _pingBezig = false;
+    }
+
+    private async Task ZoekVrij(IpAdres o, IpGroep g)
+    {
+        _pingBezig = true; _openPing = "Een vrij adres zoeken…";
+        StateHasChanged();
+        try
+        {
+            var (vrij, inGebruik) = await NetwerkPing.EersteVrijeGetestAsync(g, _adressen.Where(a => a.Id != o.Id));
+            if (vrij.Length > 0) o.Ip = vrij;
+            _openPing = (vrij.Length > 0 ? $"{vrij} staat niet in de lijst en antwoordt niet op ping." : "Geen vrij adres gevonden in de eerste 40 kandidaten.") +
+                        (inGebruik.Count > 0 ? $" Overgeslagen omdat ze antwoorden maar niet in de lijst staan: {string.Join(", ", inGebruik)}." : "");
+        }
+        catch (Exception ex) { _openPing = "Zoeken mislukt: " + ex.Message; }
+        finally { _pingBezig = false; }
+    }
 
     private void GroepGekozen(ChangeEventArgs e)
     {
