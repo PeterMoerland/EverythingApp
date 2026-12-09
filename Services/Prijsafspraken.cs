@@ -361,6 +361,20 @@ public class Prijsafspraken
     }
 
     /// <summary>
+    /// Overhead en marge op materiaal voor een nieuwe calculatie van deze klant (9-12-2026): de overhead uit de algemene
+    /// instellingen, de marge van de klant die vandaag geldt, anders de algemene marge. Null = niet ingesteld (dan blijft
+    /// de calculatie op zijn eigen beginstand).
+    /// </summary>
+    public async Task<(decimal? Overhead, decimal? Marge, bool VanKlant)> MateriaalOpslagAsync(int? klantId)
+    {
+        await using var cn = await OpenAsync();
+        var opbouw = await ToeslagOpbouw.LeesAsync(cn);
+        KlantMarge? marge = null;
+        if (klantId is int k && await TabellenAanwezigAsync()) marge = MargeOp(await MargesAsync(k), Vandaag);
+        return (opbouw.Overhead, marge?.Marge ?? opbouw.Marge, marge is not null);
+    }
+
+    /// <summary>
     /// De opslag op de kostprijs voor deze klant als fractie (0,586 = 58,6 %): overhead en de marge van de klant
     /// gestapeld; zonder eigen marge de algemene toeslag. Voor de methode Standaard in offertes.
     /// </summary>

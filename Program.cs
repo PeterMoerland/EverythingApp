@@ -962,13 +962,29 @@ calcApi.MapGet("/{offerteId:int}", async (int offerteId, ICalculatieRepository r
 });
 // Artikel zoeken bij een materiaalregel (wens gebruiker 18-11-2026): de tekst van de regel, ook in losse delen; met de
 // kostprijs. termen = waarop gezocht is (de boom markeert ze in de treffers).
-static object ArtikelJson(ArtikelPrijsTreffer t) => new { id = t.Id, code = t.Code, fabrikantcode = t.Fabrikantcode, omschrijving = t.Omschrijving, merk = t.Merk,
-                                                          kostprijs = t.Kostprijs, bron = t.Bron, leverancier = t.Leverancier, termen = t.Termen, van = t.VanTermen };
-calcApi.MapGet("/artikelen", async (string? q, int? max, ArtikelPrijsZoeker zoeker) =>
+static object ArtikelJson(ArtikelPrijsTreffer t) => ArtikelJsonMet(t, null);
+// afspraak = de prijsafspraak met de klant van de offerte (per stuk), als die er is (9-12-2026)
+static object ArtikelJsonMet(ArtikelPrijsTreffer t, IReadOnlyDictionary<int, decimal>? afspraken) =>
+    new { id = t.Id, code = t.Code, fabrikantcode = t.Fabrikantcode, omschrijving = t.Omschrijving, merk = t.Merk,
+          kostprijs = t.Kostprijs, bron = t.Bron, leverancier = t.Leverancier, termen = t.Termen, van = t.VanTermen,
+          afspraak = afspraken is not null && afspraken.TryGetValue(t.Id, out var p) ? p : (decimal?)null };
+// de afgesproken prijzen van de klant van de offerte voor deze artikelen; leeg zonder offerte, klant of afspraken
+static async Task<Dictionary<int, decimal>> AfsprakenVoor(int? offerteId, IEnumerable<int> ids, IOfferteRepository offertes, Prijsafspraken klantprijzen)
+{
+    try
+    {
+        if (offerteId is not int oid || await offertes.GetAsync(oid) is not { KlantId: int klant }) return new();
+        var prijzen = await klantprijzen.PrijzenVoorKlantAsync(klant, ids);
+        return prijzen.Where(p => p.Value.Afspraak is not null).ToDictionary(p => p.Key, p => p.Value.Afspraak!.Prijs);
+    }
+    catch { return new(); }
+}
+calcApi.MapGet("/artikelen", async (string? q, int? max, int? offerte, ArtikelPrijsZoeker zoeker, IOfferteRepository offertes, Prijsafspraken klantprijzen) =>
 {
     var tekst = (q ?? "").Trim();
     var treffers = await zoeker.ZoekAsync(tekst, max ?? 8);
-    return Results.Json(new { termen = ArtikelPrijsZoeker.Termen(tekst.TrimStart('#')), treffers = treffers.Select(ArtikelJson) });
+    var afspraken = await AfsprakenVoor(offerte, treffers.Select(t => t.Id), offertes, klantprijzen);
+    return Results.Json(new { termen = ArtikelPrijsZoeker.Termen(tekst.TrimStart('#')), treffers = treffers.Select(t => ArtikelJsonMet(t, afspraken)) });
 });
 // Een geplakte lijst met artikelcodes of omschrijvingen opzoeken (vraag Freek 18-11-2026, knop "Artikelen plakken…" in de
 // boom): per regel de beste vijf en of de eerste zeker is. De boom stuurt de lijst in stukjes (hooguit 25 per keer).

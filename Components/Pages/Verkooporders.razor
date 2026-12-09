@@ -4,6 +4,7 @@
 @inject IVerkoopFactuurRepository Facturen
 @inject IArtikelRepository Artikelen
 @inject IInstellingRepository Instellingen
+@inject Prijsafspraken Klantprijzen
 @inject VerkoopBestellen Bestellen
 @inject VerkoopAfhandeling Afhandeling
 @inject HuidigeGebruiker Ik
@@ -184,7 +185,7 @@
                                     <th>Omschrijving</th>
                                     <th style="width:4rem" class="c">Aantal</th>
                                     <th style="width:5rem" class="r" title="Inkoopprijs per stuk (kostprijs van het artikel)">Inkoop/st</th>
-                                    <th style="width:5rem" class="r" title="Verkoopprijs per stuk (voorstel: inkoop + @_toeslagTekst toeslag)">Verkoop/st</th>
+                                    <th style="width:5rem" class="r" title="Verkoopprijs per stuk (voorstel: de prijs voor de klant: prijsafspraak, anders inkoop + overhead + marge van de klant, anders + @_toeslagTekst)">Verkoop/st</th>
                                     <th style="width:5rem" class="r">Totaal</th>
                                     <th style="width:3.5rem" class="r" title="Marge op de verkoopprijs">Marge</th>
                                     <th style="width:7rem">Leverancier</th>
@@ -650,7 +651,8 @@
 
     /// <summary>
     /// Artikel gekozen: code (fabrikantcode, anders de MDE-code), omschrijving, inkoopprijs = kostprijs van het artikel (anders
-    /// de prijs bij de voorkeursleverancier, anders de geschatte kostprijs), verkoopprijs = inkoop + opslag, en de voorkeursleverancier voor het bestellen.
+    /// de prijs bij de voorkeursleverancier, anders de geschatte kostprijs), verkoopprijs = de prijs voor de klant (prijsafspraak,
+    /// anders inkoop + overhead + marge van de klant, anders de algemene toeslag; 9-12-2026), en de voorkeursleverancier voor het bestellen.
     /// </summary>
     private async Task ArtikelGekozen(int artikelId)
     {
@@ -680,10 +682,12 @@
                 Verkoopprijs = inkoop is decimal i ? Math.Round(i * (1 + _toeslag / 100m), 2) : null,
                 LeverancierId = lev?.LeverancierId, Leverancier = lev?.Leverancier ?? "",
             };
+            var bron = await ZetKlantprijs(o, r, artikelId);
             await Repo.BewaarRegelAsync(r);
             o.Regels.Add(r);
             VerversLijstregel();
-            Toon($"{r.Code} toegevoegd" + (inkoop is null ? "; geen kostprijs bekend, vul de prijzen zelf in." : "."), inkoop is null);
+            Toon($"{r.Code} toegevoegd" + (r.Verkoopprijs is null ? "; geen kostprijs bekend, vul de prijzen zelf in." : bron.Length > 0 ? $": {bron}." : "."),
+                 r.Verkoopprijs is null || bron.Contains("let op"));
         }
         catch (Exception ex) { Toon("Artikel toevoegen mislukt: " + ex.Message, true); }
     }
@@ -788,6 +792,34 @@
         }
     }
 
+    /// <summary>
+    /// De verkoopprijs van een regel met artikel op de prijs voor de klant van de order zetten (9-12-2026): de prijsafspraak,
+    /// anders de inkoop van de regel × (1 + overhead) × (1 + marge van de klant). Zonder klantmarge en zonder afspraak blijft
+    /// de algemene toeslag staan. Geeft in gewone taal waar de prijs vandaan komt (leeg = niets veranderd).
+    /// </summary>
+    private async Task<string> ZetKlantprijs(VerkoopOrder o, VerkoopOrderRegel r, int artikelId)
+    {
+        if (o.KlantId <= 0) return "";
+        try
+        {
+            var kp = (await Klantprijzen.PrijzenVoorKlantAsync(o.KlantId, new[] { artikelId }))[artikelId];
+            var nl = new System.Globalization.CultureInfo("nl-NL");
+            if (kp.Afspraak is { } af)
+            {
+                r.Verkoopprijs = Math.Round(af.Prijs, 2);
+                return $"verkoopprijs {r.Verkoopprijs.Value.ToString("C2", nl)}, prijsafspraak met deze klant" +
+                       (af.Verouderd ? " (let op: de inkoop is gestegen sinds de afspraak)" : "");
+            }
+            if (kp.KlantMarge is not null && r.Inkoopprijs is decimal ink)
+            {
+                r.Verkoopprijs = Math.Round(ink * (1 + Prijsafspraken.OpslagFractie(kp)), 2);
+                return $"verkoopprijs {r.Verkoopprijs.Value.ToString("C2", nl)}, met de marge van deze klant ({ToeslagOpbouw.Procent(kp.Marge)})";
+            }
+        }
+        catch { /* dan de algemene toeslag */ }
+        return "";
+    }
+
     private async Task LeverancierGetypt(ChangeEventArgs e)
     {
         _levZoek = (string?)e.Value ?? "";
@@ -803,7 +835,11 @@
         if (r.Inkoopprijs is null && l.PrijsPerStuk > 0)
         {
             r.Inkoopprijs = Math.Round(l.PrijsPerStuk, 4);
-            r.Verkoopprijs ??= Math.Round(r.Inkoopprijs.Value * (1 + _toeslag / 100m), 2);
+            if (r.Verkoopprijs is null)
+            {
+                r.Verkoopprijs = Math.Round(r.Inkoopprijs.Value * (1 + _toeslag / 100m), 2);
+                if (_order is { } o && r.ArtikelId is int a) await ZetKlantprijs(o, r, a);
+            }
         }
         await ZetLeverancier(r, l.LeverancierId, l.Leverancier);
     }

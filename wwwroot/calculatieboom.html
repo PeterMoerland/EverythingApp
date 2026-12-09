@@ -1529,7 +1529,7 @@ mark { background: var(--let-zacht); color: inherit; border-radius: 2px; padding
   let artTeller = 0, artWacht = null;
   const artNaamAan = () => { try { return localStorage.getItem('calc-art-naam') !== '0'; } catch (e) { return true; } };
   async function zoekArtikelen(q, max) {
-    const r = await fetch(`${ART_API}?q=${encodeURIComponent(q)}&max=${max}`, { headers: { Accept: 'application/json' }, cache: 'no-store' });
+    const r = await fetch(`${ART_API}?q=${encodeURIComponent(q)}&max=${max}&offerte=${OFFERTE}`, { headers: { Accept: 'application/json' }, cache: 'no-store' });
     if (!r.ok) throw new Error('Zoeken in de artikellijst is niet gelukt.');
     return await r.json();
   }
@@ -1551,6 +1551,7 @@ mark { background: var(--let-zacht); color: inherit; border-radius: 2px; padding
   }
   function kiesArtikel(rid, a) {
     const r = regelVan(rid); if (!r || !a || RO()) return;
+    const vorige = r.art?.afspraak;   // kwam de eigen opslag van een eerdere prijsafspraak?
     if (artNaamAan() || !schoon(r.oms)) r.oms = artNaam(a);
     if (r.aantal === null || r.aantal === undefined) r.aantal = 1;
     r.art = { id: a.id, code: a.code, prijs: a.kostprijs, op: new Date().toLocaleDateString('nl-NL') };
@@ -1558,6 +1559,16 @@ mark { background: var(--let-zacht); color: inherit; border-radius: 2px; padding
     if (!prijs) meld(`Van ${a.code} is in de artikellijst geen kostprijs bekend; vul hem zelf in.`, true);
     else if (r.detail) meld(`De kostprijs van deze regel is een uitsplitsing (Σ) en is niet aangepast. ${a.code} kost € ${euro2.format(a.kostprijs)}.`, true);
     else { r.kost = a.kostprijs; if (r.formules) delete r.formules.kost; }
+    // Prijsafspraak met de klant van de offerte (9-12-2026): de eigen opslag van de regel zo zetten dat de verkoopprijs
+    // per stuk precies de afgesproken prijs is. Een eigen opslag die van een vorige afspraak kwam, gaat weg.
+    if (a.afspraak > 0 && r.kost > 0 && !r.detail) {
+      r.eigen = Math.round((a.afspraak / r.kost - 1) * 1e6) / 1e4;
+      r.art.afspraak = a.afspraak;
+      meld(`${a.code}: prijsafspraak met de klant, € ${euro2.format(a.afspraak)} per stuk. De eigen opslag van deze regel (${getalFmt.format(r.eigen)} %) zorgt dat de verkoopprijs daarop uitkomt.`);
+    } else if (vorige && r.eigen !== null && r.eigen !== undefined) {
+      r.eigen = null;
+      meld(`De eigen opslag van de vorige prijsafspraak is weggehaald; deze regel rekent weer met overhead en marge.`);
+    }
     gekozen = { t: 'r', id: r.id }; flitsId = 'r' + r.id; bewaar(); render();
     const naar = document.querySelector(`tr[data-r="${r.id}"] [data-veld="${prijs ? 'aantal' : 'kost'}"]`);
     naar?.focus(); naar?.select?.();
@@ -1641,7 +1652,7 @@ mark { background: var(--let-zacht); color: inherit; border-radius: 2px; padding
       <td class="code">${markeer(a.code, t)}${a.fabrikantcode && a.fabrikantcode.toLowerCase() !== a.code.toLowerCase() ? `<small>${markeer(a.fabrikantcode, t)}</small>` : ''}</td>
       <td>${markeer(a.omschrijving, t)}${a.van > 1 && a.termen < a.van ? `<small class="deel">${a.termen} van ${a.van} termen</small>` : ''}</td>
       <td>${markeer(a.merk, t)}</td><td>${esc(a.leverancier)}</td>
-      <td class="r prijs"${a.bron === 'leverancier' ? ' title="Geen vastgestelde kostprijs: dit is de inkoopprijs bij de duurste leverancier"' : ''}>${artPrijs(a)}${a.bron === 'leverancier' ? ' *' : ''}</td></tr>`).join('');
+      <td class="r prijs"${a.bron === 'leverancier' ? ' title="Geen vastgestelde kostprijs: dit is de inkoopprijs bij de duurste leverancier"' : ''}>${artPrijs(a)}${a.bron === 'leverancier' ? ' *' : ''}${a.afspraak > 0 ? `<small title="Prijsafspraak met de klant van deze offerte (verkoopprijs per stuk)">afspraak € ${euro2.format(a.afspraak)}</small>` : ''}</td></tr>`).join('');
     const n = artV.treffers.length;
     $('artStand').textContent = artV.bezig ? 'Zoeken…' : artV.fout ? artV.fout : !artV.gezocht ? 'Typ minstens twee tekens.'
       : n === 0 ? 'Niets gevonden.' : `${n} artikel${n === 1 ? '' : 'en'}${n >= ART_MAX ? ' (de eerste ' + ART_MAX + '; zoek specifieker)' : ''}${ster ? ' · * = inkoopprijs leverancier' : ''} · klik of Enter kiest`;

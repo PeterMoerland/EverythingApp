@@ -1,6 +1,7 @@
 ﻿@page "/projecten/calculaties"
 @page "/projecten/calculaties/{OfferteId:int}"
 @inject ICalculatieRepository Repo
+@inject Prijsafspraken Klantprijzen
 @inject IOfferteRepository Offertes
 @inject HuidigeGebruiker Ik
 @inject NavigationManager Nav
@@ -548,11 +549,30 @@
         try
         {
             var data = CalculatieData.Leeg;
+            var opslagTekst = "";
             if (kopieVan is int bron && await Repo.GetAsync(bron) is { } c) data = CalculatieData.Kopie(c.Data);
+            else
+            {
+                // een lege calculatie: overhead en marge op materiaal uit de instellingen en de marge van de klant (9-12-2026)
+                try
+                {
+                    var klant = (await Offertes.GetAsync(id))?.KlantId;
+                    var (overhead, marge, vanKlant) = await Klantprijzen.MateriaalOpslagAsync(klant);
+                    if (System.Text.Json.Nodes.JsonNode.Parse(data) is System.Text.Json.Nodes.JsonObject j && j["inst"] is System.Text.Json.Nodes.JsonObject inst)
+                    {
+                        if (overhead is decimal oh) inst["ohMat"] = oh;
+                        if (marge is decimal m) inst["mMat"] = m;
+                        data = j.ToJsonString();
+                        if (overhead is not null || marge is not null)
+                            opslagTekst = $" Materiaal: overhead {ToeslagOpbouw.Procent(overhead ?? 22)}, marge {ToeslagOpbouw.Procent(marge ?? 30)}{(vanKlant ? " (marge van de klant)" : "")}.";
+                    }
+                }
+                catch { /* dan de vaste beginstand */ }
+            }
             await Repo.MaakAsync(id, data, Ik.WerknemerId);
             _boomVersie++;
             await LaadOfferte(id);
-            Toon(kopieVan is null ? "Lege calculatie gemaakt." : "Calculatie gemaakt als kopie.", false);
+            Toon((kopieVan is null ? "Lege calculatie gemaakt." : "Calculatie gemaakt als kopie.") + opslagTekst, false);
         }
         catch (Exception ex) { Toon("Maken mislukt: " + ex.Message, true); }
         finally { _bezig = false; }

@@ -7,6 +7,8 @@ Opbouw van een regel: `- **Onderdeel** — Nieuw/Verbeterd/Opgelost: wat er vera
 
 ## 9-12-2026
 
+- **Verkooporders** — Nieuw: een artikel op een verkooporder krijgt de prijs voor de klant: de prijsafspraak, anders de inkoop met overhead en de marge van de klant, anders de algemene toeslag (verzoek van Peter).
+- **Calculaties** — Nieuw: een nieuwe calculatie begint op materiaal met de overhead uit de instellingen en de marge van de klant. Kies je bij een materiaalregel een artikel met een prijsafspraak, dan krijgt de regel een eigen opslag zodat de verkoopprijs precies de afgesproken prijs is; in de zoeklijst staat "afspraak € …" (verzoek van Peter).
 - **Netwerk** — Nieuw: adressen pingen (stip per adres), een groep scannen op adressen die in gebruik zijn maar niet in de lijst staan (met de naam uit de DNS en een knop om ze op te nemen), en in het venster Ping en Vrij adres zoeken, dat alleen een adres geeft dat ook niet op ping antwoordt (punt van Gerard).
 - **Offertes** — Nieuw: een artikel op de offerte krijgt automatisch de prijs voor de klant: de prijsafspraak als die er is, anders kostprijs met overhead en de marge van de klant. Ook het venster Prijs berekenen (Vast = de afspraak, Standaard = de opslag van de klant) en Materiaalprijzen controleren rekenen met de klantprijs (verzoek van Peter).
 - **Relaties** — Nieuw: het document met de prijsafspraken kun je nu ook mailen vanuit het venster, via je eigen Gmail (contactpersoon kiezen, onderwerp en tekst in de taal van het document, je handtekening eronder). Na versturen staat de PDF vanzelf bij de documenten van de relatie (verzoek van Peter).
