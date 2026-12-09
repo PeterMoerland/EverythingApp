@@ -7,6 +7,7 @@ Opbouw van een regel: `- **Onderdeel** — Nieuw/Verbeterd/Opgelost: wat er vera
 
 ## 9-12-2026
 
+- **3D printen** — Nieuw: menu 3D printen met de tegel JLC3DP: de opdrachten bij JLC3DP via hun API, met status, voortgang, bedrag en levering; klik op een opdracht voor de productiestappen, de verzending (methode en trackingnummer) en het model bij JLC (verzoek van Peter).
 - **Producten** — Verbeterd: Serienummer schrijven werkt nu ook via het product voor een print zonder elektronisch serienummer: je kiest de print uit de samenstelling, zijn serienummer gaat in de EEPROM en de koppeling wordt vastgelegd, zodat het uitlezen hem daarna herkent (verzoek van Peter).
 - **Controllertypen** — Nieuw: testrecepten kopiëren van een ander type (knop ⤓ Uit ander type… bij Testrecepten): type kiezen, recepten aanvinken; de identiteitsstap krijgt desgewenst de fabrikant- en productcode van het nieuwe type (verzoek van Peter).
 - **Controllertypen** — Opgelost: + Type gaf "Duplicate entry '0x00000000'" omdat een bestaand type (MPRA2-IO) die tijdelijke productcode nog had. Een nieuw type krijgt nu een vrije tijdelijke code, een nog niet ingevuld "(nieuw type)" wordt geopend, en een dubbele productcode geeft een leesbare melding (melding van Peter).

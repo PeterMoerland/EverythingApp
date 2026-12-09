@@ -487,6 +487,8 @@ builder.Services.AddSingleton<FusionPakketten>();
 builder.Services.AddSingleton<FirmwarePakketten>();
 builder.Services.AddSingleton<ComponentZoeker>();
 builder.Services.AddSingleton<JlcKoppeling>();
+builder.Services.AddSingleton<Jlc3dpKoppeling>();   // JLC3DP (3D printen), eigen sleutels in Jlc3dp (9-12-2026)
+builder.Services.AddSingleton<Jlc3dp>();
 builder.Services.AddSingleton<SolarKoppeling>();   // Solar Procurement API: prijzen vergelijken (Artikelen > Solar-prijzen)
 builder.Services.AddHostedService<SolarPrijsWaker>();   // wekelijks kleine prijsverschillen overnemen (Solar:AutoBijwerken)
 builder.Services.AddSingleton<JlcOnderdelen>();

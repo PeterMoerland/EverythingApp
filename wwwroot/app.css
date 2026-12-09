@@ -5191,6 +5191,22 @@ html[data-thema="donker"] .ib-impchip.anders { color: #f0b860; }
 .drv-importlijst { display: flex; flex-direction: column; gap: .3rem; margin: .6rem 0; max-height: 18rem; overflow-y: auto; }
 .factuurvenster.ew-snkeuze { width: min(36rem, calc(100vw - 2rem)); }
 .ew-snlijst { display: flex; flex-direction: column; gap: .35rem; margin-top: .5rem; }
+/* 3D printen ▸ JLC3DP (9-12-2026) */
+.j3-tabel { width: 100%; }
+.j3-tabel .r { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.j3-rij { cursor: pointer; }
+.j3-rij.actief td { background: var(--selected); }
+.j3-status { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: .85em; border: 1px solid currentColor; white-space: nowrap; }
+.j3-swacht { color: #b35c00; }
+.j3-sbezig { color: #1a5fb4; }
+.j3-sklaar { color: #1e8c35; }
+.j3-sfout { color: #c01c28; }
+.j3-detailrij { display: grid; grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr)); gap: 1rem; padding: .4rem .2rem; }
+.j3-stappen { margin: .3rem 0 0 1.2rem; padding: 0; }
+html[data-thema="donker"] .j3-swacht { color: #f0b45a; }
+html[data-thema="donker"] .j3-sbezig { color: var(--accent); }
+html[data-thema="donker"] .j3-sklaar { color: #7fd08a; }
+html[data-thema="donker"] .j3-sfout { color: #f08080; }
 .kp-opbouw tr.kp-uitkomst td { border-top: 1px solid #c9d1d9; }
 /* scherm Prijsafspraken (9-12-2026) */
 .wn-naam.pa-klant { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; height: auto; padding-top: .3rem; padding-bottom: .3rem; }

@@ -1,0 +1,182 @@
+@page "/3dprinten/jlc3dp"
+@using System.Globalization
+@inject Jlc3dp Jlc
+
+@* 3D printen ▸ JLC3DP (wens Peter 9-12-2026): de opdrachten bij JLC3DP met status en voortgang, via de API
+   (Services/Jlc3dp.cs). Klik op een opdracht voor de productiestappen en de verzending. Alleen lezen. *@
+
+<PageTitle>JLC3DP — MDE</PageTitle>
+
+<div class="page">
+    <header class="topbar">
+        <h1>JLC3DP</h1>
+        <span class="weeklabel">opdrachten bij JLC3DP (3D printen)</span>
+        <span class="groei"></span>
+        @if (Jlc.Beschikbaar)
+        {
+            <label class="vink"><input type="checkbox" checked="@_ookKlaar" @onchange="e => _ookKlaar = e.Value is true" /> Ook verzonden en geannuleerd</label>
+            <select value="@_periode" @onchange="PeriodeGekozen" title="Hoe ver terug">
+                <option value="1">Laatste 30 dagen</option>
+                <option value="2">Laatste 6 maanden</option>
+                <option value="3">Laatste 12 maanden</option>
+            </select>
+            <button class="klein" disabled="@_laden" @onclick="Laad">↻ Vernieuwen</button>
+        }
+    </header>
+
+    @if (!Jlc.Beschikbaar)
+    {
+        <section class="module-placeholder">
+            <p><b>De koppeling met JLC3DP is nog niet ingesteld.</b></p>
+            <p>Zet de sleutels van de JLC3DP-app (api.jlcpcb.com ▸ console) in appsettings.json op de server, onder
+               <code>Jlc3dp</code>: <code>AppId</code>, <code>AccessKey</code> en <code>SecretKey</code>, en zet het uitgaande
+               IP-adres van de server op de IP-whitelist van de app.</p>
+        </section>
+    }
+    else
+    {
+        @if (_fout is not null) { <div class="melding fout">@_fout</div> }
+        @if (_laden) { <p class="uitleg">Opdrachten ophalen bij JLC3DP…</p> }
+        else
+        {
+            var lijst = _opdrachten.Where(o => _ookKlaar || o.Lopend).ToList();
+            <p class="uitleg">@lijst.Count opdracht@(lijst.Count == 1 ? "" : "en")@(_ookKlaar ? "" : " die nog lopen") · bedragen in USD, zoals JLC ze rekent · opgehaald om @_opgehaald?.ToString("HH:mm")</p>
+            @if (lijst.Count == 0)
+            {
+                <p class="kiezer-info">@(_opdrachten.Count == 0 ? "Geen opdrachten in deze periode." : "Geen lopende opdrachten; vink Ook verzonden aan voor de rest.")</p>
+            }
+            else
+            {
+                <div class="pb-schuif">
+                    <table class="kiezer-tabel j3-tabel">
+                        <thead>
+                            <tr>
+                                <th>Order</th><th>Bestand</th><th>Materiaal</th><th class="r">Aantal</th><th class="r" title="Lengte × breedte × hoogte zoals JLC ze opgeeft">Afmetingen</th>
+                                <th>Status</th><th class="r">Voortgang</th><th class="r">Bedrag</th><th>Levering</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var o in lijst)
+                            {
+                                var op = o;
+                                <tr @key="op.OrderNo" class="j3-rij @(op.OrderNo == _open ? "actief" : "")" @onclick="() => Open(op)">
+                                    <td><b>@op.OrderNo</b><small class="uitleg"> @op.BatchNum</small></td>
+                                    <td class="pa-tekst" title="@op.Bestand">@op.Bestand</td>
+                                    <td>@op.Materiaal<small class="uitleg">@(op.Proces.Length > 0 ? " · " + op.Proces : "")</small></td>
+                                    <td class="r">@op.Aantal</td>
+                                    <td class="r">@Maat(op)</td>
+                                    <td><span class="j3-status j3-s@(StatusKleur(op))">@op.StatusTekst</span>@(op.Betaald ? "" : " ")
+                                        @if (!op.Betaald && op.Status != 5) { <small class="uitleg">(onbetaald)</small> }</td>
+                                    <td class="r">@(op.Voortgang > 0 ? op.Voortgang.ToString("0", Nl) + " %" : "")</td>
+                                    <td class="r">@op.Totaal.ToString("$ #,##0.00", Nl)</td>
+                                    <td>@(op.Levering?.ToString("d-M-yyyy") ?? "")</td>
+                                </tr>
+                                @if (op.OrderNo == _open)
+                                {
+                                    <tr class="j3-detail" @key="@("d" + op.OrderNo)">
+                                        <td colspan="9">
+                                            @if (_detailLaden) { <p class="uitleg">Voortgang ophalen…</p> }
+                                            else
+                                            {
+                                                @if (_detailFout is not null) { <div class="melding fout">@_detailFout</div> }
+                                                <div class="j3-detailrij">
+                                                    <div>
+                                                        <b>Productie</b>
+                                                        @if (_stappen.Count == 0) { <p class="uitleg">Nog geen productiestappen (pas als de opdracht in productie is).</p> }
+                                                        else
+                                                        {
+                                                            <ol class="j3-stappen">
+                                                                @foreach (var s in _stappen)
+                                                                {
+                                                                    <li>@s.Naam <small class="uitleg">@(s.Klaar?.ToString("d-M HH:mm") ?? "")</small></li>
+                                                                }
+                                                            </ol>
+                                                        }
+                                                    </div>
+                                                    <div>
+                                                        <b>Verzending</b>
+                                                        @if (_verzending is { } v)
+                                                        {
+                                                            <p>@v.Methode@(v.Trackingnummer.Length > 0 ? " · " : "")@if (v.Trackingnummer.Length > 0) { <code>@v.Trackingnummer</code> }</p>
+                                                            @if (v.Invoerrechten > 0) { <p class="uitleg">Invoerrechten @v.Invoerrechten.ToString("$ #,##0.00", Nl)</p> }
+                                                        }
+                                                        else { <p class="uitleg">Nog niet verzonden.</p> }
+                                                        <p class="uitleg">Product @op.Product.ToString("$ #,##0.00", Nl) · verzending @op.Verzending.ToString("$ #,##0.00", Nl)</p>
+                                                        @if (op.PreviewUrl.StartsWith("http")) { <a class="knopje" href="@op.PreviewUrl" target="_blank" rel="noopener noreferrer">Model bekijken bij JLC ↗</a> }
+                                                    </div>
+                                                </div>
+                                            }
+                                        </td>
+                                    </tr>
+                                }
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        }
+    }
+</div>
+
+@code {
+    private static readonly CultureInfo Nl = new("nl-NL");
+    private List<Jlc3dpOpdracht> _opdrachten = new();
+    private bool _laden = true, _ookKlaar, _detailLaden;
+    private int _periode = 1;   // 30 dagen: lopend is bijna altijd recent, en JLC is traag bij een langere periode
+    private string? _fout, _detailFout, _open;
+    private DateTime? _opgehaald;
+    private List<Jlc3dpStap> _stappen = new();
+    private Jlc3dpVerzending? _verzending;
+
+    // pas laden als de pagina in de browser staat (niet ook al bij het voorladen: dat deed het werk dubbel)
+    protected override async Task OnAfterRenderAsync(bool eerste)
+    {
+        if (eerste && Jlc.Beschikbaar) await Laad(false);
+    }
+
+    private Task Laad() => Laad(true);
+
+    private async Task Laad(bool vers)
+    {
+        _laden = true; _fout = null;
+        StateHasChanged();
+        try
+        {
+            var (lijst, fout) = await Jlc.OpdrachtenAsync(_periode, vers);
+            _opdrachten = lijst; _fout = fout; _opgehaald = DateTime.Now;
+        }
+        catch (Exception ex) { _fout = "Ophalen mislukt: " + ex.Message; }
+        finally { _laden = false; StateHasChanged(); }
+    }
+
+    private async Task PeriodeGekozen(ChangeEventArgs e)
+    {
+        _periode = int.TryParse((string?)e.Value, out var p) ? p : 2;
+        await Laad(false);
+    }
+
+    private async Task Open(Jlc3dpOpdracht o)
+    {
+        if (_open == o.OrderNo) { _open = null; return; }
+        _open = o.OrderNo; _detailLaden = true; _detailFout = null; _stappen = new(); _verzending = null;
+        StateHasChanged();
+        try
+        {
+            var (stappen, f1) = await Jlc.VoortgangAsync(o.OrderNo);
+            _stappen = stappen;
+            var (verzending, f2) = o.BatchNum.Length > 0 ? await Jlc.VerzendingAsync(o.BatchNum) : (null, null);
+            _verzending = verzending;
+            _detailFout = f1 ?? f2;
+        }
+        catch (Exception ex) { _detailFout = "Ophalen mislukt: " + ex.Message; }
+        finally { _detailLaden = false; }
+    }
+
+    private static string Maat(Jlc3dpOpdracht o)
+        => o.X > 0 ? $"{o.X.ToString("0.#", Nl)} × {o.Y.ToString("0.#", Nl)} × {o.Z.ToString("0.#", Nl)}" : "";
+
+    private static string StatusKleur(Jlc3dpOpdracht o) => o.Status switch
+    {
+        0 => "fout", 5 => "klaar", 4 => "bezig", _ => o.Annulering.Length > 0 ? "fout" : "wacht",
+    };
+}

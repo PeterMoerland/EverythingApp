@@ -23,9 +23,12 @@ public class JlcKoppeling(IConfiguration config)
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(30) };
     private const string Basis = "https://open.jlcpcb.com";
 
-    private string AppId => config["Jlcpcb:AppId"] ?? "";
-    private string AccessKey => config["Jlcpcb:AccessKey"] ?? "";
-    private string SecretKey => config["Jlcpcb:SecretKey"] ?? "";
+    /// <summary>Het blok in appsettings met de sleutels; JLC3DP heeft een eigen app (Jlc3dpKoppeling).</summary>
+    protected virtual string Sectie => "Jlcpcb";
+
+    private string AppId => config[$"{Sectie}:AppId"] ?? "";
+    private string AccessKey => config[$"{Sectie}:AccessKey"] ?? "";
+    private string SecretKey => config[$"{Sectie}:SecretKey"] ?? "";
 
     public bool Beschikbaar => AppId.Length > 0 && AccessKey.Length > 0 && SecretKey.Length > 0;
 
@@ -37,7 +40,7 @@ public class JlcKoppeling(IConfiguration config)
     public async Task<(string? Antwoord, string? Fout)> PostAsync(string pad, string jsonBody)
     {
         if (!Beschikbaar)
-            return (null, "Geen JLCPCB-sleutels ingesteld (Jlcpcb:AppId, AccessKey en SecretKey).");
+            return (null, $"Geen JLC-sleutels ingesteld ({Sectie}:AppId, AccessKey en SecretKey in appsettings.json).");
 
         try
         {
