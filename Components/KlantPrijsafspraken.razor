@@ -21,6 +21,8 @@ else
         <div class="melding @(_fout ? "fout" : "ok")" @onclick="() => _melding = null">@_melding</div>
     }
 
+    @if (Deel != "producten")
+    {
     <h3 class="pa-kop">Marge voor deze klant</h3>
     <p class="uitleg">
         @if (MargeNu is { } m)
@@ -67,7 +69,10 @@ else
     {
         <p><button class="klein" @onclick="NieuweMarge">＋ Periode met eigen marge</button></p>
     }
+    }
 
+    @if (Deel != "marges")
+    {
     <h3 class="pa-kop">Prijsafspraken</h3>
     <div class="tl-balk">
         @if (MagWijzigen)
@@ -177,6 +182,7 @@ else
             </p>
         }
     }
+    }
 }
 
 <ArtikelZoekVenster Open="_zoekOpen" Alle="true" Titel="Artikel voor een prijsafspraak" OpGekozen="ArtikelGekozen" OpGesloten="() => _zoekOpen = false" />
@@ -192,6 +198,10 @@ else
 @code {
     [Parameter] public int KlantId { get; set; }
     [Parameter] public string KlantNaam { get; set; } = "";
+    /// <summary>Wat er getoond wordt: "alles" (standaard), "marges" of "producten" (scherm Prijsafspraken, tabbladen).</summary>
+    [Parameter] public string Deel { get; set; } = "alles";
+    /// <summary>Er is iets opgeslagen of verwijderd (het scherm Prijsafspraken ververst dan zijn tellers).</summary>
+    [Parameter] public EventCallback OpGewijzigd { get; set; }
 
     private int? _documentVoor;
     /// <summary>De foto die groot getoond wordt (muis op de miniatuur) en waar de muis staat.</summary>
@@ -280,6 +290,7 @@ else
         {
             await Svc.BewaarMargeAsync(m, Ik.WerknemerId);
             Toon($"Marge {ToeslagOpbouw.Procent(m.Marge)} opgeslagen.", false);
+            await OpGewijzigd.InvokeAsync();
         }
         catch (Exception ex) { Toon("Opslaan mislukt: " + ex.GetBaseException().Message, true); }
     }
@@ -292,6 +303,7 @@ else
             await Svc.VerwijderMargeAsync(m.Id);
             _marges.Remove(m);
             Toon("Periode verwijderd.", false);
+            await OpGewijzigd.InvokeAsync();
         }
         catch (Exception ex) { Toon("Verwijderen mislukt: " + ex.GetBaseException().Message, true); }
     }
@@ -321,6 +333,7 @@ else
             };
             await Svc.BewaarAfspraakAsync(nieuw, Ik.WerknemerId);
             await Laad();
+            await OpGewijzigd.InvokeAsync();
             if (prijs.Kost > 0) Toon($"Prijsafspraak toegevoegd: {Geld(nieuw.Prijs)} ({prijs.BronTekst}). Overschrijf de prijs als er iets anders is afgesproken.", false);
         }
         catch (Exception ex) { Toon("Toevoegen mislukt: " + ex.GetBaseException().Message, true); }
@@ -366,6 +379,7 @@ else
             await Svc.VerwijderAfspraakAsync(a.Id);
             _afspraken.Remove(a);
             Toon("Afspraak verwijderd.", false);
+            await OpGewijzigd.InvokeAsync();
         }
         catch (Exception ex) { Toon("Verwijderen mislukt: " + ex.GetBaseException().Message, true); }
     }

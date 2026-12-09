@@ -1,0 +1,161 @@
+@* De tariefafspraken van een klant (tabel Tariefafspraken, zoals Access; scherm Relaties ▸ Prijsafspraken, 9-12-2026):
+   per periode de uurtarieven, reis en kilometers, overwerk- en buitenlandpercentages, betalingstermijn en de standaard-
+   toeslagen voor projecten. Dezelfde tabel gebruiken Access, Projecten (de grijze vakjes) en de uren-import, dus een
+   wijziging hier geldt daar ook. Elke wijziging wordt meteen bewaard. *@
+@inject IRelatieRepository Repo
+@inject HuidigeGebruiker Ik
+@inject IJSRuntime JS
+
+@if (!_geladen)
+{
+    <p class="uitleg">Tariefafspraken laden…</p>
+}
+else
+{
+    @if (_melding is not null)
+    {
+        <div class="melding @(_fout ? "fout" : "ok")" @onclick="() => _melding = null">@_melding</div>
+    }
+    <div class="tl-balk">
+        <button class="klein" @onclick="NieuwePeriode" title="Een nieuwe periode, met de waarden van de laatste als begin">＋ Nieuwe periode</button>
+        <label class="vink"><input type="checkbox" checked="@_ookVerlopen" @onchange="e => _ookVerlopen = e.Value is true" /> Ook verlopen periodes (@_tarieven.Count(t => !Lopend(t)))</label>
+    </div>
+    <p class="uitleg">
+        Dezelfde tariefafspraken als in Access: projecten (de grijze vakjes bij een project) en de uren-import gebruiken ze ook.
+        Percentages zijn van het basistarief of de kostprijs: 125 = 125 %. De marge op producten staat op het tabblad Marges.
+    </p>
+
+    @foreach (var tf in _tarieven.Where(t => _ookVerlopen || Lopend(t)))
+    {
+        var t = tf;
+        <section class="kt-kaart @(Lopend(t) ? (Actueel(t) ? "kt-nu" : "") : "kt-verlopen")" @key="t.Id">
+            <header class="kt-kop">
+                <b>@(t.Van?.ToString("d-M-yyyy") ?? "…") t/m @(t.Tot?.ToString("d-M-yyyy") ?? "onbeperkt")</b>
+                <span class="kt-stand">@(Actueel(t) ? "geldt nu" : Lopend(t) ? "gaat nog in" : "verlopen")</span>
+                <span class="groei"></span>
+                <button class="klein rood" title="Deze periode verwijderen" @onclick="() => Verwijder(t)">✕</button>
+            </header>
+            <div class="kt-velden">
+                <label>Geldig van<input type="date" value="@Dat(t.Van)" @onchange="e => { t.Van = LeesDatum(e); return Bewaar(t); }" /></label>
+                <label>Geldig tot<input type="date" value="@Dat(t.Tot)" @onchange="e => { t.Tot = LeesDatum(e); return Bewaar(t); }" /></label>
+                <label>Basistarief (€/uur)<input class="r" value="@G(t.Basistarief)" @onchange="e => Zet(t, e, v => t.Basistarief = v)" /></label>
+                <label>Laag tarief (€/uur)<input class="r" value="@G(t.LaagTarief)" @onchange="e => Zet(t, e, v => t.LaagTarief = v)" /></label>
+                <label>Minimumtarief (€)<input class="r" value="@G(t.MinimumTarief)" @onchange="e => Zet(t, e, v => t.MinimumTarief = v)" /></label>
+                <label>Reistarief (€/uur)<input class="r" value="@G(t.Reistarief)" @onchange="e => Zet(t, e, v => t.Reistarief = v)" /></label>
+                <label>Kilometer (€/km)<input class="r" value="@G(t.Kilometer)" @onchange="e => Zet(t, e, v => t.Kilometer = v)" /></label>
+                <label>Overwerk (%)<input class="r" value="@G(t.OverwerkBasis)" @onchange="e => Zet(t, e, v => t.OverwerkBasis = v)" /></label>
+                <label>Overwerk zondag (%)<input class="r" value="@G(t.OverwerkZon)" @onchange="e => Zet(t, e, v => t.OverwerkZon = v)" /></label>
+                <label>Buitenland (%)<input class="r" value="@G(t.Buitenland)" @onchange="e => Zet(t, e, v => t.Buitenland = v)" /></label>
+                <label>Betalingstermijn (dagen)<input class="r" value="@t.Betalingstermijn" @onchange="e => ZetTermijn(t, e)" /></label>
+                <label>Toeslag uren (%)<input class="r" value="@G(t.ToeslagUren)" @onchange="e => Zet(t, e, v => t.ToeslagUren = v)" /></label>
+                <label>Toeslag onkosten (%)<input class="r" value="@G(t.ToeslagExpenses)" @onchange="e => Zet(t, e, v => t.ToeslagExpenses = v)" /></label>
+                <label>Toeslag materiaal (%)<input class="r" value="@G(t.ToeslagMateriaal)" @onchange="e => Zet(t, e, v => t.ToeslagMateriaal = v)" /></label>
+                <label class="kt-breed">Opmerking<input value="@t.Opmerking" @onchange='e => { t.Opmerking = (string?)e.Value ?? ""; return Bewaar(t); }' /></label>
+            </div>
+        </section>
+    }
+    @if (!_tarieven.Any(t => _ookVerlopen || Lopend(t)))
+    {
+        <p class="uitleg">@(_tarieven.Count == 0 ? "Nog geen tariefafspraak met deze klant." : "Geen lopende tariefafspraak; vink Ook verlopen periodes aan om de oude te zien.")</p>
+    }
+}
+
+@code {
+    [Parameter] public int KlantId { get; set; }
+    [Parameter] public EventCallback OpGewijzigd { get; set; }
+
+    private static readonly System.Globalization.CultureInfo Nl = new("nl-NL");
+    private int _geladenVoor = -1;
+    private bool _geladen, _fout, _ookVerlopen;
+    private string? _melding;
+    private List<Tariefafspraak> _tarieven = new();
+
+    private static DateOnly Vandaag => DateOnly.FromDateTime(DateTime.Today);
+    private static bool Lopend(Tariefafspraak t) => t.Tot is null || t.Tot >= Vandaag;
+    private static bool Actueel(Tariefafspraak t) => t.IsActueel;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (KlantId == _geladenVoor) return;
+        _geladenVoor = KlantId;
+        _geladen = false; _melding = null;
+        await Laad();
+        _geladen = true;
+    }
+
+    private async Task Laad()
+    {
+        try { _tarieven = (await Repo.GetTariefafsprakenAsync(KlantId)).OrderByDescending(t => t.Van ?? DateOnly.MinValue).ToList(); }
+        catch (Exception ex) { Toon("Ophalen mislukt: " + ex.GetBaseException().Message, true); _tarieven = new(); }
+    }
+
+    private static string G(decimal? d) => d?.ToString("0.####", Nl) ?? "";
+    private static string Dat(DateOnly? d) => d?.ToString("yyyy-MM-dd") ?? "";
+    private static DateOnly? LeesDatum(ChangeEventArgs e)
+        => DateOnly.TryParse((string?)e.Value, System.Globalization.CultureInfo.InvariantCulture, out var d) ? d : null;
+    private void Toon(string tekst, bool fout) { _melding = tekst; _fout = fout; }
+
+    private Task Zet(Tariefafspraak t, ChangeEventArgs e, Action<decimal?> zet)
+    {
+        var tekst = ((string?)e.Value ?? "").Trim().Replace("%", "").Replace("€", "");
+        if (tekst.Length == 0) zet(null);
+        else if (Bedragen.Lees(tekst) is decimal v) zet(v);
+        else { Toon("Vul een getal in, bijvoorbeeld 105 of 0,65.", true); return Task.CompletedTask; }
+        return Bewaar(t);
+    }
+
+    private Task ZetTermijn(Tariefafspraak t, ChangeEventArgs e)
+    {
+        var tekst = ((string?)e.Value ?? "").Trim();
+        if (tekst.Length == 0) t.Betalingstermijn = null;
+        else if (int.TryParse(tekst, out var d) && d is >= 0 and <= 365) t.Betalingstermijn = d;
+        else { Toon("De betalingstermijn is een aantal dagen, bijvoorbeeld 30.", true); return Task.CompletedTask; }
+        return Bewaar(t);
+    }
+
+    private async Task Bewaar(Tariefafspraak t)
+    {
+        if (t.Van is { } van && t.Tot is { } tot && tot < van) { Toon("Geldig tot ligt voor geldig van.", true); return; }
+        try
+        {
+            t.Id = await Repo.BewaarTariefafspraakAsync(t, Ik.WerknemerId);
+            Toon("Opgeslagen.", false);
+            await OpGewijzigd.InvokeAsync();
+        }
+        catch (Exception ex) { Toon("Opslaan mislukt: " + ex.GetBaseException().Message, true); }
+    }
+
+    /// <summary>Een nieuwe periode: de waarden van de laatste, ingaand de dag na het einde daarvan (anders vandaag), tot het einde van dat jaar.</summary>
+    private async Task NieuwePeriode()
+    {
+        var laatste = _tarieven.OrderByDescending(t => t.Tot ?? DateOnly.MaxValue).FirstOrDefault();
+        var van = laatste?.Tot is DateOnly lt && lt >= Vandaag ? lt.AddDays(1) : Vandaag;
+        var nieuw = new Tariefafspraak
+        {
+            RelatieId = KlantId, Van = van, Tot = new DateOnly(van.Year, 12, 31),
+            ContactpersoonId = laatste?.ContactpersoonId, FunctieId = laatste?.FunctieId,
+            Basistarief = laatste?.Basistarief, LaagTarief = laatste?.LaagTarief, MinimumTarief = laatste?.MinimumTarief,
+            Reistarief = laatste?.Reistarief, Kilometer = laatste?.Kilometer, OverwerkBasis = laatste?.OverwerkBasis,
+            OverwerkZon = laatste?.OverwerkZon, Buitenland = laatste?.Buitenland, Betalingstermijn = laatste?.Betalingstermijn,
+            ToeslagUren = laatste?.ToeslagUren, ToeslagExpenses = laatste?.ToeslagExpenses, ToeslagMateriaal = laatste?.ToeslagMateriaal,
+        };
+        await Bewaar(nieuw);
+        if (nieuw.Id != 0) { _tarieven.Insert(0, nieuw); Toon($"Nieuwe periode vanaf {van:d-M-yyyy}" + (laatste is null ? "." : ", met de waarden van de vorige."), false); }
+    }
+
+    private async Task Verwijder(Tariefafspraak t)
+    {
+        bool ja;
+        try { ja = await JS.InvokeAsync<bool>("mdeBevestig", $"De tariefafspraak {t.Van:d-M-yyyy} t/m {(t.Tot?.ToString("d-M-yyyy") ?? "onbeperkt")} verwijderen? Projecten en de uren-import gebruiken hem dan ook niet meer."); }
+        catch { ja = false; }
+        if (!ja) return;
+        try
+        {
+            await Repo.VerwijderTariefafspraakAsync(t.Id);
+            _tarieven.Remove(t);
+            Toon("Periode verwijderd.", false);
+            await OpGewijzigd.InvokeAsync();
+        }
+        catch (Exception ex) { Toon("Verwijderen mislukt: " + ex.GetBaseException().Message, true); }
+    }
+}

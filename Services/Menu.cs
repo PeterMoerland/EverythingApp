@@ -74,7 +74,8 @@ public static class Menu
                 new MenuItem("Relaties (klanten en leveranciers)", "/relaties", Icoon: "building-2"),
                 new MenuItem("Bezoekverslagen", "/relaties/bezoekverslagen", Icoon: "notebook-pen"),
                 new MenuItem("Welkomstscherm hal", "/relaties/welkomstscherm", "Budgetverantwoordelijke", Icoon: "monitor"),
-                new MenuItem("Tariefafspraken", "/relaties/tarieven", Icoon: "handshake"),
+                // tarieven, marges en productprijzen per klant (9-12-2026; was de tegel Tariefafspraken zonder scherm)
+                new MenuItem("Prijsafspraken", "/relaties/prijsafspraken", "Verkoop", Icoon: "handshake"),
                 new MenuItem("Geheimhoudingsovereenkomsten", "/relaties/nda", Icoon: "file-lock"))),
 
         new("projecten", "Projecten", "folder",

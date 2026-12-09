@@ -115,10 +115,11 @@
                             <button class="@("Bezoeken" == _tab ? "actief" : "")"
                                     @onclick="KiesBezoeken">Bezoeken@(_bezoekenGeladen ? $" ({_bezoeken.Count})" : "")</button>
                         }
-                        @if (Prijsafspraken.Beschikbaar)
+                        @* Prijsafspraken staan sinds 9-12-2026 op een eigen scherm (Relaties ▸ Prijsafspraken); dit opent het met deze klant *@
+                        @if (Prijsafspraken.Beschikbaar && (Ik.MagVerkoop || Ik.Mag("Artikelbeheer")))
                         {
-                            <button class="@("Prijsafspraken" == _tab ? "actief" : "")" title="Marge en afgesproken prijzen van deze klant"
-                                    @onclick='() => _tab = "Prijsafspraken"'>Prijsafspraken</button>
+                            <button title="Tarieven, marge en productprijzen van deze klant (scherm Prijsafspraken)"
+                                    @onclick='() => Nav.NavigateTo($"relaties/prijsafspraken?klant={_gekozenId}&naam={Uri.EscapeDataString(_gekozenNaam ?? "")}")'>Prijsafspraken ↗</button>
                         }
                     </div>
 
@@ -391,10 +392,6 @@
                                 </tbody>
                             </table>
                         }
-                    }
-                    else if (_tab == "Prijsafspraken")
-                    {
-                        <KlantPrijsafspraken KlantId="_gekozenId.Value" KlantNaam="@(_gekozenNaam ?? "")" />
                     }
                     else if (_tab == "Documenten")
                     {

@@ -5179,6 +5179,23 @@ html[data-thema="donker"] .ib-impchip.anders { color: #f0b860; }
 .pa-tabel .pa-tekst { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 9rem; }
 .pa-tabel .pa-tekst.pa-oms { max-width: 17.5rem; }
 .pa-tabel .pa-foto .best-mini { display: block; }
+/* scherm Prijsafspraken (9-12-2026) */
+.wn-naam.pa-klant { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; height: auto; padding-top: .3rem; padding-bottom: .3rem; }
+.pa-klant .pa-tellers { color: #6b7480; font-size: .78em; white-space: normal; text-align: left; }
+.wn-naam.pa-klant.actief .pa-tellers { color: inherit; opacity: .85; }
+.pa-toevoegen { display: flex; flex-direction: column; gap: .3rem; margin-top: .4rem; }
+.kt-kaart { border: 1px solid #c9d1d9; border-radius: 6px; padding: .5rem .7rem .7rem; margin: .6rem 0; max-width: 72rem; }
+.kt-kaart.kt-nu { border-left: 4px solid #1e8c35; }
+.kt-kaart.kt-verlopen { opacity: .7; }
+.kt-kop { display: flex; align-items: center; gap: .6rem; margin-bottom: .4rem; }
+.kt-stand { color: #6b7480; font-size: .85em; }
+.kt-velden { display: grid; grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); gap: .5rem .8rem; }
+.kt-velden label { display: flex; flex-direction: column; gap: .15rem; font-size: .85em; color: #5b6570; }
+.kt-velden input { width: 100%; box-sizing: border-box; color: inherit; font-size: 1.05em; }
+.kt-velden input.r { text-align: right; }
+.kt-velden .kt-breed { grid-column: 1 / -1; }
+html[data-thema="donker"] .kt-kaart { border-color: var(--d3); }
+html[data-thema="donker"] .pa-klant .pa-tellers, html[data-thema="donker"] .kt-velden label, html[data-thema="donker"] .kt-stand { color: var(--dt2); }
 .pa-marges th, .pa-marges th.r, .pa-tabel th, .pa-tabel th.r { text-align: center; }
 .pa-marges tr.pa-nu td { background: var(--selected); }
 .pa-oud { color: #b35c00; font-weight: 600; }

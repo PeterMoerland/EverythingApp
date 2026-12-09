@@ -7,6 +7,7 @@ Opbouw van een regel: `- **Onderdeel** — Nieuw/Verbeterd/Opgelost: wat er vera
 
 ## 9-12-2026
 
+- **Relaties** — Nieuw: scherm Prijsafspraken (de tegel heette Tariefafspraken en deed niets): links de klanten waarmee iets is afgesproken, met tellers en ＋ Klant; rechts per klant de tabbladen Producten, Marges en Tarieven (de tariefafspraken uit Access, nu ook in de app te wijzigen). Het tabblad bij Relaties is vervangen door een knop Prijsafspraken ↗. Alleen voor Verkoop, Artikelbeheer en Directie (verzoek van Peter).
 - **Relaties** — Verbeterd: bij Prijsafspraken een miniatuur per artikel (groot bij aanwijzen), de kolomkoppen gecentreerd en de kolom Omschrijving breder (verzoek van Peter).
 - **Calculaties** — Verbeterd: ook bij Artikelen plakken… krijgen artikelen met een prijsafspraak met de klant een eigen opslag, zodat de verkoopprijs de afgesproken prijs is; in de lijst om na te kijken staat "afspraak € …" (verzoek van Peter).
 - **Verkooporders** — Nieuw: een artikel op een verkooporder krijgt de prijs voor de klant: de prijsafspraak, anders de inkoop met overhead en de marge van de klant, anders de algemene toeslag (verzoek van Peter).

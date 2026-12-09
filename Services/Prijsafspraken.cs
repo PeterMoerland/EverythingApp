@@ -82,6 +82,13 @@ public sealed record KlantPrijs(
 
 public enum KlantPrijsBron { Afspraak, KlantMarge, Algemeen }
 
+/// <summary>Een klant in de lijst van het scherm Prijsafspraken, met tellers voor wat er met hem is afgesproken.</summary>
+public sealed record KlantMetAfspraken(int Id, string Naam, int Producten, int Verouderd, decimal? MargeNu, int Tarieven, DateOnly? TariefTot, bool TariefOpen)
+{
+    /// <summary>Er loopt nog iets: producten, een marge van vandaag, of een tariefafspraak zonder einde of met een einde vanaf vandaag.</summary>
+    public bool Lopend => Producten > 0 || MargeNu is not null || TariefOpen || (TariefTot is DateOnly t && t >= Prijsafspraken.Vandaag);
+}
+
 /// <summary>
 /// Prijsafspraken met klanten (verzoek Peter, 9-12-2026): een marge per klant per periode (KlantMarges) en een lijst
 /// artikelen met een afgesproken prijs (KlantPrijsafspraken), script KlantPrijsafspraken_MariaDB.sql.
@@ -131,6 +138,47 @@ public class Prijsafspraken
     {
         var t = (s ?? "").Trim();
         return t.Length > max ? t[..max] : t;
+    }
+
+    // ============================================================
+    //  Klanten met afspraken (scherm Relaties ▸ Prijsafspraken, 9-12-2026)
+    // ============================================================
+
+    /// <summary>
+    /// Alle relaties met een tariefafspraak, een eigen marge of prijsafspraken, op naam, met tellers. Zonder de tabellen
+    /// KlantMarges/KlantPrijsafspraken alleen de tariefafspraken.
+    /// </summary>
+    public async Task<List<KlantMetAfspraken>> KlantenMetAfsprakenAsync()
+    {
+        var lijst = new List<KlantMetAfspraken>();
+        var nieuw = await TabellenAanwezigAsync();
+        await using var cn = await OpenAsync();
+        var sql =
+            "SELECT r.`id_supplier`, COALESCE(r.`name`, ''), " +
+            (nieuw
+                ? "  (SELECT COUNT(*) FROM `KlantPrijsafspraken` p WHERE p.`RelatieID` = r.`id_supplier` AND (p.`GeldigTot` IS NULL OR p.`GeldigTot` >= CURDATE())), " +
+                  "  (SELECT COUNT(*) FROM `KlantPrijsafspraken` p JOIN `Artikelen` a ON a.`ArtikelID` = p.`ArtikelID` " +
+                  "    WHERE p.`RelatieID` = r.`id_supplier` AND (p.`GeldigTot` IS NULL OR p.`GeldigTot` >= CURDATE()) " +
+                  "      AND COALESCE(a.`VastgesteldeKostprijs`, 0) > p.`InkoopBijAfspraak` + 0.001), " +
+                  "  (SELECT m.`MargePercentage` FROM `KlantMarges` m WHERE m.`RelatieID` = r.`id_supplier` " +
+                  "    AND (m.`GeldigVan` IS NULL OR m.`GeldigVan` <= CURDATE()) AND (m.`GeldigTot` IS NULL OR m.`GeldigTot` >= CURDATE()) " +
+                  "    ORDER BY m.`GeldigVan` DESC, m.`KlantMargeID` DESC LIMIT 1), "
+                : "  0, 0, NULL, ") +
+            "  (SELECT COUNT(*) FROM `Tariefafspraken` t WHERE t.`Relation-id` = r.`id_supplier`), " +
+            "  (SELECT MAX(t.`Geldigheid stop`) FROM `Tariefafspraken` t WHERE t.`Relation-id` = r.`id_supplier`), " +
+            "  (SELECT COUNT(*) FROM `Tariefafspraken` t WHERE t.`Relation-id` = r.`id_supplier` AND t.`Geldigheid stop` IS NULL) " +
+            "  FROM `Relations` r " +
+            " WHERE r.`id_supplier` IN (SELECT `Relation-id` FROM `Tariefafspraken` WHERE `Relation-id` IS NOT NULL" +
+            (nieuw ? " UNION SELECT `RelatieID` FROM `KlantPrijsafspraken` UNION SELECT `RelatieID` FROM `KlantMarges`" : "") + ") " +
+            " ORDER BY r.`name`";
+        await using var cmd = new MySqlCommand(sql, cn);
+        await using var r = await cmd.ExecuteReaderAsync();
+        while (await r.ReadAsync())
+            lijst.Add(new KlantMetAfspraken(r.GetInt32(0), r.GetString(1), Convert.ToInt32(r.GetValue(2)), Convert.ToInt32(r.GetValue(3)),
+                                            r.IsDBNull(4) ? null : Convert.ToDecimal(r.GetValue(4)), Convert.ToInt32(r.GetValue(5)),
+                                            r.IsDBNull(6) ? null : DateOnly.FromDateTime(Convert.ToDateTime(r.GetValue(6))),
+                                            Convert.ToInt32(r.GetValue(7)) > 0));
+        return lijst;
     }
 
     // ============================================================

@@ -1,0 +1,214 @@
+@page "/relaties/prijsafspraken"
+@page "/relaties/tarieven"
+@using Microsoft.AspNetCore.WebUtilities
+@inject Prijsafspraken Svc
+@inject IProjectRepository Projecten
+@inject HuidigeGebruiker Ik
+@inject NavigationManager Nav
+
+@* Prijsafspraken (verzoek Peter, 9-12-2026): alles wat met een klant is afgesproken op één plek. Links de klanten met
+   een tariefafspraak, een eigen marge of prijsafspraken (met tellers), met ＋ Klant een nieuwe uit Relaties; rechts per
+   klant de tabbladen Tarieven (Components/KlantTarieven), Marges en Producten (Components/KlantPrijsafspraken).
+   Alleen voor Verkoop, Artikelbeheer en Directie. Het oude adres /relaties/tarieven (de tegel Tariefafspraken) komt
+   hier ook uit. Een toegevoegde klant zonder afspraak blijft alleen in de lijst zolang je op dit scherm bent. *@
+
+<PageTitle>Prijsafspraken — MDE</PageTitle>
+
+<div class="page">
+    <header class="topbar">
+        <h1>Prijsafspraken@(Gekozen is { } gk ? " · " + gk.Naam : "")</h1>
+        <span class="weeklabel">tarieven, marges en productprijzen per klant</span>
+    </header>
+
+    @if (!Svc.Beschikbaar)
+    {
+        <section class="module-placeholder"><p>Dit scherm werkt alleen met de live database.</p></section>
+    }
+    else if (!_geladen)
+    {
+        <p class="uitleg">Laden…</p>
+    }
+    else if (!Mag)
+    {
+        <section class="module-placeholder">
+            <p><b>Geen toegang.</b></p>
+            <p>Prijsafspraken zijn voor Verkoop, Artikelbeheer en Directie. De prijs voor een klant zie je bij een artikel met de knop Prijs voor klant….</p>
+        </section>
+    }
+    else
+    {
+        @if (_melding is not null)
+        {
+            <div class="melding @(_fout ? "fout" : "ok")" @onclick="() => _melding = null">@_melding</div>
+        }
+        <div class="wn-scherm">
+            <aside class="wn-lijst">
+                <div class="wn-filters">
+                    <input data-zoeklijst placeholder="Zoek een klant…" value="@_zoek" @oninput="e => _zoek = (string?)e.Value ?? string.Empty" />
+                    <label class="vink"><input type="checkbox" checked="@_ookVerlopen" @onchange="e => _ookVerlopen = e.Value is true" /> Ook klanten met alleen verlopen afspraken</label>
+                    <div class="btngroup">
+                        <button class="klein" @onclick="OpenToevoegen">＋ Klant</button>
+                    </div>
+                    @if (_toevoegen)
+                    {
+                        <div class="pa-toevoegen">
+                            <label>Klant uit Relaties</label>
+                            <ZoekKeuze Waarde="" Opties="_alleKlanten" OpGekozen="KlantToegevoegd" />
+                            <button class="klein" @onclick="() => _toevoegen = false">Annuleren</button>
+                        </div>
+                    }
+                </div>
+                <div class="wn-namen">
+                    @foreach (var k in Zichtbaar())
+                    {
+                        var klant = k;
+                        <button class="wn-naam pa-klant @(klant.Id == _gekozenId ? "actief" : "")" @key="klant.Id" @onclick="() => Kies(klant.Id)">
+                            <span class="pa-klantnaam">@klant.Naam</span>
+                            <small class="pa-tellers">@Tellers(klant)</small>
+                        </button>
+                    }
+                    @if (!Zichtbaar().Any())
+                    {
+                        <div class="kiezer-info">@(_klanten.Count == 0 ? "Nog geen klanten met afspraken. Voeg er een toe met ＋ Klant." : "Niets gevonden.")</div>
+                    }
+                </div>
+            </aside>
+
+            <section class="wn-detail">
+                @if (Gekozen is not { } g)
+                {
+                    <div class="kiezer-info">Kies links een klant, of voeg er een toe met ＋ Klant.</div>
+                }
+                else
+                {
+                    <div class="wn-tabs">
+                        @foreach (var tab in Tabs)
+                        {
+                            var t = tab;
+                            <button class="@(t == _tab ? "actief" : "")" @onclick="() => _tab = t">@t@TabTeller(t, g)</button>
+                        }
+                        <span class="groei"></span>
+                        <a class="knopje" href="@($"relaties?id={g.Id}")" title="De relatie openen (adres, contactpersonen, documenten)">Relatie openen ↗</a>
+                    </div>
+                    @if (_tab == "Tarieven")
+                    {
+                        <KlantTarieven KlantId="g.Id" OpGewijzigd="VerversTellers" />
+                    }
+                    else if (_tab == "Marges")
+                    {
+                        <KlantPrijsafspraken KlantId="g.Id" KlantNaam="@g.Naam" Deel="marges" OpGewijzigd="VerversTellers" />
+                    }
+                    else
+                    {
+                        <KlantPrijsafspraken KlantId="g.Id" KlantNaam="@g.Naam" Deel="producten" OpGewijzigd="VerversTellers" />
+                    }
+                }
+            </section>
+        </div>
+    }
+</div>
+
+@code {
+    private static readonly string[] Tabs = { "Producten", "Marges", "Tarieven" };
+    private static readonly System.Globalization.CultureInfo Nl = new("nl-NL");
+
+    private bool _geladen, _fout, _ookVerlopen, _toevoegen;
+    private string? _melding;
+    private string _zoek = "", _tab = "Producten";
+    private int? _gekozenId;
+    private List<KlantMetAfspraken> _klanten = new();
+    /// <summary>Toegevoegd in deze sessie, nog zonder afspraak (blijft niet bewaard; besluit Peter 9-12-2026).</summary>
+    private readonly List<KlantMetAfspraken> _extra = new();
+    private List<Keuze> _alleKlanten = new();
+
+    private bool Mag => Ik.MagVerkoop || Ik.Mag("Artikelbeheer");
+
+    private KlantMetAfspraken? Gekozen => _klanten.Concat(_extra).FirstOrDefault(k => k.Id == _gekozenId);
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Ik.ZorgGeladenAsync();
+        if (Svc.Beschikbaar && Mag)
+        {
+            await LaadKlanten();
+            // ?klant=123 — vanuit Relaties (knop Prijsafspraken…)
+            var vraag = QueryHelpers.ParseQuery(new Uri(Nav.Uri).Query);
+            if (vraag.TryGetValue("klant", out var w) && int.TryParse(w, out var id))
+            {
+                if (_klanten.All(k => k.Id != id))
+                {
+                    var naam = vraag.TryGetValue("naam", out var n) ? n.ToString() : "";
+                    if (naam.Length == 0) { await LaadAlleKlanten(); naam = _alleKlanten.FirstOrDefault(k => k.Id == id)?.Naam ?? $"#{id}"; }
+                    _extra.Add(new KlantMetAfspraken(id, naam, 0, 0, null, 0, null, false));
+                }
+                _gekozenId = id;
+            }
+        }
+        _geladen = true;
+    }
+
+    private async Task LaadKlanten()
+    {
+        try
+        {
+            _klanten = await Svc.KlantenMetAfsprakenAsync();
+            _extra.RemoveAll(e => _klanten.Any(k => k.Id == e.Id));
+        }
+        catch (Exception ex) { _melding = "Ophalen mislukt: " + ex.GetBaseException().Message; _fout = true; }
+    }
+
+    private Task VerversTellers() => LaadKlanten();
+
+    private async Task LaadAlleKlanten()
+    {
+        if (_alleKlanten.Count > 0) return;
+        try { _alleKlanten = await Projecten.GetKlantenAsync(); } catch { _alleKlanten = new(); }
+    }
+
+    private IEnumerable<KlantMetAfspraken> Zichtbaar()
+    {
+        var woorden = _zoek.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        return _extra.Concat(_klanten.Where(k => _ookVerlopen || k.Lopend || k.Id == _gekozenId))
+                     .Where(k => woorden.All(w => k.Naam.Contains(w, StringComparison.OrdinalIgnoreCase)));
+    }
+
+    private static string Tellers(KlantMetAfspraken k)
+    {
+        var delen = new List<string>();
+        if (k.Producten > 0) delen.Add($"{k.Producten} product{(k.Producten == 1 ? "" : "en")}");
+        if (k.Verouderd > 0) delen.Add($"⚠ {k.Verouderd} verouderd");
+        if (k.MargeNu is decimal m) delen.Add($"marge {ToeslagOpbouw.Procent(m)}");
+        if (k.TariefOpen) delen.Add("tarief lopend");
+        else if (k.TariefTot is DateOnly t) delen.Add(t >= Prijsafspraken.Vandaag ? $"tarief t/m {t:d-M-yyyy}" : $"tarief verlopen {t:d-M-yyyy}");
+        return delen.Count == 0 ? "nog geen afspraken" : string.Join(" · ", delen);
+    }
+
+    private static string TabTeller(string tab, KlantMetAfspraken k) => tab switch
+    {
+        "Producten" => k.Producten > 0 ? $" ({k.Producten})" : "",
+        "Marges" => k.MargeNu is decimal m ? $" ({ToeslagOpbouw.Procent(m)})" : "",
+        _ => k.Tarieven > 0 ? $" ({k.Tarieven})" : "",
+    };
+
+    private void Kies(int id) { _gekozenId = id; _toevoegen = false; }
+
+    private async Task OpenToevoegen()
+    {
+        await LaadAlleKlanten();
+        _toevoegen = true;
+    }
+
+    private void KlantToegevoegd(string waarde)
+    {
+        _toevoegen = false;
+        if (!int.TryParse(waarde, out var id)) return;
+        if (_klanten.Concat(_extra).All(k => k.Id != id))
+        {
+            var naam = _alleKlanten.FirstOrDefault(k => k.Id == id)?.Naam ?? $"#{id}";
+            _extra.Insert(0, new KlantMetAfspraken(id, naam, 0, 0, null, 0, null, false));
+            _melding = $"{naam} staat in de lijst. Leg een product, marge of tarief vast, anders verdwijnt hij weer als je het scherm verlaat.";
+            _fout = false;
+        }
+        _gekozenId = id;
+    }
+}
