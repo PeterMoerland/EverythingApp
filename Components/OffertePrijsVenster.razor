@@ -1,8 +1,11 @@
 @* Prijs van een materiaalregel berekenen (Access: OfferteMateriaalSpecialeprijs en -NoMDE).
    Met artikel: Standaard (inkoop × (1 + opslag)), Bruto (brutoprijs leverancier) of Vast (verkoopprijs project).
    Zonder artikel: Standaard (kostprijs × (1 + opslag)) of Vast. De klantkorting telt één keer: hij komt
-   alleen in het regeltotaal, niet ook in de prijs (besluit gebruiker; Access deed beide bij Standaard/Vast). *@
+   alleen in het regeltotaal, niet ook in de prijs (besluit gebruiker; Access deed beide bij Standaard/Vast).
+   Met een klant (9-12-2026): Vast = de prijsafspraak met de klant als die er is, en Standaard rekent met overhead +
+   de marge van de klant (Services/Prijsafspraken.cs). *@
 @inject IOfferteRepository Repo
+@inject Prijsafspraken Klantprijzen
 @inject IJSRuntime JS
 
 @if (Regel is not null)
@@ -30,6 +33,17 @@
                         }
                     </div>
 
+                    @if (_klant is { } kp)
+                    {
+                        <p class="uitleg">
+                            Prijs voor deze klant: <b>@Geld(kp.Prijs)</b> (@kp.BronTekst@(kp.Afspraak?.Tot is DateOnly t ? $", geldig t/m {t:d-M-yyyy}" : "")).
+                            @(kp.Afspraak is not null ? "Vast gebruikt de afgesproken prijs." : "Standaard rekent met de opslag voor deze klant.")
+                        </p>
+                        @if (kp.Afspraak?.Verouderd == true)
+                        {
+                            <p class="melding fout">Let op: de inkoop is gestegen sinds de prijsafspraak met deze klant.</p>
+                        }
+                    }
                     <table class="kiezer-tabel of-prijstabel">
                         @if (_info is not null)
                         {
@@ -57,7 +71,7 @@
                             </td>
                         </tr>
                         <tr class="@(_methode == OffertePrijs.Vast ? "of-bron" : "")">
-                            <td>Vaste prijs @(_info is not null ? "(verkoopprijs project)" : "")</td>
+                            <td>Vaste prijs @(_info is null ? "" : _klant?.Afspraak is not null ? "(prijsafspraak met de klant)" : "(verkoopprijs project)")</td>
                             <td class="r">
                                 @if (_info is not null) { @Geld(_vast) }
                                 else { <input class="r" value="@Getal(_vast, 2)" @onchange="e => Lees(e, v => _vast = v)" /> }
@@ -109,6 +123,8 @@
     private OfferteMateriaalRegel? _geladenVoor;
     private bool _laden = true;
     private OffertePrijsInfo? _info;
+    /// <summary>De prijs voor de klant van de offerte (afspraak of marge van de klant); null zonder klant of artikel.</summary>
+    private KlantPrijs? _klant;
     private List<(decimal Korting, string Omschrijving)> _klantkortingen = new();
     private decimal _standaardOpslag = 0.43m;
     private int _methode;
@@ -130,12 +146,23 @@
             _standaardOpslag = await Repo.StandaardOpslagAsync();
             _klantkortingen = KlantId is int k ? await Repo.KlantkortingenAsync(k) : new();
             _info = Regel.ArtikelId is int a ? await Repo.PrijsInfoAsync(a) : null;
+            _klant = null;
+            if (_info is not null && KlantId is int klant && Regel.ArtikelId is int art)
+            {
+                try { _klant = (await Klantprijzen.PrijzenVoorKlantAsync(klant, new[] { art }))[art]; } catch { _klant = null; }
+            }
             _korting = Regel.Korting;
             if (_info is not null)
             {
                 _methode = Regel.Methode is >= 0 and <= 2 ? Regel.Methode : OffertePrijs.Standaard;
                 _inkoop = _info.Inkoop;
                 _vast = _info.VastePrijs;
+                // met een klant: Vast = de afgesproken prijs, de standaardopslag = overhead + marge van de klant
+                if (_klant is { } kp)
+                {
+                    if (kp.Afspraak is not null) _vast = kp.Afspraak.Prijs;
+                    _standaardOpslag = Prijsafspraken.OpslagFractie(kp);
+                }
                 _opslag = _standaardOpslag;          // Access: opslag bij een artikel wordt niet bewaard
             }
             else

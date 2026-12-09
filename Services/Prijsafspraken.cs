@@ -324,6 +324,50 @@ public class Prijsafspraken
     }
 
     /// <summary>
+    /// De prijs voor de klant van een reeks artikelen in één keer (offertes, 9-12-2026): de opbouw, de marge van de klant
+    /// en zijn afspraken één keer lezen, de kostprijzen in één vraag.
+    /// </summary>
+    public async Task<Dictionary<int, KlantPrijs>> PrijzenVoorKlantAsync(int klantId, IEnumerable<int> artikelIds, DateOnly? dag = null)
+    {
+        var d = dag ?? Vandaag;
+        var ids = artikelIds.Distinct().ToList();
+        var uit = new Dictionary<int, KlantPrijs>();
+        if (ids.Count == 0) return uit;
+        await using var cn = await OpenAsync();
+        var opbouw = await ToeslagOpbouw.LeesAsync(cn);
+        var kost = new Dictionary<int, decimal>();
+        await using (var k = new MySqlCommand(
+            $"SELECT `ArtikelID`, COALESCE(`VastgesteldeKostprijs`, 0) FROM `Artikelen` WHERE `ArtikelID` IN ({string.Join(",", ids)})", cn))
+        await using (var r = await k.ExecuteReaderAsync())
+            while (await r.ReadAsync()) kost[r.GetInt32(0)] = Math.Round(Convert.ToDecimal(r.GetValue(1)), 4);
+
+        KlantMarge? marge = null;
+        var afspraken = new List<Prijsafspraak>();
+        if (await TabellenAanwezigAsync())
+        {
+            marge = MargeOp(await MargesAsync(klantId), d);
+            afspraken = await AfsprakenVanKlantAsync(klantId);
+        }
+        var margePct = marge?.Marge ?? opbouw.Marge ?? 0;
+        foreach (var id in ids)
+        {
+            var kp = kost.TryGetValue(id, out var kk) ? kk : 0;
+            var afspraak = AfspraakOp(afspraken.Where(a => a.ArtikelId == id), d);
+            var berekend = Bereken(kp, opbouw, marge?.Marge);
+            var bron = afspraak is not null ? KlantPrijsBron.Afspraak : marge is not null ? KlantPrijsBron.KlantMarge : KlantPrijsBron.Algemeen;
+            uit[id] = new KlantPrijs(afspraak?.Prijs ?? berekend, bron, afspraak, kp, berekend, opbouw.Overhead, margePct, marge, opbouw);
+        }
+        return uit;
+    }
+
+    /// <summary>
+    /// De opslag op de kostprijs voor deze klant als fractie (0,586 = 58,6 %): overhead en de marge van de klant
+    /// gestapeld; zonder eigen marge de algemene toeslag. Voor de methode Standaard in offertes.
+    /// </summary>
+    public static decimal OpslagFractie(KlantPrijs kp)
+        => kp.KlantMarge is { } m ? (1 + (kp.Overhead ?? 0) / 100m) * (1 + m.Marge / 100m) - 1 : kp.Opbouw.Totaal / 100m;
+
+    /// <summary>
     /// Voorstel voor "geldig tot" van een nieuwe afspraak: het einde van de tariefafspraak van de klant die vandaag
     /// geldt, anders het einde van de klantmarge; anders leeg (onbeperkt).
     /// </summary>

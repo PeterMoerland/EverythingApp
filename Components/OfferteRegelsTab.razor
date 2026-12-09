@@ -2,6 +2,7 @@
    Zoals de Access-subformulieren wordt elke wijziging aan een regel meteen opgeslagen; daarna ververst de
    ouder de totalen (Gewijzigd). Artikel zoeken en de prijsdialoog volgen in fase 3. *@
 @inject IOfferteRepository Repo
+@inject Prijsafspraken Klantprijzen
 @inject IJSRuntime JS
 @inject HuidigeGebruiker Ik
 
@@ -185,7 +186,7 @@ else if (Tab == "Materiaal")
     <NieuwArtikelVenster Open="@(_koppelRegel is not null && _nieuwOpen)" Code="@(_koppelRegel?.ArtikelNr ?? "")" Omschrijving="@(_koppelRegel?.Omschrijving ?? "")"
                          Prijs="_koppelRegel?.InkoopNonMde" Uitleg="Het nieuwe artikel wordt aan deze offerteregel gekoppeld; de aangeboden prijs blijft zoals hij is."
                          OpKlaar="NieuwArtikelKlaar" />
-    <OffertePrijsControle Open="_controleOpen" OfferteId="OfferteId" Regels="_r.Materiaal" Bewerkbaar="Bewerkbaar" Sluiten="ControleGesloten" />
+    <OffertePrijsControle Open="_controleOpen" OfferteId="OfferteId" KlantId="KlantId" Regels="_r.Materiaal" Bewerkbaar="Bewerkbaar" Sluiten="ControleGesloten" />
 }
 else if (Tab == "Overigen")
 {
@@ -417,12 +418,29 @@ else if (Tab == "Tarieven")
         regel.InkoopNonMde = null;
         regel.ToeslagNonMde = null;
         regel.Kostprijs = keuze.Inkoop;
+        // de prijs voor de klant van deze offerte (9-12-2026): prijsafspraak, anders de marge van de klant, anders algemeen
+        string? klantBron = null;
+        if (KlantId is int klant)
+        {
+            try
+            {
+                var kp = (await Klantprijzen.PrijzenVoorKlantAsync(klant, new[] { keuze.Id }))[keuze.Id];
+                if (kp.Prijs > 0)
+                {
+                    regel.Prijs = Math.Round(kp.Prijs, 2);
+                    regel.Methode = kp.Afspraak is not null ? OffertePrijs.Vast : OffertePrijs.Standaard;
+                    klantBron = kp.BronTekst + (kp.Afspraak?.Verouderd == true ? " — let op: de inkoop is gestegen sinds de afspraak" : "");
+                }
+            }
+            catch { /* dan de verkoopprijs project, zoals voorheen */ }
+        }
         await Bewaar(async () =>
         {
             await Repo.BewaarMateriaalAsync(OfferteId, regel);
             if (_zoekRegel is null) _r.Materiaal.Add(regel);
         });
-        if (keuze.Verkoop == 0) Toon($"{keuze.Code} heeft geen verkoopprijs project; bereken de prijs met €.", true);
+        if (klantBron is not null) Toon($"{keuze.Code}: {Math.Round(regel.Prijs, 2).ToString("C2", new System.Globalization.CultureInfo("nl-NL"))}, {klantBron}.", klantBron.Contains("let op"));
+        else if (keuze.Verkoop == 0) Toon($"{keuze.Code} heeft geen verkoopprijs project; bereken de prijs met €.", true);
     }
 
     // ---- een vrije regel alsnog aan een artikel hangen (ovaal met vraagteken) ----

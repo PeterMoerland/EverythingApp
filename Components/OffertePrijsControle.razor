@@ -5,8 +5,11 @@
    precies inkoop × (1 + opslag) (berekend met €), dan telt dat als gelijk; zonder verkoopprijs project wordt daarmee
    vergeleken. De klantkorting van de regel blijft zoals hij is.
    Bovenaan kies je welke groep je ziet: wijkt af, gelijk, zonder prijs bij het artikel, vrije regels, of alles
-   (wens Peter 7-12-2026, vooral om de artikelen zonder prijs te kunnen zien). Bijwerken kan alleen wat afwijkt. *@
+   (wens Peter 7-12-2026, vooral om de artikelen zonder prijs te kunnen zien). Bijwerken kan alleen wat afwijkt.
+   Met een klant (9-12-2026) is de vergelijking de prijs voor die klant: de prijsafspraak, anders kostprijs × overhead ×
+   marge van de klant (Services/Prijsafspraken.cs); Bruto blijft de brutoprijs van de leverancier. *@
 @inject IOfferteRepository Repo
+@inject Prijsafspraken Klantprijzen
 @inject InventorBoom Boom
 
 @if (Open)
@@ -149,6 +152,8 @@
 @code {
     [Parameter] public bool Open { get; set; }
     [Parameter] public int OfferteId { get; set; }
+    /// <summary>De klant van de offerte: dan wordt vergeleken met de prijs voor die klant (afspraak of marge van de klant).</summary>
+    [Parameter] public int? KlantId { get; set; }
     /// <summary>De materiaalregels van de offerte; bij bijwerken wordt de prijs (en de kostprijs voor het winstoverzicht) in de regel gezet.</summary>
     [Parameter] public IReadOnlyList<OfferteMateriaalRegel> Regels { get; set; } = Array.Empty<OfferteMateriaalRegel>();
     [Parameter] public bool Bewerkbaar { get; set; }
@@ -208,7 +213,10 @@
             var ids = Regels.Where(r => r.ArtikelId is not null).Select(r => r.ArtikelId!.Value).Distinct().ToList();
             var gelezen = await Task.WhenAll(ids.Select(id => Repo.PrijsInfoAsync(id)));
             var info = ids.Zip(gelezen).Where(x => x.Second is not null).ToDictionary(x => x.First, x => x.Second!);
-            _rijen = Regels.Select(r => Beoordeel(r, info, opslag)).ToList();
+            var klant = new Dictionary<int, KlantPrijs>();
+            if (KlantId is int k)
+                try { klant = await Klantprijzen.PrijzenVoorKlantAsync(k, ids); } catch { klant = new(); }
+            _rijen = Regels.Select(r => Beoordeel(r, info, opslag, klant)).ToList();
         }
         catch (Exception ex) { _fout = "De prijzen ophalen mislukt: " + ex.Message; }
         finally { _laden = false; }
@@ -216,10 +224,23 @@
         if (_fout is null && Afwijkingen.Count == 0) _filter = _rijen.Any(r => r.Soort == ZonderPrijs) ? ZonderPrijs : Alles;
     }
 
-    private static Rij Beoordeel(OfferteMateriaalRegel r, Dictionary<int, OffertePrijsInfo> info, decimal opslag)
+    private static Rij Beoordeel(OfferteMateriaalRegel r, Dictionary<int, OffertePrijsInfo> info, decimal opslag, Dictionary<int, KlantPrijs> klant)
     {
         if (r.ArtikelId is not int id) return new Rij { Regel = r, Soort = Vrij, Bron = "vrije regel, geen artikel" };
         if (!info.TryGetValue(id, out var i)) return new Rij { Regel = r, Soort = ZonderPrijs, Bron = "artikel niet gevonden" };
+        // met een klant (9-12-2026): Vast = de afgesproken prijs, Standaard = de prijs voor de klant; zonder bruikbare klantprijs zoals voorheen
+        if (klant.TryGetValue(id, out var kp) && kp.Prijs > 0 && r.Methode != OffertePrijs.Bruto)
+        {
+            var kOpslag = Prijsafspraken.OpslagFractie(kp);
+            var kBerekend = OffertePrijs.Prijs(OffertePrijs.Standaard, i.Inkoop, kOpslag, 0, 0);
+            var (kNieuw, kBron) = r.Methode == OffertePrijs.Vast && kp.Afspraak is null
+                ? (Math.Round(i.VastePrijs, 2), "verkoopprijs project")
+                : r.Methode == OffertePrijs.Standaard && kBerekend != 0 && r.Prijs == kBerekend
+                    ? (kBerekend, "inkoop + opslag voor deze klant")
+                    : (Math.Round(kp.Prijs, 2), kp.BronTekst + (kp.Afspraak?.Verouderd == true ? " (inkoop gestegen sinds de afspraak)" : ""));
+            if (kNieuw != 0)
+                return new Rij { Regel = r, Soort = Math.Abs(kNieuw - r.Prijs) < 0.005m ? Gelijk : Afwijkt, Nieuw = kNieuw, Bron = kBron, Kostprijs = i.Kostprijs };
+        }
         var berekend = OffertePrijs.Prijs(OffertePrijs.Standaard, i.Inkoop, opslag, 0, 0);
         var project = Math.Round(i.VastePrijs, 2);
         var (nieuw, bron) = r.Methode switch
