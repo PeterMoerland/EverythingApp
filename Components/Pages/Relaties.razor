@@ -303,7 +303,7 @@
                         }
                         <table class="kiezer-tabel rek-tabel">
                             <thead>
-                                <tr><th style="width:5.5rem" class="c">Standaard</th><th style="width:17rem">IBAN</th><th style="width:9rem">BIC</th>
+                                <tr><th style="width:5.5rem" class="c">Standaard</th><th style="width:17rem" title="IBAN; voor een bank in een land zonder IBAN (bv. Hong Kong) het rekeningnummer, met de BIC erbij">IBAN / rekeningnr.</th><th style="width:9rem">BIC</th>
                                     <th>Omschrijving</th><th style="width:15rem">Herkomst</th><th style="width:2.5rem"></th></tr>
                             </thead>
                             <tbody>
@@ -394,7 +394,7 @@
                     }
                     else if (_tab == "Prijsafspraken")
                     {
-                        <KlantPrijsafspraken KlantId="_gekozenId.Value" />
+                        <KlantPrijsafspraken KlantId="_gekozenId.Value" KlantNaam="@(_gekozenNaam ?? "")" />
                     }
                     else if (_tab == "Documenten")
                     {

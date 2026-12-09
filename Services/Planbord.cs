@@ -50,7 +50,8 @@ public record PlanPersoon(int Id, string Voornaam, string Achternaam, bool InDie
 /// <param name="Kleur">Bij een balk de kleur (#rrggbb) uit Tom's Planner; bij een symbool het nummer van het symbool.</param>
 public record PlanItem(int Id, int RijId, bool Symbool, DateTime Start, DateTime? Einde, string Legenda, string Kleur, string Label, string Opmerking);
 
-/// <summary>Een afhankelijkheid: een lijn met pijltjes van de ene balk (of het ene symbool) naar de andere. Alleen een tekening.</summary>
+/// <summary>Een afhankelijkheid: een lijn met pijltjes van de ene balk (of het ene symbool) naar de andere. Schuift Van in de tijd,
+/// dan schuift Naar evenveel mee (PlanbordPagina, Opvolgers; punt Freek 9-12-2026).</summary>
 public record PlanAfh(int Id, int Van, int Naar);
 
 /// <summary>Een regel in de tab Planning van een project: een mijlpaal (symbool; <see cref="Einde"/> leeg) of een taak

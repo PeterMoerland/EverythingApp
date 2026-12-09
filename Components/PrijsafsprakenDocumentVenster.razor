@@ -1,0 +1,196 @@
+@* Het document met de prijsafspraken voor de klant (verzoek Peter, 9-12-2026): BV, taal, t.a.v. en datum kiezen,
+   de PDF bekijken, downloaden of bij de documenten van de relatie bewaren (filestore, StoreType relatie).
+   Opmaak en inhoud: Services/PrijsafsprakenPdfService.cs. KlantId null = dicht. *@
+@inject PrijsafsprakenPdfService Pdf
+@inject IVerkoopFactuurRepository Facturen
+@inject FilestoreService Filestore
+@inject HuidigeGebruiker Ik
+@inject IJSRuntime JS
+@implements IAsyncDisposable
+
+@if (KlantId is int klantId)
+{
+    <div class="cmdk-overlay midden" @onclick="Sluit">
+        <div class="factuurvenster" @onclick:stopPropagation>
+            <header class="bijlagekop">
+                <h2>Prijsafspraken voor @KlantNaam</h2>
+                <button class="klein" @onclick="Sluit">✕</button>
+            </header>
+
+            <div class="factuurvenster-inhoud">
+                @if (_melding is not null)
+                {
+                    <div class="melding @(_fout ? "fout" : "ok")" @onclick="() => _melding = null">@_melding</div>
+                }
+                @if (_bezig.Length > 0)
+                {
+                    <div class="factuur-lezen"><span class="draaier"></span><span class="factuur-lezen-tekst">@_bezig</span></div>
+                }
+
+                <div class="factuur-tweeluik">
+                    <div class="factuur-linkerkant">
+                        <div class="wn-velden een-kolom">
+                            <div class="wn-veld breed">
+                                <label>Namens</label>
+                                <select value="@(_bvId?.ToString() ?? "")" @onchange="BvGekozen">
+                                    @foreach (var bv in _bvs)
+                                    {
+                                        <option value="@bv.Id">@bv.Naam</option>
+                                    }
+                                </select>
+                            </div>
+                            <div class="wn-veld breed">
+                                <label>Taal</label>
+                                <select value="@(_engels ? "en" : "nl")" @onchange='e => { _engels = (string?)e.Value == "en"; return Maak(); }'>
+                                    <option value="nl">Nederlands</option>
+                                    <option value="en">Engels</option>
+                                </select>
+                            </div>
+                            <div class="wn-veld breed">
+                                <label>T.a.v.</label>
+                                <input value="@_tav" placeholder="contactpersoon (mag leeg)" @onchange='e => { _tav = (string?)e.Value ?? ""; return Maak(); }' />
+                            </div>
+                            <div class="wn-veld breed">
+                                <label>Geldend op</label>
+                                <input type="date" value="@_datum.ToString("yyyy-MM-dd")" @onchange="DatumGekozen" />
+                            </div>
+                            <div class="wn-veld breed">
+                                <label>Inhoud</label>
+                                <span class="alleen-lezen">@(_regels < 0 ? "—" : $"{_regels} artikel(en) met een afspraak die op deze datum geldt of later ingaat")</span>
+                            </div>
+                        </div>
+                        <p class="uitleg">
+                            Op het document staan alleen artikelcode, omschrijving, prijs en geldigheid; nooit inkoop of marge.
+                            Verouderde afspraken (inkoop gestegen) staan er ook op: werk ze eerst bij als dat nodig is.
+                        </p>
+                    </div>
+                    <div class="factuur-rechterkant">
+                        <div class="factuur-kijker">
+                            @if (_url.Length > 0)
+                            {
+                                <iframe src="@_url" title="@_naam"></iframe>
+                            }
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="bijlagevoet">
+                <button class="klein" @onclick="Sluit">Sluiten</button>
+                @if (_url.Length > 0)
+                {
+                    <a class="knopje" href="@_url" download="@_naam">⬇ Downloaden</a>
+                }
+                <button class="primair" disabled="@(_pdf is null || _bezig.Length > 0 || _bewaard)" @onclick="Bewaar"
+                        title="De PDF bij de documenten van deze relatie zetten, zodat je later ziet wat er is verstuurd">
+                    @(_bewaard ? "✓ Bewaard bij Documenten" : "Bewaren bij Documenten")
+                </button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public int? KlantId { get; set; }
+    [Parameter] public string KlantNaam { get; set; } = "";
+    [Parameter] public EventCallback<bool> OpGesloten { get; set; }
+
+    private int? _geladenVoor;
+    private List<Administratie> _bvs = new();
+    private int? _bvId;
+    private bool _engels, _bewaard, _fout;
+    private string _tav = "", _bezig = "", _url = "", _naam = "";
+    private string? _melding;
+    private DateOnly _datum = Prijsafspraken.Vandaag;
+    private byte[]? _pdf;
+    private int _regels = -1;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (KlantId == _geladenVoor) return;
+        _geladenVoor = KlantId;
+        await WisUrl();
+        _pdf = null; _melding = null; _bewaard = false; _regels = -1; _tav = ""; _datum = Prijsafspraken.Vandaag;
+        if (KlantId is not int k) return;
+        try
+        {
+            _bvs = await Facturen.GetFacturerendeBvsAsync();
+            var (engels, bv) = await Pdf.StandaardAsync(k);
+            _engels = engels;
+            _bvId = bv is int b && _bvs.Any(x => x.Id == b) ? b : _bvs.FirstOrDefault()?.Id;
+        }
+        catch (Exception ex) { Toon("Ophalen mislukt: " + ex.GetBaseException().Message, true); }
+        await Maak();
+    }
+
+    private async Task BvGekozen(ChangeEventArgs e)
+    {
+        _bvId = int.TryParse((string?)e.Value, out var b) ? b : null;
+        await Maak();
+    }
+
+    private async Task DatumGekozen(ChangeEventArgs e)
+    {
+        if (DateOnly.TryParse((string?)e.Value, System.Globalization.CultureInfo.InvariantCulture, out var d)) _datum = d;
+        await Maak();
+    }
+
+    private async Task Maak()
+    {
+        if (KlantId is not int k) return;
+        if (_bvId is not int bv) { Toon("Er is geen BV gevonden om het document namens te maken.", true); return; }
+        _bezig = "PDF maken…";
+        _bewaard = false;
+        StateHasChanged();
+        try
+        {
+            var (pdf, regels) = await Pdf.MaakAsync(k, bv, _engels, _tav, _datum);
+            await WisUrl();
+            _pdf = pdf;
+            _regels = regels;
+            _naam = PrijsafsprakenPdfService.Bestandsnaam(KlantNaam, _engels, _datum);
+            try { _url = await JS.InvokeAsync<string>("mdeBlob.maak", pdf, "application/pdf"); } catch { _url = ""; }
+            _melding = null;
+        }
+        catch (Exception ex) { Toon("PDF maken mislukt: " + ex.GetBaseException().Message, true); }
+        finally { _bezig = ""; }
+    }
+
+    private async Task Bewaar()
+    {
+        if (_pdf is null || KlantId is not int k) return;
+        _bezig = "Bewaren…";
+        try
+        {
+            using var stroom = new MemoryStream(_pdf);
+            await Filestore.ToevoegenAsync(stroom, _naam, FilestoreService.StoreTypeRelatie, k, Ik.WerknemerId ?? 0);
+            _bewaard = true;
+            Toon($"Bewaard bij de documenten van {KlantNaam}: {_naam}.", false);
+        }
+        catch (Exception ex) { Toon("Bewaren mislukt: " + ex.GetBaseException().Message, true); }
+        finally { _bezig = ""; }
+    }
+
+    private void Toon(string tekst, bool fout) { _melding = tekst; _fout = fout; }
+
+    private async Task Sluit()
+    {
+        var bewaard = _bewaard;
+        await WisUrl();
+        _geladenVoor = null;
+        await OpGesloten.InvokeAsync(bewaard);
+    }
+
+    private async Task WisUrl()
+    {
+        if (_url.Length == 0) return;
+        var url = _url;
+        _url = "";
+        try { await JS.InvokeVoidAsync("mdeBlob.weg", url); } catch { }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        try { await WisUrl(); } catch { }
+    }
+}

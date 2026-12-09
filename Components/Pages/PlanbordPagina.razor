@@ -981,6 +981,39 @@
     }
     private DateTime? Op(DateTime? t, int stap) => t is DateTime d ? Op(d, stap) : null;
 
+    /// <summary>De kolom van een moment, in dezelfde stappen als <see cref="Op(DateTime, int)"/> (werkdagen, of dagen met weekend).</summary>
+    private int Kol(DateTime t)
+    {
+        var n = (int)(t.Date - EenMaandag).TotalDays;
+        if (_weekend) return n;
+        var week = (int)Math.Floor(n / 7.0);
+        return week * 5 + Math.Min(n - week * 7, 4);
+    }
+
+    // ---- afhankelijkheden laten doorschuiven (punt Freek, 9-12-2026) ----
+    // Schuift een balk of symbool in de tijd (verslepen, de rechterrand, of de einddatum in het venster), dan schuift
+    // alles wat er via de pijlen achter hangt evenveel mee, ook verder in de keten. Het begin van een balk verplaatsen
+    // zonder het eind raakt de opvolgers niet. Alles samen is één stap voor Ctrl+Z.
+
+    /// <summary>Alles wat via de afhankelijkheden (Van → Naar) achter deze items hangt, ook verder in de keten; niet de items zelf.</summary>
+    private List<PlanItem> Opvolgers(IEnumerable<int> bewegend)
+    {
+        var gezien = bewegend.ToHashSet();
+        var rij = new Queue<int>(gezien);
+        var uit = new List<PlanItem>();
+        while (rij.Count > 0)
+        {
+            var id = rij.Dequeue();
+            foreach (var a in _afh.Where(x => x.Van == id))
+                if (gezien.Add(a.Naar) && Item(a.Naar) is { } it) { uit.Add(it); rij.Enqueue(a.Naar); }
+        }
+        return uit;
+    }
+
+    private PlanItem Geschoven(PlanItem it, int stappen) => it with { Start = Op(it.Start, stappen), Einde = Op(it.Einde, stappen) };
+
+    private static string MeeTekst(int n) => n == 0 ? "" : $" {n} gekoppelde stap{(n == 1 ? "" : "pen")} schoof mee.";
+
     /// <summary>Uit de browser (mdePlan): de lineaal is versleept naar deze dag van het tijdvak in beeld.</summary>
     [JSInvokable]
     public Task ZetLineaal(int dag) => InvokeAsync(() => { _lineaal = _van.AddDays(DagVan(Math.Clamp(dag, 0, Kolommen))).Date; StateHasChanged(); });
@@ -1726,10 +1759,20 @@
                                 iv.Legenda, iv.Kleur, iv.Label, iv.Opmerking);
         var oud = iv.Id != 0 ? Item(iv.Id) : null;
         var nieuwId = 0;
-        if (!await Doe(async () => nieuwId = await Bord.BewaarItemAsync(item))) return;
+        // een andere einddatum (of datum van een symbool): de opvolgers schuiven evenveel mee
+        var stappen = oud is null ? 0 : Kol(item.Einde ?? item.Start) - Kol(oud.Einde ?? oud.Start);
+        var mee = stappen == 0 || oud is null ? new List<PlanItem>() : Opvolgers(new[] { oud.Id });
+        if (!await Doe(async () =>
+        {
+            nieuwId = await Bord.BewaarItemAsync(item);
+            foreach (var m in mee) await Bord.BewaarItemAsync(Geschoven(m, stappen));
+        })) return;
         _itemVenster = null;
         var soort = iv.Symbool ? "symbool" : "balk";
-        if (oud is not null) Onthoud($"wijziging van een {soort}", () => Bord.BewaarItemAsync(oud), () => Bord.BewaarItemAsync(item));
+        if (mee.Count > 0) Meld($"Opgeslagen.{MeeTekst(mee.Count)}");
+        if (oud is not null) Onthoud($"wijziging van een {soort}",
+            async () => { await Bord.BewaarItemAsync(oud); foreach (var m in mee) await Bord.BewaarItemAsync(m); },
+            async () => { await Bord.BewaarItemAsync(item); foreach (var m in mee) await Bord.BewaarItemAsync(Geschoven(m, stappen)); });
         else if (nieuwId != 0)
         {
             var gemaakt = Item(nieuwId) ?? item with { Id = nieuwId };
@@ -1760,9 +1803,13 @@
             if (dagen == 0) return;
             await InvokeAsync(async () =>
             {
-                if (await Doe(async () => { foreach (var s in samen) await Bord.BewaarItemAsync(s with { Start = Op(s.Start, dagen), Einde = Op(s.Einde, dagen) }); }))
-                    Onthoud($"verslepen van {samen.Count} balken of symbolen", async () => { foreach (var s in samen) await Bord.BewaarItemAsync(s); },
-                            async () => { foreach (var s in samen) await Bord.BewaarItemAsync(s with { Start = Op(s.Start, dagen), Einde = Op(s.Einde, dagen) }); });
+                var alle = samen.Concat(Opvolgers(samen.Select(s => s.Id))).ToList();
+                if (await Doe(async () => { foreach (var s in alle) await Bord.BewaarItemAsync(Geschoven(s, dagen)); }))
+                {
+                    Onthoud($"verslepen van {samen.Count} balken of symbolen", async () => { foreach (var s in alle) await Bord.BewaarItemAsync(s); },
+                            async () => { foreach (var s in alle) await Bord.BewaarItemAsync(Geschoven(s, dagen)); });
+                    if (alle.Count > samen.Count) Meld(MeeTekst(alle.Count - samen.Count).Trim());
+                }
                 StateHasChanged();
             });
             return;
@@ -1771,9 +1818,15 @@
         if (dagen == 0 && naar == it.RijId) return;
         await InvokeAsync(async () =>
         {
-            if (await Doe(() => Bord.BewaarItemAsync(it with { RijId = naar, Start = Op(it.Start, dagen), Einde = Op(it.Einde, dagen) })))
-                Onthoud($"verslepen van een {(it.Symbool ? "symbool" : "balk")}", () => Bord.BewaarItemAsync(it),
-                        () => Bord.BewaarItemAsync(it with { RijId = naar, Start = Op(it.Start, dagen), Einde = Op(it.Einde, dagen) }));
+            var mee = dagen == 0 ? new List<PlanItem>() : Opvolgers(new[] { it.Id });
+            var nieuw = Geschoven(it, dagen) with { RijId = naar };
+            if (await Doe(async () => { await Bord.BewaarItemAsync(nieuw); foreach (var m in mee) await Bord.BewaarItemAsync(Geschoven(m, dagen)); }))
+            {
+                Onthoud($"verslepen van een {(it.Symbool ? "symbool" : "balk")}",
+                        async () => { await Bord.BewaarItemAsync(it); foreach (var m in mee) await Bord.BewaarItemAsync(m); },
+                        async () => { await Bord.BewaarItemAsync(nieuw); foreach (var m in mee) await Bord.BewaarItemAsync(Geschoven(m, dagen)); });
+                if (mee.Count > 0) Meld(MeeTekst(mee.Count).Trim() + " (Ctrl+Z zet alles terug)");
+            }
             StateHasChanged();
         });
     }
@@ -1786,9 +1839,18 @@
         if (it.Symbool || it.Einde is not DateTime einde) { await Versleep(id, dagen, null); return; }
         var nieuw = links ? it with { Start = Op(it.Start, dagen) } : it with { Einde = Op(einde, dagen) };
         if (nieuw.Einde <= nieuw.Start) nieuw = links ? nieuw with { Start = Begin(einde, IsMiddag(einde) ? false : true) } : nieuw with { Einde = Eind(it.Start, false) };
+        // de rechterrand = het eind verschuift: de opvolgers schuiven evenveel mee; de linkerrand raakt ze niet
+        var stappen = links || nieuw.Einde is not DateTime nieuwEind ? 0 : Kol(nieuwEind) - Kol(einde);
+        var mee = stappen == 0 ? new List<PlanItem>() : Opvolgers(new[] { it.Id });
         await InvokeAsync(async () =>
         {
-            if (await Doe(() => Bord.BewaarItemAsync(nieuw))) Onthoud("langer of korter maken van een balk", () => Bord.BewaarItemAsync(it), () => Bord.BewaarItemAsync(nieuw));
+            if (await Doe(async () => { await Bord.BewaarItemAsync(nieuw); foreach (var m in mee) await Bord.BewaarItemAsync(Geschoven(m, stappen)); }))
+            {
+                Onthoud("langer of korter maken van een balk",
+                        async () => { await Bord.BewaarItemAsync(it); foreach (var m in mee) await Bord.BewaarItemAsync(m); },
+                        async () => { await Bord.BewaarItemAsync(nieuw); foreach (var m in mee) await Bord.BewaarItemAsync(Geschoven(m, stappen)); });
+                if (mee.Count > 0) Meld(MeeTekst(mee.Count).Trim() + " (Ctrl+Z zet alles terug)");
+            }
             StateHasChanged();
         });
     }

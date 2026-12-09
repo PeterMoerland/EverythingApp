@@ -635,10 +635,14 @@ public class MySqlBankRepository : IBankRepository
     public async Task<string?> BewaarRelatieRekeningAsync(int relatieId, int id, string iban, string bic, string omschrijving, int? door)
     {
         var schoon = Bankgegevens.Schoon(iban);
-        var b = Bankgegevens.Schoon(bic);
-        if (!Bankgegevens.IbanGeldig(schoon)) return $"{schoon} is geen geldige IBAN (het controlegetal klopt niet).";
+        var b = Bankgegevens.BicUit(bic);
+        if (b.Length > 0 && !Bankgegevens.BicGeldig(b)) return $"{b} is geen geldige BIC (8 of 11 tekens, bijvoorbeeld RABONL2U).";
+        // Buiten de IBAN-landen (Hong Kong, China, VS…) mag het gewone rekeningnummer, met de BIC erbij (melding Michiel 9-12-2026)
+        if (!Bankgegevens.IbanGeldig(schoon) && !Bankgegevens.BuitenlandsRekeningnummer(schoon, b))
+            return System.Text.RegularExpressions.Regex.IsMatch(schoon, "^[A-Z]{2}[0-9]{2}")
+                ? $"{schoon} is geen geldige IBAN (het controlegetal klopt niet)."
+                : $"{schoon} is geen IBAN. Een rekening in een land zonder IBAN (bv. Hong Kong) kan wel: vul dan ook de BIC van de bank in.";
         if (b.Length == 0) b = Bankgegevens.BicUitIban(schoon) ?? "";
-        else if (!Bankgegevens.BicGeldig(b)) return $"{b} is geen geldige BIC (8 of 11 tekens, bijvoorbeeld RABONL2U).";
         omschrijving = omschrijving.Trim();
         if (omschrijving.Length > 100) omschrijving = omschrijving[..100];
 

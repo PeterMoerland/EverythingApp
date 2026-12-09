@@ -73,6 +73,8 @@ else
         @if (MagWijzigen)
         {
             <button class="klein" @onclick="() => _zoekOpen = true">＋ Artikel</button>
+            <button class="klein" title="Een PDF met de lopende prijsafspraken om naar de klant te sturen (zonder inkoop of marge)"
+                    @onclick="() => _documentVoor = KlantId">📄 Document voor de klant…</button>
         }
         <label class="vink"><input type="checkbox" checked="@_ookVerlopen" @onchange="e => _ookVerlopen = e.Value is true" /> Ook verlopen afspraken</label>
         @if (_afspraken.Count(a => a.Verouderd && Lopend(a)) is var oud && oud > 0)
@@ -173,9 +175,13 @@ else
 
 <ArtikelZoekVenster Open="_zoekOpen" Alle="true" Titel="Artikel voor een prijsafspraak" OpGekozen="ArtikelGekozen" OpGesloten="() => _zoekOpen = false" />
 <ArtikelVenster ArtikelId="_bekeken" Sluiten="() => _bekeken = null" />
+<PrijsafsprakenDocumentVenster KlantId="_documentVoor" KlantNaam="@KlantNaam" OpGesloten="_ => _documentVoor = null" />
 
 @code {
     [Parameter] public int KlantId { get; set; }
+    [Parameter] public string KlantNaam { get; set; } = "";
+
+    private int? _documentVoor;
 
     private static readonly System.Globalization.CultureInfo Nl = new("nl-NL");
 

@@ -387,6 +387,7 @@ builder.Services.AddSingleton<VerkoopBestellen>();
 builder.Services.AddSingleton<OrderBatchBestellen>();
 builder.Services.AddSingleton<PrijzenBijwerken>();   // Beheer ▸ Prijzen bijwerken (alleen Directie, 8-12-2026)
 builder.Services.AddSingleton<Prijsafspraken>();     // marge per klant en prijsafspraken (KlantPrijsafspraken_MariaDB.sql, 9-12-2026)
+builder.Services.AddSingleton<PrijsafsprakenPdfService>();   // het document met de prijsafspraken voor de klant
 builder.Services.AddSingleton<VerkoopAfhandeling>();
 // Broodjes (Kaeswienkeltje, /broodjes) lokaal testen zonder de tabellen: Broodjes__Geheugen=true
 if (builder.Configuration.GetValue<bool>("Broodjes:Geheugen"))

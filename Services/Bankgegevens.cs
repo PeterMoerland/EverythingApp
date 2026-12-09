@@ -9,7 +9,13 @@ namespace EverythingApp.Services;
 /// </summary>
 public static class Bankgegevens
 {
-    public static string Schoon(string? s) => (s ?? "").Replace(" ", "").Replace("-", "").Trim().ToUpperInvariant();
+    /// <summary>
+    /// Hoofdletters, zonder spaties, streepjes of punten. Ook onzichtbare tekens (harde spatie, tab, zero-width) gaan
+    /// eruit: die komen mee als je een rekeningnummer uit een PDF kopieert (melding Michiel 9-12-2026).
+    /// </summary>
+    public static string Schoon(string? s)
+        => new string((s ?? "").Where(c => !char.IsWhiteSpace(c) && c is not ('-' or '.' or '​' or '‌' or '‍' or '﻿'))
+                               .ToArray()).ToUpperInvariant();
 
     /// <summary>Klopt het controlegetal van deze IBAN (ISO 13616, mod 97)?</summary>
     public static bool IbanGeldig(string? iban)
@@ -41,6 +47,42 @@ public static class Bankgegevens
     }
 
     public static bool BicGeldig(string? bic) => Regex.IsMatch(Schoon(bic), "^[A-Z]{4}[A-Z]{2}[A-Z0-9]{2}([A-Z0-9]{3})?$");
+
+    /// <summary>
+    /// De BIC uit wat er geplakt is, ook als er tekst omheen staat, bijvoorbeeld "DHBKHKHH (DHBKHKHHXXX * If 11
+    /// characters are required)": het eerste woord dat een BIC kan zijn. Anders de schoongemaakte tekst.
+    /// </summary>
+    public static string BicUit(string? tekst)
+    {
+        var schoon = Schoon(tekst);
+        if (schoon.Length == 0 || BicGeldig(schoon)) return schoon;
+        var woorden = Regex.Split((tekst ?? "").ToUpperInvariant(), "[^A-Z0-9]+");
+        return woorden.FirstOrDefault(w => BicGeldig(w)) ?? schoon;
+    }
+
+    /// <summary>Het land van een BIC (letter 5 en 6), bv. HK voor DHBKHKHH.</summary>
+    public static string BicLand(string? bic) => Schoon(bic) is { Length: >= 6 } b ? b[4..6] : "";
+
+    /// <summary>
+    /// Een rekeningnummer zonder IBAN, voor een bank in een land dat geen IBAN kent (Hong Kong, China, VS…): alleen
+    /// letters en cijfers, 5-34 tekens, en de BIC hoort bij een land dat niet in de IBAN-lijst staat. Zo'n rekening kan
+    /// niet via SEPA betaald worden, wel herkend en met de hand betaald.
+    /// </summary>
+    public static bool BuitenlandsRekeningnummer(string? nummer, string? bic)
+    {
+        var n = Schoon(nummer);
+        if (n.Length < 5 || n.Length > 34 || !Regex.IsMatch(n, "^[A-Z0-9]+$") || Regex.IsMatch(n, "^[A-Z]{2}[0-9]{2}")) return false;
+        var land = BicLand(bic);
+        return BicGeldig(bic) && land.Length == 2 && !IbanLanden.Contains(land);
+    }
+
+    /// <summary>Landen die IBAN gebruiken: daar moet het een echte IBAN zijn (de lengtes hierboven plus de rest van de lijst).</summary>
+    private static readonly HashSet<string> IbanLanden = new(new[]
+    {
+        "AD", "AE", "AL", "AZ", "BA", "BG", "BH", "BR", "BY", "CR", "CY", "DO", "EG", "FO", "GE", "GI", "GL", "GR", "GT", "HR",
+        "IL", "IQ", "IS", "JO", "KW", "KZ", "LB", "LC", "LI", "LY", "MC", "MD", "ME", "MK", "MR", "MT", "MU", "PK", "PS", "QA",
+        "RO", "RS", "SA", "SC", "SM", "ST", "SV", "TL", "TN", "TR", "UA", "VA", "VG", "XK",
+    }.Concat(Lengtes.Keys));
 
     /// <summary>De grote Nederlandse banken: bankcode in de IBAN (positie 5-8) → BIC.</summary>
     private static readonly Dictionary<string, string> NlBanken = new()

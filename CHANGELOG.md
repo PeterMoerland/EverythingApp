@@ -7,6 +7,9 @@ Opbouw van een regel: `- **Onderdeel** — Nieuw/Verbeterd/Opgelost: wat er vera
 
 ## 9-12-2026
 
+- **Planning** — Verbeterd: afhankelijkheden doen nu iets: schuif je een balk of symbool op (verslepen, de rechterrand, of de einddatum in het venster), dan schuift alles wat er via de pijlen achter hangt evenveel mee, ook verder in de keten. Ctrl+Z zet alles in één keer terug (punt van Freek).
+- **Relaties** — Opgelost: een bankrekening in een land zonder IBAN (bijvoorbeeld Hong Kong) kan nu met het rekeningnummer en de BIC. Een BIC die uit een PDF is gekopieerd (met onzichtbare tekens of tekst erachter) wordt nu goed gelezen (melding van Michiel).
+- **Relaties** — Nieuw: bij Prijsafspraken de knop Document voor de klant…: een PDF met de lopende prijsafspraken (artikelcode, omschrijving, prijs, geldigheid; nooit inkoop of marge) in de huisstijl van de gekozen BV, Nederlands of Engels. Downloaden of bewaren bij de documenten van de relatie (verzoek van Peter).
 - **Offertes** — Opgelost: na het aanpassen van de omschrijving wordt Opslaan meteen actief. Calculatie en Document kunnen pas als de offerte is opgeslagen, en weggaan met niet-opgeslagen wijzigingen vraagt eerst of dat de bedoeling is (verzoek van Peter).
 - **Relaties** — Nieuw: tabblad Prijsafspraken met een eigen marge per klant per periode en een lijst artikelen met een afgesproken prijs. Bij het vastleggen van een prijs wordt de inkoop van dat moment bewaard; is de inkoop daarna gestegen, dan staat de afspraak in het oranje als verouderd (verzoek van Peter).
 - **Artikelen** — Verbeterd: in plaats van de verkoopprijs staat er een knop Prijs voor klant…: eerst de klant kiezen, dan de prijs (afspraak, anders de marge van de klant, anders de algemene marge). De algemene verkoopprijs zien alleen Directie en Artikelbeheer (verzoek van Peter).
