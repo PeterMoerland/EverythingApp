@@ -6,6 +6,7 @@ app staat hij meestal dezelfde of de volgende werkdag. Ideeën of fouten? Gebrui
 Opbouw van een regel: `- **Onderdeel** — Nieuw/Verbeterd/Opgelost: wat er veranderd is (verzoek van …)`.
 
 ## 10-12-2026
+- **Bestellingen** — Nieuw: een bestelling die nog op Aanmaken staat kun je **overdragen** aan een andere besteller (knop bij Besteller, rechts). Met één vinkje gaan de andere bestellingen op Aanmaken van dezelfde werkorder mee. Dat kan de besteller zelf of Directie (verzoek van Peter).
 - **Projecten ▸ Materiaal** — Nieuw: de materiaallijst van een werkorder kun je vullen met de materialen van een offerte van dat project (knop **Uit offerte…**), net als uit Inventor en SEE Electrical: eerst een concept met het verschil, na goedkeuren staat het op de lijst en gaat het tekort naar de orderbatch (verzoek van Niek).
 - **Artikelen** — Opgelost: plakte een collega een nieuwe foto bij een artikel, dan bleef jij de oude zien tot je de pagina hard herlaadde. De nieuwe foto verschijnt nu bij de eerstvolgende keer dat je het artikel opent (melding van Peter).
 - **Artikelen** — Verbeterd: het venster met de gegevens van een artikel is breder en heeft geen schuifbalk meer onderin; een lange code loopt door op de volgende regel. In **Prijs voor klant** is het venster niet meer schermhoog en klapt de keuzelijst van de klant goed uit (melding van Peter).

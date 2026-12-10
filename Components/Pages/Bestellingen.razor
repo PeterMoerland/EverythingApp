@@ -511,6 +511,39 @@
                                             <span class="zij-extra">Besteld door @WerknemerNaam(besteld)@(Datum("Ordered date") is DateTime op ? " op " + op.ToString("dd-MM-yyyy") : "")</span>
                                         }
                                     </div>
+                                    @* overdragen aan een andere besteller, zolang de bestelling op Aanmaken staat (wens Peter 10-12-2026:
+                                       PO's uit de orderbatch stonden op zijn naam, maar Niek moet ze afhandelen) *@
+                                    @if (MagOverdragen)
+                                    {
+                                        @if (!_overdraagOpen)
+                                        {
+                                            <button class="klein" style="margin-top:.35rem" @onclick="OpenOverdragen"
+                                                    title="Deze bestelling staat nog op Aanmaken: een collega tot besteller maken">Overdragen…</button>
+                                        }
+                                        else
+                                        {
+                                            <div class="best-overdraag">
+                                                <select value="@(_overdraagNaar?.ToString() ?? "")" @onchange="e => _overdraagNaar = int.TryParse((string?)e.Value, out var n) ? n : null">
+                                                    <option value="">— nieuwe besteller —</option>
+                                                    @foreach (var w in Lijst("Werknemer").Where(w => w.Id != VeldId("Created by")))
+                                                    {
+                                                        <option value="@w.Id">@w.Naam</option>
+                                                    }
+                                                </select>
+                                                @if (_overdraagAndere > 0)
+                                                {
+                                                    <label class="vink" title="De andere bestellingen op Aanmaken van dezelfde besteller op dezelfde werkorder">
+                                                        <input type="checkbox" checked="@_overdraagAlles" @onchange="e => _overdraagAlles = e.Value is true" />
+                                                        ook de andere @_overdraagAndere op Aanmaken van deze werkorder
+                                                    </label>
+                                                }
+                                                <span>
+                                                    <button class="primair klein" disabled="@(_overdraagNaar is null || _overdraagBezig)" @onclick="DraagOver">Overdragen</button>
+                                                    <button class="klein" disabled="@_overdraagBezig" @onclick="() => _overdraagOpen = false">Annuleren</button>
+                                                </span>
+                                            </div>
+                                        }
+                                    }
                                 </ZijBlok>
                             </Zij>
                         </DetailMetZij>
@@ -1475,6 +1508,37 @@
     private bool _volgendeBezig;
 
     private bool MagSpringen => Ik.Mag("Directie");
+
+    // ---- besteller overdragen (alleen op Aanmaken): de besteller zelf, of Directie ----
+    private bool _overdraagOpen, _overdraagAlles, _overdraagBezig;
+    private int? _overdraagNaar;
+    private int _overdraagAndere;
+    private bool MagOverdragen => _orderId is not null && _status == 0 && Ik.WerknemerId is int ik
+                                  && (VeldId("Created by") is not int maker || maker == ik || Ik.Mag("Directie"));
+
+    private async Task OpenOverdragen()
+    {
+        if (_orderId is not int id) return;
+        _overdraagNaar = null; _overdraagAlles = false; _overdraagAndere = 0;
+        try { _overdraagAndere = await Repo.AndereOverTeDragenAsync(id); } catch { }
+        _overdraagOpen = true;
+    }
+
+    private async Task DraagOver()
+    {
+        if (_orderId is not int id || _overdraagNaar is not int naar || _overdraagBezig) return;
+        _overdraagBezig = true;
+        try
+        {
+            var n = await Repo.DraagOverAsync(id, naar, _overdraagAlles && _overdraagAndere > 0);
+            _overdraagOpen = false;
+            _velden = await Repo.GetVeldenAsync(id);
+            Toon(n == 0 ? "Niet overgedragen: de bestelling staat niet meer op Aanmaken."
+                        : $"{(n == 1 ? "De bestelling is" : n + " bestellingen zijn")} overgedragen aan {WerknemerNaam(naar)}.", n == 0);
+        }
+        catch (Exception ex) { Toon("Overdragen mislukt: " + ex.GetBaseException().Message, true); }
+        finally { _overdraagBezig = false; }
+    }
 
     /// <summary>Statussen in de filter: zonder ERROR (wens gebruiker), behalve als daar nu op gefilterd wordt.</summary>
     private IEnumerable<Bestelstatus> FilterStatussen

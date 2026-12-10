@@ -23,6 +23,14 @@ public interface IBestelRepository
 
     Task<Dictionary<string, object?>> GetVeldenAsync(int orderId);
     Task UpdateVeldAsync(int orderId, string kolom, object? waarde);
+    /// <summary>
+    /// Een bestelling die nog op Aanmaken staat (status 0) overdragen aan een andere besteller (Orders.Created by).
+    /// Met <paramref name="ookAndere"/> ook de andere bestellingen op Aanmaken van dezelfde besteller op dezelfde
+    /// werkorder. Geeft het aantal overgedragen bestellingen; 0 = hij stond niet (meer) op Aanmaken.
+    /// </summary>
+    Task<int> DraagOverAsync(int orderId, int naarWerknemerId, bool ookAndere);
+    /// <summary>Hoeveel andere bestellingen op Aanmaken dezelfde besteller op dezelfde werkorder heeft.</summary>
+    Task<int> AndereOverTeDragenAsync(int orderId);
 
     /// <param name="bvId">De BV die bestelt; leeg = de BV van het project van de werkorder (anders MDE Automation).</param>
     Task<int> NieuweBestellingAsync(int? leverancierId, int? werkorderId, int? door, int? bvId = null);
@@ -152,6 +160,8 @@ public class GeenBestelRepository : IBestelRepository
     public Task<Dictionary<string, object?>> GetVeldenAsync(int orderId)
         => Task.FromResult(new Dictionary<string, object?>());
     public Task UpdateVeldAsync(int orderId, string kolom, object? waarde) => Task.CompletedTask;
+    public Task<int> DraagOverAsync(int orderId, int naarWerknemerId, bool ookAndere) => Task.FromResult(0);
+    public Task<int> AndereOverTeDragenAsync(int orderId) => Task.FromResult(0);
     public Task<int> NieuweBestellingAsync(int? leverancierId, int? werkorderId, int? door, int? bvId = null) => Task.FromResult(0);
     public Task ZetStatusAsync(int orderId, int vanStatus, int naarStatus, int? door) => Task.CompletedTask;
     public Task<List<Bestelstatus>> GetStatussenAsync() => Task.FromResult(new List<Bestelstatus>());
@@ -480,6 +490,32 @@ public class MySqlBestelRepository : IBestelRepository
         cmd.Parameters.AddWithValue("@w", waarde ?? DBNull.Value);
         cmd.Parameters.AddWithValue("@id", orderId);
         await cmd.ExecuteNonQueryAsync();
+    }
+
+    // dezelfde besteller, dezelfde werkorder, nog op Aanmaken (0); <=> vergelijkt ook NULL met NULL
+    private const string ZelfdeAanmaken =
+        "o.`Status` = 0 AND o.`Created by` <=> b.`Created by` AND o.`Workorder-id` <=> b.`Workorder-id`";
+
+    public async Task<int> DraagOverAsync(int orderId, int naarWerknemerId, bool ookAndere)
+    {
+        await using var cn = await OpenAsync();
+        await using var cmd = new MySqlCommand(
+            "UPDATE `Orders` o JOIN `Orders` b ON b.`Order-id` = @id AND COALESCE(b.`Status`, 0) = 0 " +
+            "   SET o.`Created by` = @naar " +
+            " WHERE COALESCE(o.`Status`, 0) = 0 AND (o.`Order-id` = @id" + (ookAndere ? " OR (" + ZelfdeAanmaken + ")" : "") + ")", cn);
+        cmd.Parameters.AddWithValue("@id", orderId);
+        cmd.Parameters.AddWithValue("@naar", naarWerknemerId);
+        return await cmd.ExecuteNonQueryAsync();
+    }
+
+    public async Task<int> AndereOverTeDragenAsync(int orderId)
+    {
+        await using var cn = await OpenAsync();
+        await using var cmd = new MySqlCommand(
+            "SELECT COUNT(*) FROM `Orders` o JOIN `Orders` b ON b.`Order-id` = @id " +
+            " WHERE o.`Order-id` <> @id AND b.`Created by` IS NOT NULL AND " + ZelfdeAanmaken, cn);
+        cmd.Parameters.AddWithValue("@id", orderId);
+        return Convert.ToInt32(await cmd.ExecuteScalarAsync());
     }
 
     public async Task<int> NieuweBestellingAsync(int? leverancierId, int? werkorderId, int? door, int? bvId = null)

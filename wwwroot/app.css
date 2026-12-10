@@ -5200,6 +5200,8 @@ html[data-thema="donker"] .ib-impchip.anders { color: #f0b860; }
 /* 3D printen ▸ JLC3DP (9-12-2026) */
 .ab-slot { margin-left: .35rem; font-size: .9em; cursor: help; }
 .ab-persoonlijk { display: flex; align-items: center; gap: .4rem; margin: .5rem 0 0; font-size: 13px; cursor: pointer; }
+.best-overdraag { display: flex; flex-direction: column; gap: .35rem; margin-top: .4rem; }
+.best-overdraag select { max-width: 100%; }
 .ib-vault { white-space: nowrap; color: #6b7480; font-variant-numeric: tabular-nums; }
 .j3-tabs { display: inline-flex; gap: 6px; }
 .j3-tab { padding: .3rem .8rem; border: 1px solid rgba(127,127,127,.4); border-radius: 6px; text-decoration: none; color: inherit; font-weight: 600; font-size: .9rem; }
