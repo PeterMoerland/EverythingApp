@@ -36,6 +36,9 @@ public sealed class Jlc3dpOpdracht
     public decimal Verzending { get; set; }
     /// <summary>Productievoortgang van de opdracht, 0-100.</summary>
     public decimal Voortgang { get; set; }
+    /// <summary>produceWipNumber: het aantal productiestappen dat de fabriek voor deze opdracht heeft klaargezet. 0 bij
+    /// status 4 = betaald en goedgekeurd, maar nog niet ingepland: op de site "Data Preparation" (gezien 10-12-2026).</summary>
+    public int Stappen { get; set; }
     public DateTime? Levering { get; set; }
     public DateTime? Gewijzigd { get; set; }
     public string PreviewUrl { get; set; } = "";
@@ -48,10 +51,11 @@ public sealed class Jlc3dpOpdracht
     {
         0 => "Afgekeurd bij beoordeling",
         1 => "Niet betaald, nog niet beoordeeld",
+        2 => "Betaald",
         3 => "Betaald, wacht op beoordeling",
         30 => "Wacht op beoordeling",
         31 => "Beoordeeld, nog niet betaald",
-        4 => "In productie",
+        4 => Stappen == 0 && Voortgang == 0 ? "Datavoorbereiding" : "In productie",
         5 => "Verzonden",
         10 => "Afgerond",
         _ => $"Status {Status}",
@@ -230,6 +234,7 @@ public class Jlc3dp(Jlc3dpKoppeling jlc)
             Product = Getal(o, "productFee"),
             Verzending = Getal(o, "shippingCharge"),
             Voortgang = Getal(o, "produceWipProportion") is var v && v <= 1 ? v * 100 : v,
+            Stappen = (int)Getal(o, "produceWipNumber"),
             Levering = Tijd(o, "deliveryTime"),
             Gewijzigd = Tijd(o, "updateTime"),
             PreviewUrl = Tekst(o, "previewUrl").Trim(),

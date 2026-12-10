@@ -160,7 +160,11 @@
             // cijfers die nu in de calculatie staan
             string? docHtml = null;
             _uitDocument = false;
-            try { docHtml = await Documenten.HtmlVoorPdfAsync(id, Ik.WerknemerId); }
+            try
+            {
+                (docHtml, var docOvergeslagen) = await Documenten.HtmlVoorOfferteAsync(id, Ik.WerknemerId);
+                if (docOvergeslagen) _waarschuwingen.Add("Er is een offertedocument aangemaakt, maar het is nooit opgeslagen en de calculatie is leeg. Dit is daarom de gewone offerte-PDF met de regels.");
+            }
             catch (Exception ex) { _waarschuwingen.Add("Het offertedocument is niet op te maken (" + ex.Message + "); dit is de gewone offerte-PDF."); }
             _uitDocument = docHtml is not null;
             if (!_uitDocument && o.Totalen.Totaal == 0) _waarschuwingen.Add("De offerte heeft geen bedrag.");

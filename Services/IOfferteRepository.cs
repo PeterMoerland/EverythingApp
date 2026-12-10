@@ -134,9 +134,12 @@ public partial class MySqlOfferteRepository : IOfferteRepository
         }
         return _docStand switch
         {
-            2 => "(SELECT IF(d.`Status` = 1 AND d.`VastTotaal` IS NOT NULL, d.`VastTotaal`, c.`Verkoop`) FROM `OfferteDocumenten` d " +
+            // een document dat alleen is aangemaakt (nooit opgeslagen) bij een calculatie zonder bedrag telt niet: dan
+            // gelden de offerteregels (Q223141-06, 10-12-2026; zelfde regel als OfferteDocumentService.HtmlVoorOfferteAsync)
+            2 => "(SELECT IF(d.`Status` = 1 AND d.`VastTotaal` IS NOT NULL, d.`VastTotaal`, " +
+                 "           IF(d.`Status` = 0 AND d.`Versie` <= 1 AND COALESCE(c.`Verkoop`, 0) = 0, NULL, c.`Verkoop`)) FROM `OfferteDocumenten` d " +
                  "  LEFT JOIN `Calculaties` c ON c.`OfferteID` = d.`OfferteID` WHERE d.`OfferteID` = o.`OfferteID`)",
-            1 => "(SELECT c.`Verkoop` FROM `OfferteDocumenten` d JOIN `Calculaties` c ON c.`OfferteID` = d.`OfferteID` WHERE d.`OfferteID` = o.`OfferteID`)",
+            1 => "(SELECT IF(d.`Status` = 0 AND d.`Versie` <= 1 AND c.`Verkoop` = 0, NULL, c.`Verkoop`) FROM `OfferteDocumenten` d JOIN `Calculaties` c ON c.`OfferteID` = d.`OfferteID` WHERE d.`OfferteID` = o.`OfferteID`)",
             _ => "NULL",
         };
     }

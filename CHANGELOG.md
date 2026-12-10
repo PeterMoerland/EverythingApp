@@ -6,6 +6,8 @@ app staat hij meestal dezelfde of de volgende werkdag. Ideeën of fouten? Gebrui
 Opbouw van een regel: `- **Onderdeel** — Nieuw/Verbeterd/Opgelost: wat er veranderd is (verzoek van …)`.
 
 ## 10-12-2026
+- **JLC3DP** — Verbeterd: een betaalde opdracht die de fabriek nog niet heeft ingepland heet nu **Datavoorbereiding** (op de site "Data Preparation") in plaats van "In productie", en status 2 heet **Betaald**. Wijs je de status aan, dan zie je het statusnummer van JLC (verzoek van Peter).
+- **Offertes** — Opgelost: een offerte met regels (uren, materialen) kreeg een PDF zonder die regels zodra iemand één keer op Document had geklikt. Een offertedocument dat alleen is aangemaakt en nooit opgeslagen, telt nu niet mee zolang de calculatie leeg is; je krijgt dan de gewone offerte-PDF en het bedrag van de regels, met een melding erbij (melding van Peter, Q223141-06).
 - **Orderbatch** — Verbeterd: bij de werkorder zie je nu het project, de omschrijving en de klant: in de keuzelijst, naast het filter zodra je een werkorder kiest, en in het wolkje bij de werkorder van een regel (verzoek van Peter).
 - **Producten** — Verbeterd: de naam van een producttype mag 30 tekens lang zijn in plaats van 15, na het draaien van het script (verzoek van Peter).
 - **Producten** — Verbeterd: de rechterkolom in de lijst met exemplaren toont weer altijd de eigen tekst en niet meer soms het project van de werkorder (dat staat in het wolkje). Het veld heet nu **Projectnaam (commentaar)** (verzoek van Peter).

@@ -1075,5 +1075,31 @@ public class OfferteDocumentService
         return (await WeergaveAsync(offerteId, d.Data, ondertekenaarId)).Html;
     }
 
+    /// <summary>
+    /// De PDF van de offerte zelf (venster Versturen): het document, of null als de gewone offerte-PDF geldt. Anders dan
+    /// <see cref="HtmlVoorPdfAsync"/> telt een document dat alleen is aangemaakt (nooit opgeslagen, niet vastgelegd) niet
+    /// mee zolang de offerte geen calculatie met regels heeft (een lege calculatie, ook alleen aangemaakt, telt niet): zijn prijstabel leest uit de calculatie en is dan leeg, terwijl de
+    /// regels van de offerte wel gevuld zijn (Q223141-06, 10-12-2026: één klik op Document en de materialen waren uit de
+    /// PDF). <c>Overgeslagen</c> = er is zo'n document, voor de melding in het venster.
+    /// </summary>
+    public async Task<(string? Html, bool Overgeslagen)> HtmlVoorOfferteAsync(int offerteId, int? ondertekenaarId)
+    {
+        if (!_repo.Beschikbaar || !await _repo.TabelAanwezigAsync()) return (null, false);
+        var d = await _repo.GetAsync(offerteId);
+        if (d is null) return (null, false);
+        if (!d.Vastgelegd && d.Versie <= 1)
+        {
+            var heeftCalculatie = false;
+            try
+            {
+                heeftCalculatie = _calc.Beschikbaar && await _calc.TabelAanwezigAsync() && await _calc.GetAsync(offerteId) is { } c
+                                  && Prijsboom.Bouw(c.Data).Groepen.Values.Any(g => g.Regels.Count > 0);
+            }
+            catch { }
+            if (!heeftCalculatie) return (null, true);
+        }
+        return (await HtmlVoorPdfAsync(offerteId, ondertekenaarId), false);
+    }
+
     public Task<byte[]> NaarPdfAsync(string html, CancellationToken stop = default) => _pdf.NaarPdfAsync(html, stop);
 }

@@ -128,7 +128,7 @@
                                     <td>@op.Materiaal<small class="uitleg">@(op.Proces.Length > 0 ? " · " + op.Proces : "")</small></td>
                                     <td class="r">@op.Aantal</td>
                                     <td class="r">@Maat(op)</td>
-                                    <td><span class="j3-status j3-s@(StatusKleur(op))">@op.StatusTekst</span>@(op.Betaald ? "" : " ")
+                                    <td><span class="j3-status j3-s@(StatusKleur(op))" title="@StatusTip(op)">@op.StatusTekst</span>@(op.Betaald ? "" : " ")
                                         @if (!op.Betaald && !op.Verzonden) { <small class="uitleg">(onbetaald)</small> }</td>
                                     <td class="r">@(op.Voortgang > 0 ? op.Voortgang.ToString("0", Nl) + " %" : "")</td>
                                     <td class="r">@op.Totaal.ToString("$ #,##0.00", Nl)</td>
@@ -315,7 +315,7 @@
     }
 
     /// <summary>Hoe ver een status is, om per batch de opdracht te tonen die het minst ver is.</summary>
-    private static int Volgorde(int status) => status switch { 0 => 0, 1 => 1, 31 => 2, 3 => 3, 30 => 3, 4 => 4, 5 => 5, 10 => 6, _ => 1 };
+    private static int Volgorde(int status) => status switch { 0 => 0, 1 => 1, 31 => 2, 2 => 3, 3 => 3, 30 => 3, 4 => 4, 5 => 5, 10 => 6, _ => 1 };
     private Jlc3dpVerzending? _verzending;
 
     // pas laden als de pagina in de browser staat (niet ook al bij het voorladen: dat deed het werk dubbel)
@@ -391,6 +391,7 @@
     private static string Maat(Jlc3dpOpdracht o)
         => o.X > 0 ? $"{o.X.ToString("0.#", Nl)} × {o.Y.ToString("0.#", Nl)} × {o.Z.ToString("0.#", Nl)}" : "";
 
+    private static string StatusTip(Jlc3dpOpdracht o) => $"JLC-status {o.Status}" + (o.Status == 4 ? $", {o.Stappen} productiestappen" : "");
     private static string StatusKleur(Jlc3dpOpdracht o) => o.Status switch
     {
         0 => "fout", 5 or 10 => "klaar", 4 => "bezig", _ => o.Annulering.Length > 0 ? "fout" : "wacht",
