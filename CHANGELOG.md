@@ -6,6 +6,7 @@ app staat hij meestal dezelfde of de volgende werkdag. Ideeën of fouten? Gebrui
 Opbouw van een regel: `- **Onderdeel** — Nieuw/Verbeterd/Opgelost: wat er veranderd is (verzoek van …)`.
 
 ## 10-12-2026
+- **Orderbatch** — Verbeterd: bij de werkorder zie je nu het project, de omschrijving en de klant: in de keuzelijst, naast het filter zodra je een werkorder kiest, en in het wolkje bij de werkorder van een regel (verzoek van Peter).
 - **Producten** — Verbeterd: de naam van een producttype mag 30 tekens lang zijn in plaats van 15, na het draaien van het script (verzoek van Peter).
 - **Producten** — Verbeterd: de rechterkolom in de lijst met exemplaren toont weer altijd de eigen tekst en niet meer soms het project van de werkorder (dat staat in het wolkje). Het veld heet nu **Projectnaam (commentaar)** (verzoek van Peter).
 - **Algemeen** — Opgelost: een bestand downloaden (bv. het duurtestlog bij een product) bracht je naar een adres dat op "/download?" eindigt, waarna je zelf terug moest. Je blijft nu op de pagina waar je was (melding van Kees).

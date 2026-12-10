@@ -3867,6 +3867,7 @@ html[data-thema="donker"] .drv-receptitem.gekozen { background: #1f6feb; }
 .prod-klaar-overlay { z-index: 1300; }
 .prod-klaar-venster { width: min(26rem, 92vw); min-width: 0; height: auto; }
 .prod-klaar-venster p { margin: .9rem 1rem; }
+.batch-woinfo { display: flex; flex-direction: column; align-self: flex-end; padding-bottom: .15rem; max-width: 34rem; line-height: 1.25; }
 .prod-melding-tekst { font-size: 1.15rem; white-space: pre-line; }
 .prod-klaar-knoppen { display: flex; gap: .6rem; justify-content: flex-end; padding: 0 1rem .9rem; }
 .prod-bediening-kop { display: flex; align-items: center; gap: .7rem; flex-wrap: wrap; }

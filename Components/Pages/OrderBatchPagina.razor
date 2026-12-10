@@ -40,11 +40,11 @@
 
             <label class="bankveld">
                 <span>Werkorder</span>
-                <select value="@(_orderId?.ToString() ?? "")" @onchange="OrderGewijzigd">
+                <select style="max-width:16rem" value="@(_orderId?.ToString() ?? "")" @onchange="OrderGewijzigd">
                     <option value="">Alle</option>
                     @foreach (var o in Orders())
                     {
-                        <option value="@o.Id">@o.Naam</option>
+                        <option value="@o.Id">@o.Naam@(WerkorderInfo(o.Id) is { Length: > 0 } oi ? " · " + oi : "")</option>
                     }
                 </select>
             </label>
@@ -53,6 +53,15 @@
                 <button class="klein rood" disabled="@(_regels.Count == 0)"
                         @onclick="WisZichtbaar">Wis alle zichtbare regels</button>
             </div>
+
+            @* de gekozen werkorder voluit: project, omschrijving en klant (wens Peter 10-12-2026) *@
+            @if (_orderId is int gekozenWo)
+            {
+                <span class="batch-woinfo">
+                    <b>@Werkorder(gekozenWo)</b>
+                    @if (WerkorderInfo(gekozenWo) is { Length: > 0 } gi) { <span>@gi</span> } else { <span class="klein-info">geen project gevonden</span> }
+                </span>
+            }
 
             <span class="klein-info">
                 Aantallen en opmerkingen zijn hier direct te wijzigen; klik op de
@@ -117,7 +126,7 @@
                             <td>@regel.Leverancier</td>
                             <td>
                                 @* klik = deze regel op een andere werkorder zetten (verzoek Stein 26-11-2026) *@
-                                <button class="bestandnaam" title="Een andere werkorder kiezen voor deze regel"
+                                <button class="bestandnaam" title="@((regel.OrderId is int rwo && WerkorderInfo(rwo) is { Length: > 0 } ri ? ri + " — " : "") + "klik om een andere werkorder te kiezen")"
                                         @onclick="() => _werkorderVoor = regel">@(Werkorder(regel.OrderId) is { Length: > 0 } wn ? wn : "kies…") ✎</button>
                             </td>
                             <td>
@@ -222,6 +231,12 @@
     private List<OrderBatchRegel> _alles = new();
     private List<OrderBatchRegel> _regels = new();
     private Dictionary<int, string> _werkorders = new();
+    private Dictionary<int, string> _werkorderInfo = new();      // per werkorder: project · omschrijving · klant
+
+    private static string InfoVan(Workorder w)
+        => string.Join(" · ", new[] { w.Project, w.Omschrijving, w.Klant }.Where(t => !string.IsNullOrWhiteSpace(t)).Select(t => t.Trim()).Distinct());
+
+    private string WerkorderInfo(int id) => _werkorderInfo.GetValueOrDefault(id, "");
 
     private int? _leverancierId;
     private int? _orderId;
@@ -242,6 +257,7 @@
             var open = await Uren.GetOpenWorkordersAsync();
             _werkorders = open.GroupBy(w => w.WerkbonId)
                               .ToDictionary(g => g.Key, g => g.First().Nummer);
+            _werkorderInfo = open.GroupBy(w => w.WerkbonId).ToDictionary(g => g.Key, g => InfoVan(g.First()));
         }
         catch { }
 
@@ -295,6 +311,7 @@
                 {
                     var wo = await Uren.GetWorkorderAsync(id);
                     _werkorders[id] = wo?.Nummer ?? ("#" + id);
+                    if (wo is not null) _werkorderInfo[id] = InfoVan(wo);
                 }
                 catch { _werkorders[id] = "#" + id; }
             }
@@ -366,6 +383,7 @@
             await Repo.ZetWerkorderAsync(regel.Id, wo.WerkbonId);
             regel.OrderId = wo.WerkbonId;
             _werkorders[wo.WerkbonId] = wo.Nummer;
+            _werkorderInfo[wo.WerkbonId] = InfoVan(wo);
             Filter();
             Toon($"{regel.Code} staat nu op werkorder {wo.Nummer}.", false);
             Bel.Meld();
