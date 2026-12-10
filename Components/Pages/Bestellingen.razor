@@ -646,7 +646,9 @@
                                         </td>
                                         <td><NlDatum Waarde="regel.Leverdatum"
                                                      WaardeChanged="d => ZetDatum(regel, d)" /></td>
-                                        <td><input class="r" value="@Euro(regel.Prijs)"
+                                        @* dubbelklik = de prijs uit de artikeldatabase ophalen en overnemen (wens Peter 10-12-2026) *@
+                                        <td><input class="r" value="@Euro(regel.Prijs)" title="Dubbelklik: de prijs uit de artikeldatabase ophalen"
+                                                   @ondblclick="() => OpenPrijs(regel)"
                                                    @onchange="e => ZetBedrag(regel, v => regel.Prijs = v, e)" /></td>
                                         <td><input class="r" value="@Getal(regel.KortingProcent)" title="Korting in procenten"
                                                    @onchange="e => ZetKorting(regel, e)" /></td>
@@ -862,6 +864,59 @@
 
 @* de gegevens van het artikel achter een orderregel *@
 <ArtikelVenster ArtikelId="_bekeken" Sluiten="() => _bekeken = null" />
+
+@* ---------- prijs van een regel uit de artikeldatabase (dubbelklik op de prijs) ---------- *@
+@if (_prijsRegel is { } pr)
+{
+    <div class="cmdk-overlay laag2 midden" @onclick="SluitPrijs" @onkeydown="@(e => { if (e.Key == "Escape") SluitPrijs(); })">
+        <div class="fusion-kijker best-prijsvenster" role="dialog" aria-modal="true" @onclick:stopPropagation="true">
+            <div class="fusion-kijker-kop">
+                <b>Prijs uit de artikeldatabase@(pr.Artikelcode.Length > 0 ? " · " + pr.Artikelcode : "")</b>
+            </div>
+            <div class="fusion-kijker-inhoud">
+                @if (_prijsLaden) { <p class="uitleg">Ophalen…</p> }
+                else if (_prijsFout is not null) { <p class="kiezer-info">@_prijsFout</p> }
+                else
+                {
+                    <p class="uitleg">Nu op de regel: <b>@(pr.Prijs is null ? "geen prijs" : Euro(pr.Prijs))</b>@(pr.Korting is > 0 ? $" met {Getal(pr.KortingProcent)} % korting" : "")</p>
+                    @if (_prijsKeuzes.Count == 0)
+                    {
+                        <p class="kiezer-info">Bij dit artikel staat geen leverancier met een prijs.</p>
+                    }
+                    else
+                    {
+                        <table class="kiezer-tabel best-prijstabel">
+                            <thead><tr><th></th><th>Leverancier</th><th>Bestelnummer</th><th class="r">Prijs per stuk</th><th class="r">Korting</th><th class="r">Netto</th></tr></thead>
+                            <tbody>
+                                @foreach (var k in _prijsKeuzes)
+                                {
+                                    var deze = k.LeverancierId == LeverancierVanOrder;
+                                    <tr @key="k.Id" class="@(_prijsKeuze == k.Id ? "gekozen" : "")" @onclick="() => _prijsKeuze = k.Id" @ondblclick="NeemPrijsOver">
+                                        <td><input type="radio" name="best-prijs" checked="@(_prijsKeuze == k.Id)" @onchange="() => _prijsKeuze = k.Id" /></td>
+                                        <td>@k.Leverancier@(deze ? " (deze bestelling)" : k.Voorkeur ? " (voorkeur)" : "")</td>
+                                        <td>@k.Artikelnummer</td>
+                                        <td class="r">@Euro(StuksPrijs(k))</td>
+                                        <td class="r">@(k.Korting == 0 ? "" : Getal(k.Korting * 100m) + " %")</td>
+                                        <td class="r">@Euro(Math.Round(k.PrijsPerStuk, 4))</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                        @if (!_prijsKeuzes.Any(k => k.LeverancierId == LeverancierVanOrder))
+                        {
+                            <p class="kiezer-info">De leverancier van deze bestelling staat niet bij dit artikel; dit zijn de prijzen van andere leveranciers.</p>
+                        }
+                    }
+                    @if (_prijsKostprijs is decimal kp && kp > 0) { <p class="uitleg">Vastgestelde kostprijs van het artikel: @Euro(kp)</p> }
+                }
+                <div class="best-prijsknoppen">
+                    <button class="klein" @onclick="SluitPrijs">Sluiten</button>
+                    <button class="primair" disabled="@(_prijsLaden || _prijsKeuzes.All(k => k.Id != _prijsKeuze))" @onclick="NeemPrijsOver">Overnemen</button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
 <InkoopBevestigingenPaneel Open="_bevestigingenOpen" Sluiten="() => _bevestigingenOpen = false"
                            OpOrder="NaarOrderUitBevestiging" OpGewijzigd="TelBevestigingen" />
 
@@ -1957,6 +2012,50 @@
     {
         regel.KortingProcent = LeesGetal(e.Value);
         await BewaarRegel(regel);
+    }
+
+    // ---- prijs uit de artikeldatabase (dubbelklik op de prijs van een regel) ----
+    private Orderregel? _prijsRegel;
+    private List<ArtikelLeverancier> _prijsKeuzes = new();
+    private int _prijsKeuze;
+    private decimal? _prijsKostprijs;
+    private bool _prijsLaden;
+    private string? _prijsFout;
+
+    /// <summary>De prijs per stuk voor korting, zoals hij op een bestelregel komt (vier decimalen).</summary>
+    private static decimal StuksPrijs(ArtikelLeverancier l) => l.StuksPerVe == 0 ? l.PrijsPerVe : Math.Round(l.PrijsPerVe / l.StuksPerVe, 4);
+
+    private async Task OpenPrijs(Orderregel regel)
+    {
+        _prijsRegel = regel; _prijsKeuzes = new(); _prijsKeuze = 0; _prijsKostprijs = null; _prijsFout = null; _prijsLaden = true;
+        StateHasChanged();
+        try
+        {
+            if (!int.TryParse(regel.MdeCode, out var artikelId) || artikelId <= 0)
+            { _prijsFout = "Deze regel heeft geen MDE-artikel; er is dus geen prijs om op te halen. Koppel eerst een artikel aan de regel."; return; }
+            var a = await Artikelen.GetAsync(artikelId);
+            if (a is null) { _prijsFout = $"Artikel #{artikelId} is niet gevonden."; return; }
+            _prijsKostprijs = a.Kostprijs;
+            // de leverancier van deze bestelling eerst, dan de voorkeursleverancier, dan de rest
+            _prijsKeuzes = (await Artikelen.LeveranciersAsync(artikelId))
+                .OrderByDescending(l => l.LeverancierId == LeverancierVanOrder).ThenByDescending(l => l.Voorkeur).ThenBy(l => l.Leverancier).ToList();
+            _prijsKeuze = _prijsKeuzes.FirstOrDefault()?.Id ?? 0;
+        }
+        catch (Exception ex) { _prijsFout = "Ophalen mislukt: " + ex.GetBaseException().Message; }
+        finally { _prijsLaden = false; }
+    }
+
+    private void SluitPrijs() => _prijsRegel = null;
+
+    /// <summary>De gekozen prijs en korting op de regel zetten en het venster meteen sluiten.</summary>
+    private async Task NeemPrijsOver()
+    {
+        if (_prijsRegel is not { } regel || _prijsKeuzes.FirstOrDefault(k => k.Id == _prijsKeuze) is not { } k) return;
+        _prijsRegel = null;
+        regel.Prijs = StuksPrijs(k);
+        regel.Korting = k.Korting == 0 ? null : k.Korting;
+        await BewaarRegel(regel);
+        Toon($"Prijs van {regel.Artikelcode} bijgewerkt naar {Euro(regel.Prijs)}{(regel.Korting is > 0 ? $" met {Getal(regel.KortingProcent)} % korting" : "")} ({k.Leverancier}).", false);
     }
 
     private async Task ZetBedrag(Orderregel regel, Action<decimal?> zet, ChangeEventArgs e)

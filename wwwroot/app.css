@@ -5205,6 +5205,12 @@ html[data-thema="donker"] .ib-impchip.anders { color: #f0b860; }
 .mat-mini .mat-groot { display: none; position: absolute; left: 28px; top: -6px; width: 15rem; height: 15rem; object-fit: contain; background: #fff;
                        border: 1px solid #bbc; border-radius: 6px; box-shadow: 0 6px 18px rgba(0,0,0,.2); z-index: 40; }
 .mat-mini:hover .mat-groot { display: block; }
+.fusion-kijker.best-prijsvenster { width: min(46rem, 94vw); min-width: 0; }
+.best-prijstabel { width: 100%; }
+.best-prijstabel tbody tr { cursor: pointer; }
+.best-prijstabel tr.gekozen td { background: var(--selected); }
+.best-prijstabel .r { text-align: right; font-variant-numeric: tabular-nums; }
+.best-prijsknoppen { display: flex; justify-content: flex-end; gap: .6rem; margin-top: .8rem; }
 .best-overdraag { display: flex; flex-direction: column; gap: .35rem; margin-top: .4rem; }
 .best-overdraag select { max-width: 100%; }
 .ib-vault { white-space: nowrap; color: #6b7480; font-variant-numeric: tabular-nums; }

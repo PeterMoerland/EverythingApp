@@ -6,6 +6,7 @@ app staat hij meestal dezelfde of de volgende werkdag. Ideeën of fouten? Gebrui
 Opbouw van een regel: `- **Onderdeel** — Nieuw/Verbeterd/Opgelost: wat er veranderd is (verzoek van …)`.
 
 ## 10-12-2026
+- **Bestellingen** — Nieuw: dubbelklik op de prijs van een regel toont de prijs uit de artikeldatabase (per leverancier, die van de bestelling voorgekozen). Met **Overnemen** komt de prijs en korting op de regel en sluit het venster (verzoek van Peter).
 - **Projecten ▸ Materiaal** — Nieuw: op de materiaallijst staat voor elke artikelcode een klein plaatje van het artikel; met de muis erop zie je het groot (verzoek van Peter).
 - **Bestellingen** — Nieuw: een bestelling die nog op Aanmaken staat kun je **overdragen** aan een andere besteller (knop bij Besteller, rechts). Met één vinkje gaan de andere bestellingen op Aanmaken van dezelfde werkorder mee. Dat kan de besteller zelf of Directie (verzoek van Peter).
 - **Projecten ▸ Materiaal** — Nieuw: de materiaallijst van een werkorder kun je vullen met de materialen van een offerte van dat project (knop **Uit offerte…**), net als uit Inventor en SEE Electrical: eerst een concept met het verschil, na goedkeuren staat het op de lijst en gaat het tekort naar de orderbatch (verzoek van Niek).
