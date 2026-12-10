@@ -524,7 +524,7 @@
 
                     @if (_tabWerkorder == MateriaalTab && _werkbonId is int matWerkorder)
                     {
-                        <WerkorderMateriaal @key="matWerkorder" WerkorderId="matWerkorder" MagOpheffen="MagBudget"
+                        <WerkorderMateriaal @key="matWerkorder" WerkorderId="matWerkorder" ProjectId="_projectId" MagOpheffen="MagBudget"
                                             ProjectWerkorders="_werkorders.Select(w => w.Id).ToList()"
                                             WerkorderNamen="_werkorders.ToDictionary(w => w.Id, w => w.Nummer)" />
                     }

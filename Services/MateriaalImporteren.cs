@@ -8,7 +8,7 @@ public record MateriaalImport(int Id, int WerkorderId, string Bron, string Naam,
                               DateTime Op, string Door, int Regels, int Open)
 {
     public bool Concept => Status == 0;
-    public string BronNaam => Bron == "INV" ? "Inventor" : Bron == "SEE" ? "SEE Electrical" : Bron;
+    public string BronNaam => Bron == "INV" ? "Inventor" : Bron == "SEE" ? "SEE Electrical" : Bron == "OFF" ? "Offerte" : Bron;
 }
 
 /// <summary>Een regel van een import, met het artikel als dat bekend is.</summary>
@@ -94,6 +94,29 @@ public static class MateriaalImporteren
             .Select(g => new ImportBronRegel(Kort(g.First().Type, 100), Kort(omschrijving.GetValueOrDefault(g.First().Type, ""), 200),
                                              g.Sum(x => x.Aantal), Kort(g.First().Waar, 200), null, null))
             .OrderBy(r => r.Herkomst, StringComparer.OrdinalIgnoreCase).ThenBy(r => r.Code, StringComparer.OrdinalIgnoreCase).ToList();
+    }
+
+    /// <summary>
+    /// De materialen van een offerte (wens Niek, 10-12-2026): per artikel en categorie het aantal. Een regel met een
+    /// MDE-artikel komt meteen gekoppeld; een regel zonder (vrije tekst met eigen inkoopprijs) wordt in het concept op
+    /// zijn artikelnummer gezocht en anders gekoppeld of genegeerd. De categorie van de offerte is de herkomst. Regels
+    /// zonder aantal doen niet mee. De prijzen van de offerte gaan niet mee: de lijst rekent met de prijs van het artikel.
+    /// </summary>
+    public static List<ImportBronRegel> UitOfferte(Models.OfferteRegels regels)
+    {
+        var categorie = regels.Categorieen.ToDictionary(c => c.Id, c => c.Naam);
+        var uit = new Dictionary<(string Code, string Herkomst), ImportBronRegel>();
+        foreach (var m in regels.Materiaal.Where(m => m.Aantal > 0))
+        {
+            var code = Kort(m.ArtikelNr.Length > 0 ? m.ArtikelNr : m.Omschrijving, 100);
+            if (code.Length == 0 && m.ArtikelId is null) continue;
+            var herkomst = Kort(m.CategorieId is int c && categorie.TryGetValue(c, out var naam) ? naam : "", 200);
+            var sleutel = ((m.ArtikelId?.ToString() ?? "c:" + code).ToLowerInvariant(), herkomst.ToLowerInvariant());
+            uit[sleutel] = uit.TryGetValue(sleutel, out var al)
+                ? al with { Aantal = al.Aantal + (double)m.Aantal }
+                : new ImportBronRegel(code, Kort(m.Omschrijving, 200), (double)m.Aantal, herkomst, null, m.ArtikelId);
+        }
+        return uit.Values.OrderBy(r => r.Herkomst, StringComparer.OrdinalIgnoreCase).ThenBy(r => r.Code, StringComparer.OrdinalIgnoreCase).ToList();
     }
 
     /// <summary>Per artikel wat er nu staat (vorige versie maal zijn factor) en wat het wordt; wat gelijk blijft staat onderaan.</summary>

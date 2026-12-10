@@ -2,6 +2,7 @@
 @inject IMateriaalLijstRepository Lijst
 @inject InventorBoom Boom
 @inject SeeElectricalLezer Lezer
+@inject IOfferteRepository Offertes
 @inject HuidigeGebruiker Ik
 @inject ILogger<MateriaalImportVenster> Log
 @using System.Globalization
@@ -48,6 +49,33 @@
                                 }
                             </tbody>
                         </table>
+                    }
+                }
+                else if (_c is null && _importId is null && Bron == "OFF")
+                {
+                    @* de materialen van een offerte van dit project (wens Niek 10-12-2026) *@
+                    <p class="uitleg">Kies de offerte van dit project. De materiaalregels komen als concept; een regel zonder MDE-artikel koppel je daar aan een artikel of je negeert hem. De prijzen van de offerte gaan niet mee: de lijst rekent met de prijs van het artikel.</p>
+                    @if (_offertes is null) { <p class="uitleg">Laden…</p> }
+                    else if (_offertes.Count == 0) { <p class="uitleg">Dit project heeft geen offertes.</p> }
+                    else
+                    {
+                        <table class="kiezer-tabel">
+                            <thead><tr><th>Offerte</th><th>Omschrijving</th><th>Status</th><th>Door</th><th>Datum</th><th class="r">Totaal</th></tr></thead>
+                            <tbody>
+                                @foreach (var o in _offertes)
+                                {
+                                    <tr @key="o.Id" @onclick="() => KiesOfferte(o)" title="De materialen van deze offerte inlezen als concept">
+                                        <td class="nr">@o.OfferteNr</td><td>@o.Omschrijving</td>
+                                        <td><span class="stand-chip @OfferteStatus.Kleur(o.Status)">@OfferteStatus.Naam(o.Status)</span></td>
+                                        <td>@o.Maker</td><td>@o.AanmaakDatum?.ToString("dd-MM-yyyy")</td><td class="r">@o.Totaal.ToString("C2", Nl)</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                        @if (!_offertes.Any(o => o.Status == OfferteStatus.Opdracht))
+                        {
+                            <p class="kiezer-info">Geen van deze offertes staat op Opdracht. Inlezen kan, maar controleer of de klant akkoord is.</p>
+                        }
                     }
                 }
                 else if (_c is null && _importId is null && Bron == "SEE")
@@ -172,8 +200,10 @@
 
 @code {
     [Parameter, EditorRequired] public int WerkorderId { get; set; }
-    /// <summary>INV of SEE: een nieuwe import beginnen.</summary>
+    /// <summary>INV, SEE of OFF (offerte): een nieuwe import beginnen.</summary>
     [Parameter] public string? Bron { get; set; }
+    /// <summary>Het project van de werkorder; nodig voor Bron OFF (de offertes van dat project).</summary>
+    [Parameter] public int? ProjectId { get; set; }
     /// <summary>Een concept dat er al staat verder afmaken.</summary>
     [Parameter] public int? ImportId { get; set; }
     [Parameter] public EventCallback Sluiten { get; set; }
@@ -184,6 +214,7 @@
     private MateriaalConcept? _c;
     private int? _importId;
     private List<InventorExport>? _exports;
+    private List<EverythingApp.Models.OfferteRegel>? _offertes;
     private string _zoek = "", _stand = "";
     private string? _melding, _zoekCode;
     private bool _fout, _bezig, _ookGelijk;
@@ -191,14 +222,25 @@
     private (string?, int?) _voor;
 
     private string Titel => _c is { } c ? $"{c.Import.BronNaam} · {c.Import.Naam} · versie {c.Import.Versie} (concept)"
-                          : Bron == "SEE" ? "Materiaallijst vullen uit SEE Electrical" : "Materiaallijst vullen uit Inventor";
+                          : Bron == "SEE" ? "Materiaallijst vullen uit SEE Electrical" : Bron == "OFF" ? "Materiaallijst vullen uit een offerte" : "Materiaallijst vullen uit Inventor";
 
     protected override async Task OnParametersSetAsync()
     {
         if (_voor == (Bron, ImportId)) return;
         _voor = (Bron, ImportId);
-        _c = null; _importId = ImportId; _melding = null; _zoek = ""; _exports = null; _zoekCode = null; _ookGelijk = false;
+        _c = null; _importId = ImportId; _melding = null; _zoek = ""; _exports = null; _offertes = null; _zoekCode = null; _ookGelijk = false;
         if (ImportId is int id) await Laad(id);
+        else if (Bron == "OFF")
+        {
+            try
+            {
+                // de offertes van dit project: Opdracht bovenaan, daarna de nieuwste
+                _offertes = ProjectId is int p
+                    ? (await Offertes.VanProjectAsync(p)).OrderByDescending(o => o.Status == OfferteStatus.Opdracht).ThenByDescending(o => o.AanmaakDatum).ToList()
+                    : new();
+            }
+            catch (Exception ex) { _offertes = new(); Meld("Offertes ophalen mislukt: " + ex.Message, true); }
+        }
         else if (Bron == "INV")
         {
             try { _exports = await Boom.ExportsAsync(); }
@@ -240,6 +282,14 @@
         var regels = MateriaalImporteren.UitInventor(await Boom.RegelsAsync(e.Id));
         var naam = e.Samenstelling.Length > 0 ? e.Samenstelling : e.Artikel;
         await Laad(await Repo.MaakConceptAsync(WerkorderId, "INV", naam, e.Id, regels, Ik.WerknemerId));
+    }, "Inlezen mislukt");
+
+    private Task KiesOfferte(EverythingApp.Models.OfferteRegel o) => Doe(async () =>
+    {
+        _stand = "Offerte lezen…";
+        var regels = MateriaalImporteren.UitOfferte(await Offertes.RegelsAsync(o.Id));
+        if (regels.Count == 0) throw new InvalidOperationException($"Offerte {o.OfferteNr} heeft geen materiaalregels.");
+        await Laad(await Repo.MaakConceptAsync(WerkorderId, "OFF", o.OfferteNr, null, regels, Ik.WerknemerId));
     }, "Inlezen mislukt");
 
     private async Task KiesBestand(InputFileChangeEventArgs e)

@@ -32,6 +32,8 @@ else
                 title="@(_importKan ? "De lijst vullen of bijwerken uit een export van Inventor" : ImportScript)">Uit Inventor…</button>
         <button disabled="@(_bezig || !_importKan)" @onclick="() => OpenImport(See, null)"
                 title="@(_importKan ? "De lijst vullen of bijwerken uit een project van SEE Electrical (.sep)" : ImportScript)">Uit SEE Electrical…</button>
+        <button disabled="@(_bezig || !_importKan || ProjectId is null)" @onclick="() => OpenImport(Off, null)"
+                title="@(_importKan ? "De lijst vullen of bijwerken met de materialen van een offerte van dit project" : ImportScript)">Uit offerte…</button>
         <button disabled="@(_bezig || !_resKan || TeReserveren().Count == 0)" @onclick="ReserveerAlles"
                 title="@(_resKan ? "Van elk artikel met een tekort reserveren wat er vrij op voorraad ligt (status Nieuw)" : ResScript)">
             Reserveer wat er ligt@(TeReserveren().Count > 0 ? $" ({TeReserveren().Count})" : "")
@@ -286,7 +288,7 @@ else
         </table></div>
     }
 
-    <MateriaalImportVenster WerkorderId="WerkorderId" Bron="@_importBron" ImportId="_importId" Sluiten="ImportDicht" />
+    <MateriaalImportVenster WerkorderId="WerkorderId" ProjectId="ProjectId" Bron="@_importBron" ImportId="_importId" Sluiten="ImportDicht" />
 
     <ArtikelZoekVenster Open="_zoekOpen" Zoek="" Alle="true" Titel="Artikel voor de materiaallijst"
                         OpGekozen="ArtikelGekozen" OpGesloten="() => _zoekOpen = false" />
@@ -294,6 +296,8 @@ else
 
 @code {
     [Parameter, EditorRequired] public int WerkorderId { get; set; }
+    /// <summary>Het project van de werkorder (voor "Uit offerte…": de offertes van dat project).</summary>
+    [Parameter] public int? ProjectId { get; set; }
     /// <summary>Alle werkorders van het project (voor "alle werkorders bevriezen").</summary>
     [Parameter] public IReadOnlyCollection<int> ProjectWerkorders { get; set; } = Array.Empty<int>();
     /// <summary>De nummers van de werkorders van het project (voor "via 225010-03" bij samen besteld materiaal).</summary>
@@ -310,7 +314,7 @@ else
     private bool _importKan;
     private List<MateriaalImport> _imports = new();
     private readonly HashSet<int> _uitgeklapt = new();
-    private const string Inv = "INV", See = "SEE";
+    private const string Inv = "INV", See = "SEE", Off = "OFF";
     private const string ImportScript = "Kan pas nadat Materiaallijst_Import_MariaDB.sql is uitgevoerd";
     private const string ResScript = "Kan pas nadat Materiaallijst_Reservering_MariaDB.sql is uitgevoerd";
     private bool _resKan;
@@ -388,7 +392,7 @@ else
         => Doe(() => Reserveringen.LaatLosAsync(WerkorderId, r.ArtikelId), "Loslaten mislukt", $"De reservering van {r.Code} is losgelaten.");
 
     private int Artikelen => _lijst!.Regels.Select(r => r.ArtikelId).Distinct().Count();
-    private static string BronNaam(string bron) => bron switch { "MAN" => "handmatig", "INV" => "Inventor", "SEE" => "SEE", _ => bron };
+    private static string BronNaam(string bron) => bron switch { "MAN" => "handmatig", "INV" => "Inventor", "SEE" => "SEE", "OFF" => "offerte", _ => bron };
     private void Klap(int artikelId) { if (!_uitgeklapt.Remove(artikelId)) _uitgeklapt.Add(artikelId); }
 
     private RenderFragment WegKnop(MateriaalLijstRegel r) => __builder =>
