@@ -2713,6 +2713,8 @@ else
         var a = new Activiteit { Status = ActStatus.Backlog, GemaaktOp = DateTime.Now, GemaaktDoor = Ik.WerknemerId, Opmaak = _metOpmaak,
                                  Volgorde = zelfde.Count > 0 ? zelfde.Min() - 1 : 0 };
         if (_view == "mijn" && Ik.WerknemerId is int ik) a.Personen.Add(ik);
+        // persoonlijk board: het kaartje is van jou, dus sta je er meteen op (ActToegang doet hetzelfde bij het opslaan)
+        if (_data.Board.PersoonlijkVan is int eigenaar && !a.Personen.Contains(eigenaar)) a.Personen.Add(eigenaar);
         if (_open is { } vorige) Verlaten(vorige);
         _open = a;
         _openNieuw = true;

@@ -2474,7 +2474,7 @@ html[data-thema="donker"] .stand-chip.s-paars { background: #2c1f3d; border-colo
 /* ===== artikelvenster (overal op te roepen bij een artikelnummer) ===== */
 /* align-self: het venster is zo hoog als zijn inhoud (de overlay rekt het anders uit tot de volle hoogte, met een leeg
    vlak onderaan; melding gebruiker 12-11-2026). */
-.artikelvenster { background: #fff; border-radius: 8px; width: min(56rem, 94vw); max-height: 86vh; align-self: flex-start;
+.artikelvenster { background: #fff; border-radius: 8px; width: min(72rem, 96vw); max-height: 86vh; align-self: flex-start;
                   display: flex; flex-direction: column; overflow: hidden;
                   box-shadow: 0 10px 40px rgba(0,0,0,.3); }
 .artikelvenster-inhoud { padding: .8rem 1rem 1rem; overflow-y: auto; }
@@ -2495,14 +2495,14 @@ html[data-thema="donker"] .stand-chip.s-paars { background: #2c1f3d; border-colo
 .av-kenmerken { margin-top: .5rem; font-size: .88rem; color: #6b7480; }
 
 .av-blokken { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: .7rem; }
-.av-blok { background: #f7f9fc; border: 1px solid #e2e8f0; border-radius: 6px; padding: .5rem .7rem .6rem; }
+.av-blok { background: #f7f9fc; border: 1px solid #e2e8f0; border-radius: 6px; padding: .5rem .7rem .6rem; min-width: 0; overflow-wrap: anywhere; }
 .av-blok.av-breed { grid-column: 1 / -1; }
 .av-blok h4 { margin: 0 0 .35rem; font-size: .95rem; color: var(--accent); }
 .av-regel { display: flex; justify-content: space-between; gap: .8rem; padding: .18rem 0;
             border-top: 1px solid #e8edf3; }
 .av-blok .av-regel:first-of-type { border-top: none; }
 .av-regel span { color: #6b7480; }
-.av-regel b { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.av-regel b { font-variant-numeric: tabular-nums; text-align: right; overflow-wrap: anywhere; }
 .av-laag { color: var(--rood); }
 .av-groep { padding: .15rem 0; border-top: 1px solid #e8edf3; font-size: .92rem; }
 .av-blok .av-groep:first-of-type { border-top: none; }
@@ -5283,7 +5283,10 @@ html[data-thema="donker"] .kt-invoer i, html[data-thema="donker"] .kt-periodekop
 .pa-oud { color: #b35c00; font-weight: 600; }
 .pa-tabel tr.pa-rij-oud { background: #fff6e8; }
 .pa-tabel tr.pa-rij-verlopen td { color: #8c8c8c; }
-.fusion-kijker.kp-venster { width: min(34rem, 94vw); min-width: 0; }
+/* niet uitrekken tot de hele hoogte van het scherm; en de keuzelijst van de klant mag buiten het venster uitklappen
+   (anders werd hij afgekapt door het schuifvak van de inhoud; melding Peter 10-12-2026) */
+.fusion-kijker.kp-venster { width: min(34rem, 94vw); min-width: 0; align-self: flex-start; }
+.kp-inhoud:has(.zk-lijst) { overflow: visible; }
 .kp-inhoud { display: flex; flex-direction: column; gap: .5rem; padding: .7rem .9rem; }
 .kp-label { font-weight: 600; }
 .kp-prijs { display: flex; align-items: baseline; gap: .6rem; margin-top: .4rem; }

@@ -213,6 +213,8 @@ public class ActToegang : DispatchProxy
         {
             if (e != _kijker()) throw new ActToegangException(BestaatNiet);
             if (a.Personen.Any(p => p != e)) throw new ActToegangException(AlleenJezelf);
+            // een kaartje op je eigen board is van jou: standaard aan jezelf toegewezen (wens Peter 10-12-2026)
+            if (a.Personen.Count == 0) a.Personen.Add(e);
         }
         return await _repo.NieuweActiviteitAsync(boardId, a, door);
     }
