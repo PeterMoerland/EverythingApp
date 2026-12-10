@@ -13,11 +13,7 @@
 <div class="page">
     <header class="topbar">
         <h1>JLC3DP orders</h1>
-        @* Lopend en Gereed als tabbladen van één pagina (wens Peter 10-12-2026); het adres blijft per tabblad bestaan *@
-        <span class="j3-tabs">
-            <a class="j3-tab @(Gereed ? "" : "actief")" href="3dprinten/jlc3dp" title="Opdrachten die nog lopen">Lopend@(_laden ? "" : $" ({_opdrachten.Count(o => o.Lopend)})")</a>
-            <a class="j3-tab @(Gereed ? "actief" : "")" href="3dprinten/jlc3dp/gereed" title="Verzonden opdrachten, met track & trace">Gereed@(_laden ? "" : $" ({_opdrachten.Count(o => o.Verzonden)})")</a>
-        </span>
+        <span class="weeklabel">opdrachten bij JLC3DP (3D printen): wat nog loopt bovenaan, daaronder wat verzonden is met track &amp; trace</span>
         <span class="groei"></span>
         @if (Jlc.Beschikbaar)
         {
@@ -51,12 +47,12 @@
         @if (_laden) { <p class="uitleg">Opdrachten ophalen bij JLC3DP…</p> }
         else
         {
-            var lijst = _opdrachten.Where(o => Gereed ? o.Verzonden : o.Lopend).ToList();
+            var lijst = _opdrachten.Where(InLijst).ToList();
             var aantalBatches = lijst.Select(o => o.BatchNum).Distinct().Count();
-            <p class="uitleg">@lijst.Count opdracht@(lijst.Count == 1 ? "" : "en") in @aantalBatches bestelling@(aantalBatches == 1 ? "" : "en") · bedragen in USD, zoals JLC ze rekent · opgehaald om @_opgehaald?.ToString("HH:mm")@(Gereed && _verzendingLaden ? " · track & trace ophalen…" : "")</p>
+            <p class="uitleg">@lijst.Count opdracht@(lijst.Count == 1 ? "" : "en") in @aantalBatches bestelling@(aantalBatches == 1 ? "" : "en") · bedragen in USD, zoals JLC ze rekent · opgehaald om @_opgehaald?.ToString("HH:mm")@(_verzendingLaden ? " · track & trace ophalen…" : "")</p>
             @if (lijst.Count == 0)
             {
-                <p class="kiezer-info">@(Gereed ? "Geen verzonden opdrachten in deze periode." : "Geen lopende opdrachten in deze periode.")</p>
+                <p class="kiezer-info">Geen opdrachten in deze periode.</p>
             }
             else
             {
@@ -65,17 +61,19 @@
                         <thead>
                             <tr>
                                 <th></th><th class="j3-inspring">Order</th><th>Bestand</th><th>Materiaal</th><th class="r">Aantal</th><th class="r j3-ruim" title="Lengte × breedte × hoogte zoals JLC ze opgeeft">Afmetingen</th>
-                                <th title="Bij een opdracht in productie staat erachter hoe ver hij is">Status</th><th class="r j3-ruim">Bedrag</th><th>@(Gereed ? "Verzonden" : "Levering")</th>
+                                <th title="Bij een opdracht in productie staat erachter hoe ver hij is">Status</th><th class="r j3-ruim">Bedrag</th><th title="Lopend: de verwachte levering. Verzonden: de verzenddatum.">Levering / verzonden</th>
                             </tr>
                         </thead>
                         <tbody>
                             @* per bestelling bij JLC (batch, het W-nummer; wens Peter 9-12-2026), nieuwste eerst; klik op de kop om in of uit te klappen *@
                             @foreach (var groep in lijst.GroupBy(o => o.BatchNum)
-                                .OrderByDescending(g => _verzendingen.GetValueOrDefault(g.Key)?.Verzonden ?? g.Max(o => o.Gewijzigd ?? DateTime.MinValue)))
+                                .OrderBy(g => g.All(o => o.Verzonden))
+                                .ThenByDescending(g => _verzendingen.GetValueOrDefault(g.Key)?.Verzonden ?? g.Max(o => o.Gewijzigd ?? DateTime.MinValue)))
                             {
                                 var batch = groep.Key;
-                                // Gereed begint ingeklapt (het gaat om de track & trace), Lopende Orders uitgeklapt
-                                var dicht = Gereed != _dicht.Contains(batch);
+                                // verzonden begint ingeklapt (het gaat om de track & trace), lopend uitgeklapt
+                                var klaar = groep.All(o => o.Verzonden);
+                                var dicht = klaar != _dicht.Contains(batch);
                                 var vz = _verzendingen.GetValueOrDefault(batch);
                                 var laagste = groep.OrderBy(o => Volgorde(o.Status)).First();
                                 <tr class="j3-groep" @key="@("g" + batch)" @onclick="() => { if (!_dicht.Remove(batch)) _dicht.Add(batch); }">
@@ -85,7 +83,7 @@
                                         <span class="uitleg"> · @groep.Count() opdracht@(groep.Count() == 1 ? "" : "en")@(groep.Min(o => o.Gewijzigd) is DateTime d ? " · " + d.ToString("d-M-yyyy") : "")</span>
                                         @PoInfo(batch)
                                     </td>
-                                    @if (Gereed)
+                                    @if (klaar)
                                     {
                                         <td class="j3-tnt">
                                             @if (vz is null) { <span class="uitleg">@(_verzendingLaden ? "…" : "geen track & trace")</span> }
@@ -134,7 +132,7 @@
                                     <td><span class="j3-status j3-s@(StatusKleur(op))" title="@StatusTip(op)">@op.StatusTekst@Procent(op.Voortgang)</span>@(op.Betaald ? "" : " ")
                                         @if (!op.Betaald && !op.Verzonden) { <small class="uitleg">(onbetaald)</small> }</td>
                                     <td class="r j3-ruim">@op.Totaal.ToString("$ #,##0.00", Nl)</td>
-                                    <td>@(Gereed ? "" : op.Levering?.ToString("d-M-yyyy") ?? "")</td>
+                                    <td>@(op.Verzonden ? "" : op.Levering?.ToString("d-M-yyyy") ?? "")</td>
                                 </tr>
                                 @if (op.OrderNo == _open)
                                 {
@@ -289,8 +287,11 @@
     private List<Jlc3dpOpdracht> _opdrachten = new();
     /// <summary>"gereed" = de tegel Gereed (verzonden, met track &amp; trace); leeg = Lopende Orders.</summary>
     [Parameter] public string? Soort { get; set; }
-    private bool Gereed => string.Equals(Soort, "gereed", StringComparison.OrdinalIgnoreCase);
-    private string Titel => Gereed ? "Gereed" : "Lopend";
+    private const string Titel = "JLC3DP orders";
+    /// <summary>Lopend en verzonden staan samen in één lijst (wens Peter 10-12-2026); geannuleerd niet.</summary>
+    private static bool InLijst(Jlc3dpOpdracht o) => o.Verzonden || o.Lopend;
+    /// <summary>Is alles van deze bestelling verzonden? Dan begint hij ingeklapt en toont hij de track & trace.</summary>
+    private bool BatchKlaar(string batch) => _opdrachten.Where(o => o.BatchNum == batch && InLijst(o)).All(o => o.Verzonden);
     private bool? _geladenVoor;
     private Dictionary<string, Jlc3dpVerzending> _verzendingen = new();
     private bool _verzendingLaden;
@@ -304,16 +305,16 @@
 
     /// <summary>De batches die nu in de lijst staan.</summary>
     private List<string> Batches() =>
-        _opdrachten.Where(o => Gereed ? o.Verzonden : o.Lopend).Select(o => o.BatchNum).Distinct().ToList();
+        _opdrachten.Where(InLijst).Select(o => o.BatchNum).Distinct().ToList();
 
     // _dicht keert de beginstand om: Gereed begint ingeklapt, Lopende Orders uitgeklapt
-    private bool IsDicht(string batch) => Gereed != _dicht.Contains(batch);
+    private bool IsDicht(string batch) => BatchKlaar(batch) != _dicht.Contains(batch);
 
     /// <summary>Alle bestellingen in- of uitklappen (wens Peter 9-12-2026).</summary>
     private void ZetAlles(bool dicht)
     {
         _dicht.Clear();
-        if (dicht != Gereed) foreach (var b in Batches()) _dicht.Add(b);
+        foreach (var b in Batches()) if (dicht != BatchKlaar(b)) _dicht.Add(b);
     }
 
     /// <summary>Hoe ver een status is, om per batch de opdracht te tonen die het minst ver is.</summary>
@@ -329,11 +330,7 @@
     // van de ene tegel naar de andere: Blazor houdt hetzelfde scherm, dus opnieuw beginnen
     protected override async Task OnParametersSetAsync()
     {
-        if (_geladenVoor is bool g && g != Gereed && Jlc.Beschikbaar)
-        {
-            _dicht.Clear(); _open = null;
-            await Laad(false);
-        }
+        await Task.CompletedTask;        // het oude adres …/gereed toont dezelfde lijst
     }
 
     private Task Laad() => Laad(true);
@@ -345,12 +342,12 @@
         try
         {
             var (lijst, fout) = await Jlc.OpdrachtenAsync(_periode, vers);
-            _opdrachten = lijst; _fout = fout; _opgehaald = DateTime.Now; _geladenVoor = Gereed;
+            _opdrachten = lijst; _fout = fout; _opgehaald = DateTime.Now; _geladenVoor = true;
         }
         catch (Exception ex) { _fout = "Ophalen mislukt: " + ex.Message; }
         finally { _laden = false; StateHasChanged(); }
         await LaadPo();
-        if (Gereed) await LaadVerzendingen();
+        await LaadVerzendingen();
     }
 
     /// <summary>Per verzonden bestelling de vervoerder, het trackingnummer en de verzenddatum (order/detail).</summary>

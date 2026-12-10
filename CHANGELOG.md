@@ -7,7 +7,7 @@ Opbouw van een regel: `- **Onderdeel** — Nieuw/Verbeterd/Opgelost: wat er vera
 
 ## 10-12-2026
 - **Activity board** — Nieuw: **persoonlijke boards**. Bij een nieuw vrij board kun je "🔒 Alleen voor mij" aanvinken; dan zie alleen jij het board en zijn activiteiten, ook Directie niet. Je kunt er alleen jezelf toewijzen. Een eigen vrij board kun je later persoonlijk of weer openbaar maken met de knop bovenin. Werkt na het draaien van het script (verzoek van Peter).
-- **JLC3DP** — Verbeterd: Lopende Orders en Gereed zijn samengevoegd tot één pagina **JLC3DP orders** met twee tabbladen, Lopend en Gereed, elk met het aantal opdrachten (verzoek van Peter).
+- **JLC3DP** — Verbeterd: Lopende Orders en Gereed zijn samengevoegd tot één tegel en één lijst, **JLC3DP orders**: bovenaan de bestellingen die nog lopen, daaronder de verzonden bestellingen (ingeklapt, met track & trace) (verzoek van Peter).
 - **Activity board** — Verbeterd: "Board openen of maken" staat niet meer onderaan het overzicht maar achter de knop **+ Board openen of maken** bij Boards, in een eigen venster; het scherm is daardoor leger (verzoek van Peter).
 - **JLC3DP** — Verbeterd: de kolomkoppen staan recht boven hun kolom, het totaal per bestelling is vet en de kolom Voortgang is weg; het percentage staat nu achter de status (verzoek van Peter).
 - **JLC3DP** — Verbeterd: een betaalde opdracht die de fabriek nog niet heeft ingepland heet nu **Datavoorbereiding** (op de site "Data Preparation") in plaats van "In productie", en status 2 heet **Betaald**. Wijs je de status aan, dan zie je het statusnummer van JLC (verzoek van Peter).
