@@ -5216,7 +5216,8 @@ html[data-thema="donker"] .j3-po-let { color: #f0b45a; }
 .j3-po-los:hover, .j3-po-plus:hover { color: var(--accent); }
 .j3-po-invoer { width: 7rem; padding: 1px 6px; }
 .j3-pijl { display: inline-block; width: 1.1rem; color: #6b7480; }
-.j3-tabel td.j3-inspring { padding-left: 1.8rem; white-space: nowrap; }
+.j3-tabel td.j3-inspring, .j3-tabel th.j3-inspring { padding-left: 1.8rem; white-space: nowrap; }
+.j3-tabel td.j3-ruim, .j3-tabel th.j3-ruim { padding-right: 1.6rem; }
 .j3-rij.actief td { background: var(--selected); }
 .j3-status { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: .85em; border: 1px solid currentColor; white-space: nowrap; }
 .j3-swacht { color: #b35c00; }

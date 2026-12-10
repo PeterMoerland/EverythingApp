@@ -60,8 +60,8 @@
                     <table class="kiezer-tabel j3-tabel">
                         <thead>
                             <tr>
-                                <th></th><th>Order</th><th>Bestand</th><th>Materiaal</th><th class="r">Aantal</th><th class="r" title="Lengte × breedte × hoogte zoals JLC ze opgeeft">Afmetingen</th>
-                                <th>Status</th><th class="r">Voortgang</th><th class="r">Bedrag</th><th>@(Gereed ? "Verzonden" : "Levering")</th>
+                                <th></th><th class="j3-inspring">Order</th><th>Bestand</th><th>Materiaal</th><th class="r">Aantal</th><th class="r j3-ruim" title="Lengte × breedte × hoogte zoals JLC ze opgeeft">Afmetingen</th>
+                                <th title="Bij een opdracht in productie staat erachter hoe ver hij is">Status</th><th class="r j3-ruim">Bedrag</th><th>@(Gereed ? "Verzonden" : "Levering")</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -83,7 +83,7 @@
                                     </td>
                                     @if (Gereed)
                                     {
-                                        <td colspan="2" class="j3-tnt">
+                                        <td class="j3-tnt">
                                             @if (vz is null) { <span class="uitleg">@(_verzendingLaden ? "…" : "geen track & trace")</span> }
                                             else
                                             {
@@ -96,17 +96,16 @@
                                                 }
                                             }
                                         </td>
-                                        <td class="r" title="Productkosten van de opdrachten samen (zonder verzending)">@groep.Sum(o => o.Product).ToString("$ #,##0.00", Nl)</td>
+                                        <td class="r j3-ruim" title="Productkosten van de opdrachten samen (zonder verzending)"><b>@groep.Sum(o => o.Product).ToString("$ #,##0.00", Nl)</b></td>
                                         <td>@(vz?.Verzonden?.ToString("d-M-yyyy") ?? "")</td>
                                     }
                                     else
                                     {
                                     <td>
-                                        @if (groep.Select(o => o.StatusTekst).Distinct().Count() == 1) { <span class="j3-status j3-s@(StatusKleur(laagste))">@laagste.StatusTekst</span> }
+                                        @if (groep.Select(o => o.StatusTekst).Distinct().Count() == 1) { <span class="j3-status j3-s@(StatusKleur(laagste))">@laagste.StatusTekst@Procent(groep.Average(o => o.Voortgang))</span> }
                                         else { <span class="j3-status j3-s@(StatusKleur(laagste))" title="Niet alles staat even ver; dit is de opdracht die het minst ver is">@laagste.StatusTekst …</span> }
                                     </td>
-                                    <td class="r">@(groep.Average(o => o.Voortgang) is var gv && gv > 0 ? gv.ToString("0", Nl) + " %" : "")</td>
-                                    <td class="r" title="Productkosten van de opdrachten samen (zonder verzending)">@groep.Sum(o => o.Product).ToString("$ #,##0.00", Nl)</td>
+                                    <td class="r j3-ruim" title="Productkosten van de opdrachten samen (zonder verzending)"><b>@groep.Sum(o => o.Product).ToString("$ #,##0.00", Nl)</b></td>
                                     <td>@(groep.Max(o => o.Levering)?.ToString("d-M-yyyy") ?? "")</td>
                                     }
                                 </tr>
@@ -127,17 +126,16 @@
                                     <td class="pa-tekst" title="@op.Bestand">@op.Bestand</td>
                                     <td>@op.Materiaal<small class="uitleg">@(op.Proces.Length > 0 ? " · " + op.Proces : "")</small></td>
                                     <td class="r">@op.Aantal</td>
-                                    <td class="r">@Maat(op)</td>
-                                    <td><span class="j3-status j3-s@(StatusKleur(op))" title="@StatusTip(op)">@op.StatusTekst</span>@(op.Betaald ? "" : " ")
+                                    <td class="r j3-ruim">@Maat(op)</td>
+                                    <td><span class="j3-status j3-s@(StatusKleur(op))" title="@StatusTip(op)">@op.StatusTekst@Procent(op.Voortgang)</span>@(op.Betaald ? "" : " ")
                                         @if (!op.Betaald && !op.Verzonden) { <small class="uitleg">(onbetaald)</small> }</td>
-                                    <td class="r">@(op.Voortgang > 0 ? op.Voortgang.ToString("0", Nl) + " %" : "")</td>
-                                    <td class="r">@op.Totaal.ToString("$ #,##0.00", Nl)</td>
+                                    <td class="r j3-ruim">@op.Totaal.ToString("$ #,##0.00", Nl)</td>
                                     <td>@(Gereed ? "" : op.Levering?.ToString("d-M-yyyy") ?? "")</td>
                                 </tr>
                                 @if (op.OrderNo == _open)
                                 {
                                     <tr class="j3-detail" @key="@("d" + op.OrderNo)">
-                                        <td colspan="10">
+                                        <td colspan="9">
                                             @if (_detailLaden) { <p class="uitleg">Voortgang ophalen…</p> }
                                             else
                                             {
@@ -391,6 +389,8 @@
     private static string Maat(Jlc3dpOpdracht o)
         => o.X > 0 ? $"{o.X.ToString("0.#", Nl)} × {o.Y.ToString("0.#", Nl)} × {o.Z.ToString("0.#", Nl)}" : "";
 
+    /// <summary>De productievoortgang achter de status (" · 43 %"); leeg zonder voortgang of als alles klaar is.</summary>
+    private static string Procent(decimal voortgang) => voortgang > 0 && voortgang < 100 ? " · " + voortgang.ToString("0", Nl) + " %" : "";
     private static string StatusTip(Jlc3dpOpdracht o) => $"JLC-status {o.Status}" + (o.Status == 4 ? $", {o.Stappen} productiestappen" : "");
     private static string StatusKleur(Jlc3dpOpdracht o) => o.Status switch
     {
