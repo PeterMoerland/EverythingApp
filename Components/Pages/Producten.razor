@@ -309,9 +309,9 @@
                         @if (_kolommen.Contains("Project"))
                         {
                             <div class="wn-veld">
-                                <label>Project</label>
+                                <label>Projectnaam (commentaar)</label>
                                 <span class="zoekregel">
-                                    <input @key="_groepTeller" maxlength="100" placeholder="Projectnaam of -nummer"
+                                    <input @key="_groepTeller" maxlength="100" placeholder="Vrije tekst, bv. de naam van de machine"
                                            value="@_groepProject" @onchange="e => _groepProject = ((string?)e.Value ?? string.Empty).Trim()" />
                                     <button class="klein" @onclick="GroepProject">Toewijzen</button>
                                 </span>
@@ -376,7 +376,7 @@
                                         </div>
                                         <div class="wn-veld">
                                             <label>Naam</label>
-                                            <input value="@_naamNaam" maxlength="15" @onchange="NaamNaamGewijzigd" />
+                                            <input value="@_naamNaam" maxlength="@_typeNaamLengte" @onchange="NaamNaamGewijzigd" />
                                         </div>
                                         <div class="wn-veld">
                                             <label>Omschrijving</label>
@@ -1556,8 +1556,8 @@
             <div class="factuurvenster-inhoud">
                 @if (_kopieFout.Length > 0) { <p class="melding fout">@_kopieFout</p> }
                 <div class="wn-velden een-kolom">
-                    <div class="wn-veld"><label>Nieuwe naam <small class="zij-extra">(hooguit 15 tekens)</small></label>
-                        <input value="@_kopieNaam" maxlength="15" @oninput="e => _kopieNaam = (string?)e.Value ?? string.Empty" /></div>
+                    <div class="wn-veld"><label>Nieuwe naam <small class="zij-extra">(hooguit @_typeNaamLengte tekens)</small></label>
+                        <input value="@_kopieNaam" maxlength="@_typeNaamLengte" @oninput="e => _kopieNaam = (string?)e.Value ?? string.Empty" /></div>
                     <div class="wn-veld"><label>Omschrijving</label>
                         <input value="@_kopieOms" maxlength="100" @oninput="e => _kopieOms = (string?)e.Value ?? string.Empty" /></div>
                 </div>
@@ -1676,6 +1676,7 @@
     {
         await Ik.ZorgGeladenAsync();
         if (!Repo.Beschikbaar) return;
+        _typeNaamLengte = await Repo.TypeNaamLengteAsync();
         // de exemplarenlijst (statussen) elke minuut vers, zodat een status die elders veranderde (testen, collega) klopt
         _verversKlok = new Timer(_ => _ = InvokeAsync(async () =>
         {
@@ -2476,13 +2477,14 @@
         return string.Join(" · ", new[] { nummer, w.Project }.Where(t => !string.IsNullOrWhiteSpace(t)));
     }
 
-    /// <summary>Wat in de lijst bij een exemplaar als project staat: dat van zijn werkorder, anders de vrije tekst.</summary>
-    private string ProjectVan(ProductRegel p)
-        => p.WerkorderId is int wo && _werkorderOpId.TryGetValue(wo, out var w) && ProjectTekst(w) is { Length: > 0 } t ? t : p.Project;
+    /// <summary>Wat in de lijst bij een exemplaar in de rechterkolom staat: altijd de vrije tekst "Projectnaam (commentaar)".
+    /// Tot 10-12-2026 ging het project van de werkorder voor, waardoor de kolom door elkaar projecten en eigen tekst
+    /// toonde (wens Peter). Het project van de werkorder staat in het wolkje.</summary>
+    private string ProjectVan(ProductRegel p) => p.Project;
 
     private string? ProjectTip(ProductRegel p)
-        => p.WerkorderId is int wo && _werkorderOpId.TryGetValue(wo, out var w)
-            ? $"Project via werkorder {w.Nummer}" + (p.Project.Length > 0 ? $" · eigen tekst: {p.Project}" : "")
+        => p.WerkorderId is int wo && _werkorderOpId.TryGetValue(wo, out var w) && ProjectTekst(w) is { Length: > 0 } t
+            ? $"Project via werkorder {w.Nummer}: {t}"
             : null;
 
     private async Task WerkorderFilterGewijzigd(ChangeEventArgs e)
@@ -2611,10 +2613,10 @@
 
     private async Task NieuwType()
     {
-        // ProductName is varchar(15), dus afkappen in plaats van een SQL-fout
+        // ProductName heeft een vaste breedte (15, of 30 na Producten_TypeNaam30_MariaDB.sql), dus afkappen in plaats van een SQL-fout
         var naam = string.IsNullOrWhiteSpace(_zoek)
             ? "NIEUW"
-            : new string(_zoek.Trim().Take(15).ToArray());
+            : new string(_zoek.Trim().Take(_typeNaamLengte).ToArray());
         try
         {
             var id = await Repo.NieuwProductnaamAsync(naam, "", _typeId);
@@ -2630,6 +2632,7 @@
 
     // Een producttype kopiëren (wens Peter 8-12-2026): het venster vraagt de nieuwe naam en wat er meegaat.
     private bool _kopieOpen, _kopieBezig;
+    private int _typeNaamLengte = 15;        // breedte van ProductNames.ProductName, uit de database
     private string _kopieNaam = "", _kopieOms = "", _kopieFout = "";
     private bool _kopieInstellingen = true, _kopieAttributen = true, _kopieStuklijst = true, _kopieOpbouw = true, _kopieDrives = true;
 

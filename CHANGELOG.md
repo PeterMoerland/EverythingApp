@@ -6,6 +6,8 @@ app staat hij meestal dezelfde of de volgende werkdag. Ideeën of fouten? Gebrui
 Opbouw van een regel: `- **Onderdeel** — Nieuw/Verbeterd/Opgelost: wat er veranderd is (verzoek van …)`.
 
 ## 10-12-2026
+- **Producten** — Verbeterd: de naam van een producttype mag 30 tekens lang zijn in plaats van 15, na het draaien van het script (verzoek van Peter).
+- **Producten** — Verbeterd: de rechterkolom in de lijst met exemplaren toont weer altijd de eigen tekst en niet meer soms het project van de werkorder (dat staat in het wolkje). Het veld heet nu **Projectnaam (commentaar)** (verzoek van Peter).
 - **Algemeen** — Opgelost: een bestand downloaden (bv. het duurtestlog bij een product) bracht je naar een adres dat op "/download?" eindigt, waarna je zelf terug moest. Je blijft nu op de pagina waar je was (melding van Kees).
 - **Producten** — Nieuw: op het tabblad Historie staat de knop **⬇ CSV**: die slaat de regels op zoals ze er staan, dus met je filters en met de onderdelen als "incl. onderdelen" aan staat. Handig om de historie van een robot aan Claude te geven (verzoek van Kees).
 - **Controllertypen** — Nieuw: in een testrecept kan een stap **melding** staan: Test PCB toont dan een venster met je tekst en wacht tot je op OK drukt, met `"geluid": true` klinkt er een signaal bij. Vraagt werkplek-agent 1.29.0 (verzoek van Peter).

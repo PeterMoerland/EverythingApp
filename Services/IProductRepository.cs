@@ -14,6 +14,9 @@ public interface IProductRepository
 
     // --- het producttype zelf (ProductNames) ---
     Task<int> NieuwProductnaamAsync(string naam, string omschrijving, int? productTypeId);
+    /// <summary>Hoeveel tekens de naam van een producttype mag hebben (de breedte van ProductNames.ProductName; 15 tot
+    /// Producten_TypeNaam30_MariaDB.sql gedraaid is, daarna 30).</summary>
+    Task<int> TypeNaamLengteAsync();
     Task BewaarProductnaamAsync(int productNameId, string naam, string omschrijving, int? productTypeId);
     Task<string?> ProductnaamInGebruikAsync(int productNameId);
     /// <summary>
@@ -161,6 +164,7 @@ public class GeenProductRepository : IProductRepository
     public Task<HashSet<string>> KolommenAsync() => Task.FromResult(new HashSet<string>());
     public Task<List<ProductNaam>> ZoekProductnamenAsync(string? zoek, int? productTypeId)
         => Task.FromResult(new List<ProductNaam>());
+    public Task<int> TypeNaamLengteAsync() => Task.FromResult(15);
     public Task<int> NieuwProductnaamAsync(string naam, string omschrijving, int? productTypeId)
         => Task.FromResult(0);
     public Task BewaarProductnaamAsync(int productNameId, string naam, string omschrijving, int? productTypeId)
@@ -576,6 +580,19 @@ public class MySqlProductRepository : IProductRepository
         cmd.Parameters.AddWithValue("@n", productNameId);
         cmd.Parameters.AddWithValue("@t", toon ? 1 : 0);
         await cmd.ExecuteNonQueryAsync();
+    }
+
+    public async Task<int> TypeNaamLengteAsync()
+    {
+        try
+        {
+            await using var cn = await OpenAsync();
+            await using var cmd = new MySqlCommand(
+                "SELECT CHARACTER_MAXIMUM_LENGTH FROM information_schema.COLUMNS " +
+                "WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'ProductNames' AND COLUMN_NAME = 'ProductName'", cn);
+            return await cmd.ExecuteScalarAsync() is { } w && w is not DBNull && Convert.ToInt32(w) is > 0 and var n ? n : 15;
+        }
+        catch { return 15; }
     }
 
     public async Task<int> NieuwProductnaamAsync(string naam, string omschrijving, int? productTypeId)
