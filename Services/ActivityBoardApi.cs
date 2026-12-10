@@ -155,7 +155,7 @@ public static class ActivityBoardApi
             adressen = new[]
             {
                 "GET   /api/activityboard/boards?zoek=tekst",
-                "POST  /api/activityboard/boards                          { naam } (vrij) of { project: nummer } / { werkorder: nummer } / { klant: naam }, met naam als eigen naam",
+                "POST  /api/activityboard/boards                          { naam } (vrij; met persoonlijk: true alleen zichtbaar voor jou) of { project: nummer } / { werkorder: nummer } / { klant: naam }, met naam als eigen naam",
                 "PATCH /api/activityboard/boards/{boardId}                { naam }",
                 "GET   /api/activityboard/boards/{boardId}?open=true&mijn=true&status=code&tekst=true",
                 "GET   /api/activityboard/mijn?persoon=naam",
@@ -188,6 +188,9 @@ public static class ActivityBoardApi
             checklist = "Bij aanmaken mag checklist mee: [ { \"kop\": \"Loggen\", \"punten\": [ { \"tekst\": \"Sampletijd 2 ms houden\", \"klaar\": false } ] } ]. " +
                         "Een punt mag ook een losse tekst zijn, en punten zonder kopje mogen los in de lijst staan. GET /activiteiten/{id} geeft de lijst " +
                         "met per punt een id; voortgang (bv. 12/35) staat bij elke activiteit met een lijst. Hooguit " + ActPunt.MaxPerActiviteit + " regels per activiteit.",
+            persoonlijk = "Een vrij board kan persoonlijk zijn (POST /boards met persoonlijk: true): alleen de werknemer van de sleutel ziet het, ook Directie niet. " +
+                          "GET /boards geeft per board persoonlijk true of false. Het persoonlijke board van een ander bestaat voor jou niet (404). Op een persoonlijk " +
+                          "board kun je alleen jezelf toewijzen en een kaartje alleen koppelen aan een kaartje op hetzelfde board. Persoonlijk of openbaar maken kan alleen in de app.",
             nietMogelijk = "Activiteiten en boards verwijderen, een bestaand board aan iets anders koppelen, de volgorde binnen een vak en de volgorde van de afvinklijst: dat doe je in de app.",
         })))));
 

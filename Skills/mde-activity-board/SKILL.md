@@ -42,6 +42,7 @@ Een lijst van één element maak je met `ConvertTo-Json @( @{…} )`, niet via d
 | --- | --- |
 | Boards zoeken | `GET /boards?zoek=paprika` |
 | Board maken | `POST /boards` met `{ "naam": "…" }` (vrij board), of `{ "project": 226102 }`, `{ "werkorder": "nummer" }`, `{ "klant": "naam" }`; `naam` erbij = eigen naam |
+| Persoonlijk board maken | `POST /boards` met `{ "naam": "…", "persoonlijk": true }` (zie Persoonlijke boards) |
 | Board hernoemen | `PATCH /boards/{boardId}` met `{ "naam": "…" }` |
 | Board lezen (onderwerpen, types, activiteiten) | `GET /boards/{boardId}?open=true` (ook `&mijn=true`, `&status=bezig`, `&tekst=true`) |
 | Open activiteiten van mij of een collega | `GET /mijn` of `GET /mijn?persoon=Gerard` |
@@ -103,12 +104,26 @@ Schrijf de tekstvelden van een nieuw kaartje in Markdown als dat de tekst leesba
 als `[tekst](https://…)`. Een enkele regelovergang blijft een regelovergang. Geen HTML: dat wordt als tekst getoond.
 Links alleen naar http, https of mailto. Bij een kaartje met `opmaak: false` schrijf je platte tekst.
 
+## Persoonlijke boards
+
+- Een vrij board kan persoonlijk zijn: alleen de gebruiker van de sleutel ziet het board en zijn kaartjes, ook Directie
+  niet. In `GET /boards` staat bij elk board `persoonlijk: true` of `false`. Boards van een ander die persoonlijk zijn,
+  bestaan voor jou niet: je krijgt ze niet in lijsten of zoekresultaten en een nummer geeft "bestaat niet".
+- Maak alleen een persoonlijk board als de gebruiker daar om vraagt ("voor mezelf", "privé", "alleen voor mij"). Zeg
+  erbij dat alleen hij het ziet. Een gewoon vrij board is voor iedereen.
+- Op een persoonlijk board kun je alleen de gebruiker zelf toewijzen; iemand anders geeft een fout. Laat `personen` dan
+  weg of geef alleen de gebruiker zelf.
+- Een kaartje op een persoonlijk board kun je alleen koppelen aan een kaartje op hetzelfde board. Zoeken zonder `board`
+  geeft ook de eigen persoonlijke kaartjes; neem zo'n kaartje nooit over in de tekst van een kaartje op een gewoon
+  board, want daar leest iedereen mee.
+- Een board persoonlijk of weer openbaar maken kan alleen in de app (knop bovenin het board).
+
 ## Koppelingen
 
 - Soorten, gelezen vanaf het kaartje in het adres: `afgesplitst van` (de andere kant: `opgesplitst in`), `hangt af van`
   (de andere kant: `blokkeert`), `zie ook`. Kies de soort die past bij wat de gebruiker zegt: "B is afgesplitst van A"
   = bij B `afgesplitst van` A; "A wacht op B" = bij A `hangt af van` B.
-- `naar` is het nummer van het andere kaartje; het mag op een ander board staan. Ken je het nummer niet, zoek het dan
+- `naar` is het nummer van het andere kaartje; het mag op een ander board staan (niet van of naar een persoonlijk board). Ken je het nummer niet, zoek het dan
   eerst met `/zoek?q=`; bij meer dan één treffer vraag je welke.
 - `GET /activiteiten/{id}` geeft `koppelingen` (met `id`, `soort` en de andere activiteit met titel, status, board en
   link). `geblokkeerd: true` = het kaartje hangt af van een kaartje dat nog niet klaar is; noem dat als de gebruiker

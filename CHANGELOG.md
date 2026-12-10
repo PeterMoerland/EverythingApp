@@ -6,6 +6,8 @@ app staat hij meestal dezelfde of de volgende werkdag. Ideeën of fouten? Gebrui
 Opbouw van een regel: `- **Onderdeel** — Nieuw/Verbeterd/Opgelost: wat er veranderd is (verzoek van …)`.
 
 ## 10-12-2026
+- **Inventor-boom** — Nieuw: de kolom **Vault** toont per onderdeel de versie in Vault op het moment van de export (bv. v8), of "niet in Vault" (verzoek van Peter).
+- **Activity board (Claude)** — Verbeterd: de handleiding en de skill voor Claude kennen de persoonlijke boards. Wie de skill gebruikt, haalt hem opnieuw op bij Werknemers ▸ API-sleutel (verzoek van Peter).
 - **Activity board** — Nieuw: **persoonlijke boards**. Bij een nieuw vrij board kun je "🔒 Alleen voor mij" aanvinken; dan zie alleen jij het board en zijn activiteiten, ook Directie niet. Je kunt er alleen jezelf toewijzen. Een eigen vrij board kun je later persoonlijk of weer openbaar maken met de knop bovenin. Werkt na het draaien van het script (verzoek van Peter).
 - **JLC3DP** — Verbeterd: Lopende Orders en Gereed zijn samengevoegd tot één tegel en één lijst, **JLC3DP orders**: bovenaan de bestellingen die nog lopen, daaronder de verzonden bestellingen (ingeklapt, met track & trace) (verzoek van Peter).
 - **Activity board** — Verbeterd: "Board openen of maken" staat niet meer onderaan het overzicht maar achter de knop **+ Board openen of maken** bij Boards, in een eigen venster; het scherm is daardoor leger (verzoek van Peter).

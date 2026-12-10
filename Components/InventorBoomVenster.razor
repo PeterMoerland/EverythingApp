@@ -82,10 +82,12 @@
                         <table class="kiezer-tabel ib-tabel">
                             @* de velden van InventorAssemblyTree (wens gebruiker 25-11-2026), de boom vooraan; de tabel schuift opzij.
                                Zonder Volgnr, Parent, Level, CreatedAt, last_updated en ID: die zeggen de gebruiker niets (wens gebruiker 29-11-2026).
-                               Ook isAssy, inInVault en VaultVersion zijn weg (wens gebruiker 30-11-2026) *@
+                               Ook isAssy, inInVault en VaultVersion zijn weg (wens gebruiker 30-11-2026).
+                               De Vault-versie is terug als één kolom Vault (wens Peter 10-12-2026) *@
                             <thead><tr>
                                 <th>Onderdeel</th><th class="ib-getal">Aantal</th><th>Artikel</th>
                                 <th>Partnumber</th><th>Description</th><th>Material</th>
+                                <th title="De versie van het bestand in Vault op het moment van de export">Vault</th>
                                 <th>ArtikelID</th>
                             </tr></thead>
                             <tbody>
@@ -135,6 +137,9 @@
                                                 <button type="button" class="ib-matbotst" @onclick="() => OpenKoppelenMateriaal(r)" @ondblclick:stopPropagation
                                                         title="@($"In Inventor is dit {r.Materiaal}, het gekoppelde artikel is {r.ArtikelCode}. Klik om voor {r.Materiaal} een ander artikel te koppelen")">⚠</button>
                                             }
+                                        </td>
+                                        <td class="ib-vault" title="@(r.InVault is null ? "Bij de export niet in Vault opgezocht (bv. Content Center of buiten de werkmap)" : r.InVault == false ? "Dit bestand stond bij de export niet in Vault" : "Versie in Vault bij de export")">
+                                            @(r.InVault == false ? "niet in Vault" : r.VaultVersie is int vv ? "v" + vv : "")
                                         </td>
                                         <td>
                                             @* het nummer in een ovaal kader, zoals de kolom MDE nr in Collect Parts van de Inventor-add-in:

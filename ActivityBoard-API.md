@@ -68,6 +68,7 @@ Een veld dat niet is ingevuld (geen prioriteit, geen vervaldatum) staat niet in 
 | Soort | Inhoud |
 | --- | --- |
 | Vrij board | `{ "naam": "Robot software" }` |
+| Persoonlijk board | `{ "naam": "Mijn lijstje", "persoonlijk": true }` (alleen jij ziet het) |
 | Bij een project | `{ "project": 226102 }` (het projectnummer) |
 | Bij een werkorder | `{ "werkorder": "…" }` (het werkordernummer, precies zoals in de app) |
 | Bij een klant | `{ "klant": "…" }` (de naam bij Relaties; moet één klant opleveren) |
@@ -75,6 +76,12 @@ Een veld dat niet is ingevuld (geen prioriteit, geen vervaldatum) staat niet in 
 Bij een project, werkorder of klant mag je `naam` meegeven als eigen naam van het board. Er is één board per project,
 werkorder en klant, en een vrij board met dezelfde naam wordt niet nog eens gemaakt: bestaat het al, dan krijg je dat
 board terug met `bestond: true` en verandert er niets.
+
+**Persoonlijke boards.** Een vrij board met `"persoonlijk": true` ziet alleen de werknemer van de sleutel, ook Directie
+niet. `GET /boards` geeft per board `persoonlijk`. Het persoonlijke board van een ander bestaat voor jou niet: het staat
+niet in lijsten of zoekresultaten en een nummer geeft 404. Op een persoonlijk board kun je alleen jezelf toewijzen, en
+een kaartje alleen koppelen aan een kaartje op hetzelfde board; anders krijg je 400 met de reden. Persoonlijk of weer
+openbaar maken doe je in de app.
 
 **Hernoemen:** `{ "naam": "…" }`. Met `null` krijgt een board bij een project, werkorder of klant weer de standaardnaam;
 een vrij board houdt altijd een naam.
@@ -134,7 +141,7 @@ Regels:
 
 ## Koppelingen tussen kaartjes
 
-Een kaartje kan gekoppeld zijn aan een ander kaartje, ook op een **ander board**. Er zijn drie soorten; elke kant leest
+Een kaartje kan gekoppeld zijn aan een ander kaartje, ook op een **ander board** (behalve van of naar een persoonlijk board). Er zijn drie soorten; elke kant leest
 de koppeling op zijn eigen manier:
 
 | Op dit kaartje | Op het andere kaartje |
