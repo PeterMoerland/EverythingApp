@@ -287,6 +287,19 @@
             } catch (e) { return false; }
         };
 
+        // Downloadlinks (/bestand/<id>/download, …/bijlagen.zip): Blazor onderschept elke interne link en probeert hem als
+        // pagina te laden; bij een bestand zet het dan het adres van de download in de adresbalk ("…/download?") en moet je
+        // zelf terug (punt van Kees, 10-12-2026, duurtestbestand). Een link met het attribuut download laat Blazor met
+        // rust; dit zet het er vlak voor de klik op (vangfase, dus voor Blazor). De bestandsnaam komt van de server.
+        document.addEventListener('click', function (e) {
+            var a = e.target && e.target.closest ? e.target.closest('a[href]') : null;
+            if (!a || a.hasAttribute('download') || a.target === '_blank') return;
+            try {
+                var u = new URL(a.href, document.baseURI);
+                if (u.origin === location.origin && /(\/bestand\/\d+\/download|\.zip)$/.test(u.pathname)) a.setAttribute('download', '');
+            } catch (err) { }
+        }, true);
+
         // Signaal bij een melding-stap van een testrecept ("geluid": true): drie tonen, twee keer. De browser speelt
         // pas na een eerste klik op de pagina; die is er, want het recept is met Start begonnen.
         window.mdeSignaal = function () {

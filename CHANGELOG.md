@@ -6,6 +6,7 @@ app staat hij meestal dezelfde of de volgende werkdag. Ideeën of fouten? Gebrui
 Opbouw van een regel: `- **Onderdeel** — Nieuw/Verbeterd/Opgelost: wat er veranderd is (verzoek van …)`.
 
 ## 10-12-2026
+- **Algemeen** — Opgelost: een bestand downloaden (bv. het duurtestlog bij een product) bracht je naar een adres dat op "/download?" eindigt, waarna je zelf terug moest. Je blijft nu op de pagina waar je was (melding van Kees).
 - **Producten** — Nieuw: op het tabblad Historie staat de knop **⬇ CSV**: die slaat de regels op zoals ze er staan, dus met je filters en met de onderdelen als "incl. onderdelen" aan staat. Handig om de historie van een robot aan Claude te geven (verzoek van Kees).
 - **Controllertypen** — Nieuw: in een testrecept kan een stap **melding** staan: Test PCB toont dan een venster met je tekst en wacht tot je op OK drukt, met `"geluid": true` klinkt er een signaal bij. Vraagt werkplek-agent 1.29.0 (verzoek van Peter).
 - **Test PCB** — Nieuw: het recept **Spoeltest** (in water hangen, 2 minuten vacuüm, uit het water halen, 5 minuten blazen), na het draaien van het script (verzoek van Peter).
