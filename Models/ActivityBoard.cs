@@ -29,6 +29,10 @@ public record ActBoard(int Id, int? ProjectId, int? ProjectNummer, string Projec
     /// </summary>
     public int? AangemaaktDoor { get; init; }
 
+    /// <summary>Persoonlijk board: alleen deze werknemer ziet het (ActivityBoards.PersoonlijkVan); null = voor iedereen.
+    /// Gezet door <c>ActToegang</c>, niet door de repository zelf.</summary>
+    public int? PersoonlijkVan { get; init; }
+
     /// <summary>Titel zonder eigen naam: "224091 · Paprika", de klantnaam, of "Naamloos board".</summary>
     public string StandaardTitel => Soort switch
     {
@@ -50,6 +54,8 @@ public record ActBoardRegel(int BoardId, int? ProjectId, int? ProjectNummer, str
     public string Soort => ActBoardSoort.Van(ProjectId, RelatieId, WerkorderId);
     public string Titel => new ActBoard(BoardId, ProjectId, ProjectNummer, ProjectNaam, Naam, RelatieId, RelatieNaam,
                                         WerkorderId, WerkorderNummer, WerkorderNaam).Titel;
+    /// <summary>Persoonlijk board van deze werknemer (alleen hij ziet het); null = voor iedereen.</summary>
+    public int? PersoonlijkVan { get; init; }
 
     // ---- voor de boom op het startscherm (Klant ▸ Project ▸ Werkorder ▸ subwerkorder) ----
     /// <summary>De klant waar het board onder valt: zelf (klantboard), van het project, of van het project van de werkorder.</summary>

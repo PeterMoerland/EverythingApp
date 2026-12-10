@@ -5198,6 +5198,12 @@ html[data-thema="donker"] .ib-impchip.anders { color: #f0b860; }
 .factuurvenster.ew-snkeuze { width: min(36rem, calc(100vw - 2rem)); }
 .ew-snlijst { display: flex; flex-direction: column; gap: .35rem; margin-top: .5rem; }
 /* 3D printen ▸ JLC3DP (9-12-2026) */
+.ab-slot { margin-left: .35rem; font-size: .9em; cursor: help; }
+.ab-persoonlijk { display: flex; align-items: center; gap: .4rem; margin: .5rem 0 0; font-size: 13px; cursor: pointer; }
+.j3-tabs { display: inline-flex; gap: 6px; }
+.j3-tab { padding: .3rem .8rem; border: 1px solid rgba(127,127,127,.4); border-radius: 6px; text-decoration: none; color: inherit; font-weight: 600; font-size: .9rem; }
+.j3-tab:hover { border-color: var(--accent); }
+.j3-tab.actief { background: var(--accent); border-color: var(--accent); color: #fff; }
 .j3-tabel { width: 100%; }
 .j3-tabel .r { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .j3-rij { cursor: pointer; }

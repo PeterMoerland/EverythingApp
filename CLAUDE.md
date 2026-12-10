@@ -706,6 +706,21 @@ i.v.m. 1Password".
   controle). Niet bevestigd binnen de tijd = mislukt. Een oudere agent meldt "onbekende bouwsteen". Recept
   **Spoeltest** (`DriveRecepten_Spoeltest_MariaDB.sql`, bij elk type met "Vacuüm en blaas") gebruikt het.
   **Niet getest**: alles hiervan met een echte agent; de agent 1.29.0 is niet gebouwd of uitgegeven.
+- **Activity board: persoonlijke boards** (wens Peter 10-12-2026). Kolom `ActivityBoards.PersoonlijkVan`
+  (script `ActivityBoard_Persoonlijk_MariaDB.sql`; zonder het script is er niets te zien). Besluiten: ook Directie
+  ziet ze niet; op een persoonlijk board alleen jezelf toewijzen; later openbaar maken kan; een bestaand vrij board
+  persoonlijk maken kan alleen de maker, zonder kaartjes van of voor collega's en zonder koppelingen naar andere boards.
+  **Alle regels staan in `Services/ActToegang.cs`**: een `DispatchProxy` om `IActivityBoardRepository`
+  (`ActToegang.Voor(repo, kijker)`), gebruikt door het scherm (`Repo` in ActivityBoard.razor; nooit `RepoRuw`) en de
+  API (`Verzoek.Repo`). Hij filtert lijst, zoeken en "open activiteiten van", geeft null of `ActToegangException`
+  ("bestaat niet") voor een board of activiteit van een ander (elke methode waarvan de eerste parameter `boardId` of
+  `activiteitId` heet), en weigert koppelingen tussen een persoonlijk en een ander board (anders stond de titel daar).
+  **Een nieuwe repository-methode met een andere eerste parameter (probleemId, puntId …) wordt niet vanzelf bewaakt.**
+  Buiten de repository om: `/activityboard/afbeelding/{id}`, `/bestand/{id}` voor soort 342 en 344 (`MagBestand` in
+  Program.cs, `BoardVanBestandAsync`) en de twee bijlage-adressen van de API. API: `POST /boards` met
+  `"persoonlijk": true`, en `persoonlijk` in de lijst. Getoetst: 52 controles op de regels met de geheugen-repository
+  (scratchpad pdfproef); **niet getest**: het scherm met een ingelogde gebruiker, de SQL van `ZetPersoonlijkAsync` en
+  `BoardVanBestandAsync`, en de API tegen de echte database.
 - **Bestellingen: artikelen aanmaken van regels zonder MDE-nummer** (wens Peter 3-12-2026, commits `ffff7db`,
   `051ff79`). Knop **Artikelen aanmaken… (n)** boven de regels (`ZonderMdeNummer`: regels met een artikelcode en zonder
   geldig MDE-nummer) opent `Components/BestelArtikelenVenster.razor`: per regel een vinkje, code MDE en omschrijving

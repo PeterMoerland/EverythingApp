@@ -12,8 +12,12 @@
 
 <div class="page">
     <header class="topbar">
-        <h1>@Titel</h1>
-        <span class="weeklabel">@(Gereed ? "verzonden opdrachten bij JLC3DP, met track & trace" : "opdrachten bij JLC3DP (3D printen) die nog lopen")</span>
+        <h1>JLC3DP orders</h1>
+        @* Lopend en Gereed als tabbladen van één pagina (wens Peter 10-12-2026); het adres blijft per tabblad bestaan *@
+        <span class="j3-tabs">
+            <a class="j3-tab @(Gereed ? "" : "actief")" href="3dprinten/jlc3dp" title="Opdrachten die nog lopen">Lopend@(_laden ? "" : $" ({_opdrachten.Count(o => o.Lopend)})")</a>
+            <a class="j3-tab @(Gereed ? "actief" : "")" href="3dprinten/jlc3dp/gereed" title="Verzonden opdrachten, met track & trace">Gereed@(_laden ? "" : $" ({_opdrachten.Count(o => o.Verzonden)})")</a>
+        </span>
         <span class="groei"></span>
         @if (Jlc.Beschikbaar)
         {
@@ -286,7 +290,7 @@
     /// <summary>"gereed" = de tegel Gereed (verzonden, met track &amp; trace); leeg = Lopende Orders.</summary>
     [Parameter] public string? Soort { get; set; }
     private bool Gereed => string.Equals(Soort, "gereed", StringComparison.OrdinalIgnoreCase);
-    private string Titel => Gereed ? "Gereed" : "Lopende Orders";
+    private string Titel => Gereed ? "Gereed" : "Lopend";
     private bool? _geladenVoor;
     private Dictionary<string, Jlc3dpVerzending> _verzendingen = new();
     private bool _verzendingLaden;

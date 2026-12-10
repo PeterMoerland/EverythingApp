@@ -204,7 +204,7 @@ public static class ActivityBoardApi
                 .OrderByDescending(b => b.Gewijzigd)
                 .Select(b => new
                 {
-                    id = b.BoardId, titel = b.Titel, soort = b.Soort, klant = Leeg(b.KlantNaam), open = b.Open, klaar = b.Klaar,
+                    id = b.BoardId, titel = b.Titel, soort = b.Soort, persoonlijk = b.PersoonlijkVan is not null, klant = Leeg(b.KlantNaam), open = b.Open, klaar = b.Klaar,
                     gewijzigd = b.Gewijzigd?.ToString("yyyy-MM-dd HH:mm"), link = v.Link(b.BoardId),
                 });
             return Goed(new { boards });
@@ -217,7 +217,7 @@ public static class ActivityBoardApi
             var body = await Body(ctx);
             if (body is not { ValueKind: JsonValueKind.Object } json)
                 return Fout(400, "Verwacht een JSON-object: { \"naam\": \"…\" } voor een vrij board, of { \"project\": 226102 }, { \"werkorder\": \"…\" } of { \"klant\": \"…\" }.");
-            string[] bekend = { "naam", "project", "werkorder", "klant" };
+            string[] bekend = { "naam", "project", "werkorder", "klant", "persoonlijk" };
             foreach (var p in json.EnumerateObject())
                 if (!bekend.Contains(p.Name, StringComparer.OrdinalIgnoreCase)) return Fout(400, $"Onbekend veld '{p.Name}'. Bekende velden: {string.Join(", ", bekend)}.");
             var naam = Heeft(json, "naam", out var n) && n.ValueKind == JsonValueKind.String ? n.GetString()!.Trim().ReplaceLineEndings(" ") : "";
@@ -225,6 +225,10 @@ public static class ActivityBoardApi
             var koppel = new[] { "project", "werkorder", "klant" }.Where(k => Heeft(json, k, out var w) && w.ValueKind != JsonValueKind.Null).ToList();
             if (koppel.Count > 1) return Fout(400, "Geef hoogstens één van project, werkorder of klant.");
             var boards = await v.Repo.GetBoardsAsync();
+            // "persoonlijk": true = een vrij board dat alleen de werknemer van deze sleutel ziet
+            var persoonlijk = Heeft(json, "persoonlijk", out var pv) && pv.ValueKind == JsonValueKind.True;
+            if (persoonlijk && koppel.Count > 0) return Fout(400, "Alleen een vrij board kan persoonlijk zijn (geen project, werkorder of klant).");
+            if (persoonlijk && !await v.Repo.PersoonlijkAanwezigAsync()) return Fout(503, "Persoonlijke boards kunnen in deze app nog niet.");
 
             if (koppel.Count == 0)
             {
@@ -232,8 +236,8 @@ public static class ActivityBoardApi
                 if (!await v.Repo.SoortenAanwezigAsync()) return Fout(503, "Vrije boards kunnen in deze app nog niet.");
                 if (boards.FirstOrDefault(b => b.Soort == ActBoardSoort.Vrij && b.Naam.Trim().Equals(naam, Los)) is { } er)
                     return Goed(new { bestond = true, board = BoardUit(er.BoardId, er.Titel, er.Soort, v) });
-                var nieuwId = await v.Repo.NieuwVrijBoardAsync(naam, v.Wie.Id);
-                v.Log($"vrij board {nieuwId} gemaakt");
+                var nieuwId = await v.Repo.NieuwVrijBoardAsync(naam, v.Wie.Id, persoonlijk ? v.Wie.Id : null);
+                v.Log($"{(persoonlijk ? "persoonlijk" : "vrij")} board {nieuwId} gemaakt");
                 return Results.Json(new { bestond = false, board = BoardUit(nieuwId, naam, ActBoardSoort.Vrij, v) }, Json, statusCode: 201);
             }
 
@@ -403,7 +407,8 @@ public static class ActivityBoardApi
 
         api.MapGet("/bijlagen/{id:int}", (HttpContext ctx, int id) => Met(ctx, async v =>
         {
-            if (await v.Dienst<ActAfbeeldingen>().InhoudAsync(id) is not { } b) return Fout(404, $"Bijlage {id} bestaat niet.");
+            if (await v.Dienst<ActAfbeeldingen>().GetAsync(id) is not { } afbeelding || await v.Repo.BoardVanActiviteitAsync(afbeelding.ActiviteitId) is null
+                || await v.Dienst<ActAfbeeldingen>().InhoudAsync(id) is not { } b) return Fout(404, $"Bijlage {id} bestaat niet.");
             var mime = FilestoreService.MimeVoor(b.Naam);
             if (b.Inhoud is not null) return Results.File(b.Inhoud, mime, b.Naam);
             return File.Exists(b.Pad) ? Results.File(b.Pad!, mime, b.Naam) : Fout(404, $"Het bestand van bijlage {id} staat niet (meer) in de filestore.");
@@ -412,7 +417,8 @@ public static class ActivityBoardApi
         // Alleen bestanden van soort 342 (bijlage bij een onderwerp): met dit adres is de rest van de filestore niet te lezen.
         api.MapGet("/bijlagen/onderwerp/{id:int}", (HttpContext ctx, int id) => Met(ctx, async v =>
         {
-            if (await v.Dienst<FilestoreService>().ZoekAsync(id) is not { } f || f.StoreType != StoreTypeOnderwerp)
+            if (await v.Dienst<FilestoreService>().ZoekAsync(id) is not { } f || f.StoreType != StoreTypeOnderwerp
+                || !await ActToegang.MagBestandAsync(v.Dienst<IActivityBoardRepository>(), id, v.Wie.Id))
                 return Fout(404, $"Bijlage {id} bij een onderwerp bestaat niet.");
             return File.Exists(f.Pad) ? Results.File(f.Pad, FilestoreService.MimeVoor(f.Naam), f.Naam)
                                       : Fout(404, $"Het bestand van bijlage {id} staat niet (meer) in de filestore.");
@@ -824,8 +830,10 @@ public static class ActivityBoardApi
             var opId = personen.GroupBy(p => p.Id).ToDictionary(g => g.Key, g => g.First());
             if (!opId.TryGetValue(werknemer.Value, out var ik) || !ik.Kiesbaar)
                 return Fout(403, "De werknemer van deze sleutel bestaat niet of is uit dienst.");
-            return await werk(new Verzoek { Http = ctx, Repo = repo, Wie = new Beller(ik.Id, ik.Naam), Personen = personen, OpId = opId });
+            // persoonlijke boards: de API ziet precies wat deze werknemer in de app ziet (Services/ActToegang.cs)
+            return await werk(new Verzoek { Http = ctx, Repo = ActToegang.Voor(repo, () => ik.Id), Wie = new Beller(ik.Id, ik.Naam), Personen = personen, OpId = opId });
         }
+        catch (ActToegangException ex) { return Fout(ex.BestaatNiet ? 404 : 400, ex.Message); }
         catch (Exception ex)
         {
             ctx.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger("ActivityBoardApi")

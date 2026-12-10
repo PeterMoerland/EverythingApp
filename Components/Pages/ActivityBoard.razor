@@ -2,7 +2,7 @@
 @page "/activityboard/{BoardId:int}"
 @using EverythingApp.Models
 @implements IAsyncDisposable
-@inject IActivityBoardRepository Repo
+@inject IActivityBoardRepository RepoRuw
 @inject IProjectRepository Projecten
 @inject IRelatieRepository Relaties
 @inject IUrenRepository Uren
@@ -138,7 +138,7 @@ else if (BoardId is null)
                 {
                     <tr class="ab-rij" tabindex="0" @key="b.BoardId" @onclick="() => NaarBoard(b.BoardId)"
                         @onkeydown="e => BoardToets(e, b.BoardId)">
-                        <td><span class="ab-soort ab-soort-@b.Soort">@ActBoardSoort.Naam(b.Soort)</span></td>
+                        <td><span class="ab-soort ab-soort-@b.Soort">@ActBoardSoort.Naam(b.Soort)</span>@if (b.PersoonlijkVan is not null) { <span class="ab-slot" title="Persoonlijk board: alleen jij ziet het">🔒</span> }</td>
                         <td class="ab-num">@(b.Soort == ActBoardSoort.Werkorder ? b.WerkorderNummer : b.ProjectNummer?.ToString())</td>
                         <td class="ab-t">@b.Titel@if (b.Naam.Length > 0 && b.Soort != ActBoardSoort.Vrij) { <small class="ab-muted"> · @(b.Soort == ActBoardSoort.Klant ? b.RelatieNaam : b.Soort == ActBoardSoort.Werkorder ? b.WerkorderNummer : b.ProjectNaam)</small> }</td>
                         <td class="ab-num">@b.Open</td>
@@ -174,6 +174,14 @@ else
             @if (_soorten)
             {
                 <button class="ab-btn" type="button" @onclick="OpenKoppel" title="Dit board aan een project, werkorder of klant hangen, of losmaken">Koppelen…</button>
+            }
+            @if (_metPersoonlijk && _data.Board.PersoonlijkVan is not null)
+            {
+                <button class="ab-btn" type="button" @onclick="VraagOpenbaar" title="Dit board is persoonlijk: alleen jij ziet het. Klik om het voor iedereen zichtbaar te maken.">🔒 Persoonlijk</button>
+            }
+            else if (_metPersoonlijk && _data.Board.Soort == ActBoardSoort.Vrij && Ik.WerknemerId is int ikP && _data.Board.AangemaaktDoor == ikP)
+            {
+                <button class="ab-btn" type="button" @onclick="VraagPersoonlijk" title="Dit board alleen voor jezelf zichtbaar maken">Persoonlijk maken…</button>
             }
             <button class="ab-btn" type="button" @onclick="NaarExcel" title="Activiteiten van dit board naar Excel (csv)">Naar Excel</button>
             @* wissen: alleen Directie (wens gebruiker 24-10-2026); de knop staat er altijd, uit voor de rest *@
@@ -547,7 +555,7 @@ else
                         {
                             <option value="@ik">Ik (@_persoonOpId[ik].Naam)</option>
                         }
-                        @foreach (var m in _personen.Where(x => x.Kiesbaar && !o.Personen.Contains(x.Id)))
+                        @foreach (var m in FilterPersonen().Where(x => !o.Personen.Contains(x.Id) && x.Id != Ik.WerknemerId))
                         {
                             <option value="@m.Id">@m.Naam</option>
                         }
@@ -1016,6 +1024,12 @@ else
     private bool _metTijd;                                  // ActivityBoard_Tijd_MariaDB.sql uitgevoerd (benodigde tijd per activiteit)
     private bool _metChecklist;                             // ActivityBoard_Checklist_MariaDB.sql uitgevoerd (afvinklijst per activiteit)
     private bool _metOpmaak;                                // ActivityBoard_Opmaak_MariaDB.sql uitgevoerd (Markdown in de tekstvelden)
+    private bool _metPersoonlijk;                           // ActivityBoard_Persoonlijk_MariaDB.sql uitgevoerd (persoonlijke boards)
+    private bool _vrijPersoonlijk;                          // vinkje "alleen voor mij" bij een nieuw vrij board
+    // Persoonlijke boards: alles gaat via ActToegang, die voor deze gebruiker weglaat en tegenhoudt wat hij niet mag
+    // zien of doen (Services/ActToegang.cs). Gebruik in dit scherm dus altijd Repo, nooit RepoRuw.
+    private IActivityBoardRepository? _repo;
+    private IActivityBoardRepository Repo => _repo ??= ActToegang.Voor(RepoRuw, () => Ik.WerknemerId);
     private bool _metKoppelingen;                           // ActivityBoard_Koppelingen_MariaDB.sql uitgevoerd (koppelingen tussen kaartjes)
     private string? _bewerkVeld;                            // het tekstveld dat nu als tekstvak open staat (bij een kaartje met opmaak)
     private string _boardSoort = "";                        // filter op het startscherm
@@ -1073,6 +1087,7 @@ else
         _metChecklist = await Repo.ChecklistAanwezigAsync();
         _metOpmaak = await Repo.OpmaakAanwezigAsync();
         _metKoppelingen = await Repo.KoppelingenAanwezigAsync();
+        _metPersoonlijk = await Repo.PersoonlijkAanwezigAsync();
 
         if (KaartUitUrl is null) _kaartUitUrlGedaan = null;
         if (BoardId is null && KaartUitUrl is int kaart)
@@ -1598,6 +1613,7 @@ else
                     <span class="ab-boomcaret leeg"></span>
                 }
                 @if (k.Soort != "groep") { <span class="ab-soort ab-soort-@k.Soort">@ActBoardSoort.Naam(k.Soort)</span> }
+                @if (eigen?.PersoonlijkVan is not null) { <span class="ab-slot" title="Persoonlijk board: alleen jij ziet het">🔒</span> }
                 @if (eigen is not null)
                 {
                     <button type="button" class="ab-boomnaam link" title="Board openen" @onclick="() => NaarBoard(eigen.BoardId)">
@@ -1649,6 +1665,12 @@ else
                        @oninput="e => _zoek = (string?)e.Value ?? string.Empty" @onkeydown="VrijToets" />
                 <button class="ab-btn klein" type="button" @onclick="MaakVrijBoard">Maken</button>
             </div>
+            @if (_metPersoonlijk && Ik.WerknemerId is not null)
+            {
+                <label class="ab-persoonlijk" title="Alleen jij ziet dit board en zijn activiteiten, ook Directie niet. Je kunt er alleen jezelf toewijzen. Later openbaar maken kan.">
+                    <input type="checkbox" checked="@_vrijPersoonlijk" @onchange="e => _vrijPersoonlijk = e.Value is true" /> 🔒 Alleen voor mij (persoonlijk board)
+                </label>
+            }
         }
         else
         {
@@ -1800,8 +1822,9 @@ else
         if (naam.Length == 0) { Toon("Typ eerst een naam voor het board", fout: true); _focusNa = "#ab-zoek"; return; }
         try
         {
-            var id = await Repo.NieuwVrijBoardAsync(naam, Ik.WerknemerId);
-            _zoek = "";
+            var persoonlijk = _vrijPersoonlijk && _metPersoonlijk;
+            var id = await Repo.NieuwVrijBoardAsync(naam, Ik.WerknemerId, persoonlijk ? Ik.WerknemerId : null);
+            _zoek = ""; _vrijPersoonlijk = false;
             Nav.NavigateTo($"activityboard/{id}");
         }
         catch (Exception ex) { Toon("Board maken mislukt: " + ex.Message, fout: true); }
@@ -1878,6 +1901,37 @@ else
         _data = null; _open = null;
         Nav.NavigateTo("activityboard");
         Toon($"Board \"{titel}\" gewist");
+    }
+
+    // ---- persoonlijk board (alleen de eigenaar ziet het) ----
+
+    private void VraagPersoonlijk()
+    {
+        if (_data is null) return;
+        _modal = new Modal("Board persoonlijk maken?",
+            $"\"{_data.Board.Titel}\" is daarna alleen nog voor jou zichtbaar, ook niet voor Directie. Je kunt er alleen jezelf toewijzen en " +
+            "activiteiten alleen koppelen aan activiteiten op dit board. Later weer openbaar maken kan.",
+            "Persoonlijk maken", () => ZetPersoonlijk(true));
+        _focusNa = "#ab-mnee";
+    }
+
+    private void VraagOpenbaar()
+    {
+        if (_data is null) return;
+        _modal = new Modal("Board openbaar maken?",
+            $"\"{_data.Board.Titel}\" en alle activiteiten erop zijn daarna voor iedereen zichtbaar.",
+            "Openbaar maken", () => ZetPersoonlijk(false));
+        _focusNa = "#ab-mnee";
+    }
+
+    private async Task ZetPersoonlijk(bool persoonlijk)
+    {
+        if (_data is null) return;
+        string? fout = null;
+        if (!await Bewaar(async () => fout = await Repo.ZetPersoonlijkAsync(_data.Board.Id, persoonlijk ? Ik.WerknemerId : null))) return;
+        if (fout is not null) { Toon(fout, fout: true); return; }
+        await HerlaadAsync();
+        Toon(persoonlijk ? "Dit board is nu persoonlijk: alleen jij ziet het" : "Dit board is nu voor iedereen zichtbaar");
     }
 
     /// <summary>Geen project of klant meer. Zonder eigen naam krijgt het board de naam die het nu toont.</summary>
@@ -2151,7 +2205,9 @@ else
     }
 
     /// <summary>Personen in de filter: alleen echte personen die in dienst zijn (`Uit dienst` = nee, `Persoon` = ja).</summary>
-    private IEnumerable<ActPersoon> FilterPersonen() => _personen.Where(p => p.Kiesbaar);
+    /// <summary>Wie hier te kiezen is; op een persoonlijk board alleen de eigenaar.</summary>
+    private IEnumerable<ActPersoon> FilterPersonen()
+        => _personen.Where(p => p.Kiesbaar && (_data?.Board.PersoonlijkVan is not int eigenaar || p.Id == eigenaar));
 
     private int _persoonKiesVersie;
     private string PersoonKiesSleutel => $"pk-{_open?.Id}-{_persoonKiesVersie}";
@@ -2883,7 +2939,7 @@ else
         if (_open is not { } o || (z.Length < 2 && !int.TryParse(z.TrimStart('#'), out _))) { _koppelTreffers = new(); return; }
         try
         {
-            var gevonden = await Repo.ZoekActiviteitenAsync(z, 9);
+            var gevonden = await Repo.ZoekActiviteitenAsync(z, 9, _data?.Board.Id);
             if (z != _koppelZoek.Trim()) return;      // er is intussen verder getypt
             _koppelTreffers = gevonden.Where(t => t.Id != o.Id).Take(8).ToList();
         }

@@ -10,7 +10,7 @@ public class GeheugenActivityBoardRepository : IActivityBoardRepository
 {
     private readonly object _slot = new();
     private int _volgend = 100;
-    private sealed class Bord { public int Id; public int? ProjectId; public int? RelatieId; public int? WerkorderId; public string Naam = ""; public int? Door; }
+    private sealed class Bord { public int Id; public int? ProjectId; public int? RelatieId; public int? WerkorderId; public string Naam = ""; public int? Door; public int? PersoonlijkVan; }
     private readonly List<Bord> _boards = new();
     private readonly List<(int BoardId, ActProbleem P)> _problemen = new();
     private readonly List<(int BoardId, ActType T)> _types = new();
@@ -81,10 +81,17 @@ public class GeheugenActivityBoardRepository : IActivityBoardRepository
         }
     }
 
-    public Task<int> NieuwVrijBoardAsync(string naam, int? door)
+    public Task<int> NieuwVrijBoardAsync(string naam, int? door, int? persoonlijkVan = null)
     {
-        lock (_slot) { var n = new Bord { Id = Nieuw(), Naam = naam.Trim(), Door = door }; _boards.Add(n); return Task.FromResult(n.Id); }
+        lock (_slot) { var n = new Bord { Id = Nieuw(), Naam = naam.Trim(), Door = door, PersoonlijkVan = persoonlijkVan }; _boards.Add(n); return Task.FromResult(n.Id); }
     }
+
+    public Task<bool> PersoonlijkAanwezigAsync() => Task.FromResult(true);
+    public Task<Dictionary<int, int>> PersoonlijkeBoardsAsync()
+    { lock (_slot) return Task.FromResult(_boards.Where(b => b.PersoonlijkVan is not null).ToDictionary(b => b.Id, b => b.PersoonlijkVan!.Value)); }
+    public Task<string?> ZetPersoonlijkAsync(int boardId, int? eigenaar)
+    { lock (_slot) _boards.First(x => x.Id == boardId).PersoonlijkVan = eigenaar; return Task.FromResult<string?>(null); }
+    public Task<int?> BoardVanBestandAsync(int fileStoreId) => Task.FromResult<int?>(null);
 
     public Task HernoemBoardAsync(int boardId, string naam)
     { lock (_slot) _boards.First(x => x.Id == boardId).Naam = naam.Trim(); return Task.CompletedTask; }
@@ -330,7 +337,7 @@ public class GeheugenActivityBoardRepository : IActivityBoardRepository
             return Task.FromResult(_koppelingen.FirstOrDefault(k => k.Id == koppelingId) is { Id: not 0 } k ? ((int, int)?)(k.Van, k.Naar) : null);
     }
 
-    public Task<List<ActKoppelDoel>> ZoekActiviteitenAsync(string zoek, int max)
+    public Task<List<ActKoppelDoel>> ZoekActiviteitenAsync(string zoek, int max, int? vanBoardId = null)
     {
         lock (_slot)
         {

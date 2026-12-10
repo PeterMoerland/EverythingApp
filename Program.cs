@@ -824,6 +824,16 @@ async Task<bool> MagBestand(int id, int storeType, HuidigeGebruiker ik, IMelding
         await ik.ZorgGeladenAsync();
         if (ik.WerknemerId is not int wn || !await meldingen.MagBijlageZienAsync(id, wn)) return false;
     }
+    // bijlage (342) of afbeelding (344) op het persoonlijke Activity board van een ander: bestaat voor deze gebruiker niet
+    if (storeType is 342 or ActAfbeeldingen.StoreType)
+    {
+        var boards = app.Services.GetRequiredService<IActivityBoardRepository>();
+        if ((await boards.PersoonlijkeBoardsAsync()).Count > 0)
+        {
+            await ik.ZorgGeladenAsync();
+            if (!await ActToegang.MagBestandAsync(boards, id, ik.WerknemerId)) return false;
+        }
+    }
     return true;
 }
 

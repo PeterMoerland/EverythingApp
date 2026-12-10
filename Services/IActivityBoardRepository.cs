@@ -33,8 +33,20 @@ public interface IActivityBoardRepository
     Task<bool> WerkorderAanwezigAsync();
     /// <summary>Het board van deze werkorder (één per werkorder); zo nodig aangemaakt.</summary>
     Task<int> ZorgVoorWerkorderBoardAsync(int werkbonId, int? door);
-    /// <summary>Nieuw vrij board met alleen een naam.</summary>
-    Task<int> NieuwVrijBoardAsync(string naam, int? door);
+    /// <summary>Nieuw vrij board met alleen een naam; met <paramref name="persoonlijkVan"/> alleen zichtbaar voor die werknemer.</summary>
+    Task<int> NieuwVrijBoardAsync(string naam, int? door, int? persoonlijkVan = null);
+
+    // ---- persoonlijke boards (ActivityBoard_Persoonlijk_MariaDB.sql); de regels staan in ActToegang ----
+    /// <summary>Kunnen boards persoonlijk zijn? (het script is uitgevoerd)</summary>
+    Task<bool> PersoonlijkAanwezigAsync();
+    /// <summary>Alle persoonlijke boards: board → de werknemer die het ziet. Leeg zonder het script.</summary>
+    Task<Dictionary<int, int>> PersoonlijkeBoardsAsync();
+    /// <summary>Het board persoonlijk maken voor <paramref name="eigenaar"/>, of weer voor iedereen (null). Geeft een
+    /// melding als het niet kan, anders null. Of het mag, bepaalt <c>ActToegang</c>.</summary>
+    Task<string?> ZetPersoonlijkAsync(int boardId, int? eigenaar);
+    /// <summary>Het board waar dit bestand uit de filestore bij hoort (bijlage van een onderwerp of afbeelding bij een
+    /// activiteit), of null als het geen bestand van een board is.</summary>
+    Task<int?> BoardVanBestandAsync(int fileStoreId);
     /// <summary>Eigen naam van het board; leeg = de naam van het project of de klant.</summary>
     Task HernoemBoardAsync(int boardId, string naam);
     /// <summary>
@@ -94,7 +106,7 @@ public interface IActivityBoardRepository
     /// <summary>De twee activiteiten van een koppeling, of null als hij niet (meer) bestaat.</summary>
     Task<(int VanId, int NaarId)?> KoppelingAsync(int koppelingId);
     /// <summary>Activiteiten zoeken op nummer (123 of #123) of op woorden uit de titel, over alle boards.</summary>
-    Task<List<ActKoppelDoel>> ZoekActiviteitenAsync(string zoek, int max);
+    Task<List<ActKoppelDoel>> ZoekActiviteitenAsync(string zoek, int max, int? vanBoardId = null);
     /// <summary>Alle activiteiten van deze werknemer die nog niet klaar zijn, over alle boards; eerst wat het eerst vervalt.</summary>
     Task<List<ActMijn>> MijnOpenAsync(int werknemerId);
 
@@ -128,7 +140,11 @@ public class GeenActivityBoardRepository : IActivityBoardRepository
     public Task<int> ZorgVoorKlantBoardAsync(int relatieId, int? door) => Task.FromResult(0);
     public Task<bool> WerkorderAanwezigAsync() => Task.FromResult(false);
     public Task<int> ZorgVoorWerkorderBoardAsync(int werkbonId, int? door) => Task.FromResult(0);
-    public Task<int> NieuwVrijBoardAsync(string naam, int? door) => Task.FromResult(0);
+    public Task<int> NieuwVrijBoardAsync(string naam, int? door, int? persoonlijkVan = null) => Task.FromResult(0);
+    public Task<bool> PersoonlijkAanwezigAsync() => Task.FromResult(false);
+    public Task<Dictionary<int, int>> PersoonlijkeBoardsAsync() => Task.FromResult(new Dictionary<int, int>());
+    public Task<string?> ZetPersoonlijkAsync(int boardId, int? eigenaar) => Task.FromResult<string?>(null);
+    public Task<int?> BoardVanBestandAsync(int fileStoreId) => Task.FromResult<int?>(null);
     public Task HernoemBoardAsync(int boardId, string naam) => Task.CompletedTask;
     public Task<string?> KoppelBoardAsync(int boardId, int? projectId, int? relatieId, int? werkorderId = null) => Task.FromResult<string?>(null);
     public Task VerwijderBoardAsync(int boardId) => Task.CompletedTask;
@@ -156,7 +172,7 @@ public class GeenActivityBoardRepository : IActivityBoardRepository
     public Task<int> NieuweKoppelingAsync(int vanId, int naarId, string soort, int? door) => Task.FromResult(0);
     public Task VerwijderKoppelingAsync(int koppelingId, int? door) => Task.CompletedTask;
     public Task<(int VanId, int NaarId)?> KoppelingAsync(int koppelingId) => Task.FromResult<(int, int)?>(null);
-    public Task<List<ActKoppelDoel>> ZoekActiviteitenAsync(string zoek, int max) => Task.FromResult(new List<ActKoppelDoel>());
+    public Task<List<ActKoppelDoel>> ZoekActiviteitenAsync(string zoek, int max, int? vanBoardId = null) => Task.FromResult(new List<ActKoppelDoel>());
     public Task<List<ActMijn>> MijnOpenAsync(int werknemerId) => Task.FromResult(new List<ActMijn>());
     public Task<bool> ChecklistAanwezigAsync() => Task.FromResult(false);
     public Task<int> NieuwPuntAsync(int activiteitId, ActPunt punt, int? naPuntId, int? door) => Task.FromResult(0);
@@ -336,23 +352,94 @@ public class MySqlActivityBoardRepository : IActivityBoardRepository
         return Convert.ToInt32(await cmd.ExecuteScalarAsync());
     }
 
-    public async Task<int> NieuwVrijBoardAsync(string naam, int? door)
+    public async Task<int> NieuwVrijBoardAsync(string naam, int? door, int? persoonlijkVan = null)
     {
+        if (persoonlijkVan is not null && !await PersoonlijkAanwezigAsync())
+            throw new InvalidOperationException("Persoonlijke boards kan pas na ActivityBoard_Persoonlijk_MariaDB.sql.");
         await using var cn = await OpenAsync();
         await using var cmd = new MySqlCommand(
-            "INSERT INTO `ActivityBoards` (`ProjectID`, `Naam`, `AangemaaktDoor`, `AangemaaktOp`) VALUES (NULL, @n, @door, NOW()); " +
-            "SELECT LAST_INSERT_ID();", cn);
+            "INSERT INTO `ActivityBoards` (`ProjectID`, `Naam`, `AangemaaktDoor`, `AangemaaktOp`" + (persoonlijkVan is not null ? ", `PersoonlijkVan`" : "") + ") " +
+            "VALUES (NULL, @n, @door, NOW()" + (persoonlijkVan is not null ? ", @pers" : "") + "); SELECT LAST_INSERT_ID();", cn);
         cmd.Parameters.AddWithValue("@n", Kort(naam.Trim(), 200));
         cmd.Parameters.AddWithValue("@door", (object?)door ?? DBNull.Value);
-        return Convert.ToInt32(await cmd.ExecuteScalarAsync());
+        if (persoonlijkVan is not null) cmd.Parameters.AddWithValue("@pers", persoonlijkVan.Value);
+        var id = Convert.ToInt32(await cmd.ExecuteScalarAsync());
+        _persoonlijk = null;
+        return id;
+    }
+
+    // ---- persoonlijke boards: kolom PersoonlijkVan (ActivityBoard_Persoonlijk_MariaDB.sql). Alleen 'ja' onthouden. ----
+    private bool _metPersoonlijk;
+    public async Task<bool> PersoonlijkAanwezigAsync()
+    {
+        if (_metPersoonlijk) return true;
+        try
+        {
+            await using var cn = await OpenAsync();
+            await using var cmd = new MySqlCommand(
+                "SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() " +
+                "   AND TABLE_NAME = 'ActivityBoards' AND COLUMN_NAME = 'PersoonlijkVan'", cn);
+            _metPersoonlijk = Convert.ToInt32(await cmd.ExecuteScalarAsync()) > 0;
+        }
+        catch { }
+        return _metPersoonlijk;
+    }
+
+    // De lijst wordt bij vrijwel elke aanroep via ActToegang gevraagd: kort onthouden (één proces, dus na een wijziging
+    // hier meteen weg; de tien seconden zijn er alleen voor een wijziging buiten de app om).
+    private (DateTime Op, Dictionary<int, int> Lijst)? _persoonlijk;
+    public async Task<Dictionary<int, int>> PersoonlijkeBoardsAsync()
+    {
+        if (_persoonlijk is { } c && (DateTime.Now - c.Op).TotalSeconds < 10) return c.Lijst;
+        var uit = new Dictionary<int, int>();
+        if (await PersoonlijkAanwezigAsync())
+        {
+            await using var cn = await OpenAsync();
+            await using var cmd = new MySqlCommand("SELECT `BoardID`, `PersoonlijkVan` FROM `ActivityBoards` WHERE `PersoonlijkVan` IS NOT NULL", cn);
+            await using var r = await cmd.ExecuteReaderAsync();
+            while (await r.ReadAsync()) uit[r.GetInt32(0)] = r.GetInt32(1);
+        }
+        _persoonlijk = (DateTime.Now, uit);
+        return uit;
+    }
+
+    public async Task<string?> ZetPersoonlijkAsync(int boardId, int? eigenaar)
+    {
+        if (!await PersoonlijkAanwezigAsync()) return "Persoonlijke boards kan pas na ActivityBoard_Persoonlijk_MariaDB.sql.";
+        // persoonlijk kan alleen een vrij board zijn; dat staat ook in de voorwaarde, voor als het intussen gekoppeld is
+        var vrij = "`ProjectID` IS NULL" + (await SoortenAanwezigAsync() ? " AND `RelatieID` IS NULL" : "") + (await WerkorderAanwezigAsync() ? " AND `WerkorderID` IS NULL" : "");
+        await using var cn = await OpenAsync();
+        await using var cmd = new MySqlCommand(
+            "UPDATE `ActivityBoards` SET `PersoonlijkVan` = @e WHERE `BoardID` = @b" + (eigenaar is not null ? " AND " + vrij : ""), cn);
+        cmd.Parameters.AddWithValue("@e", (object?)eigenaar ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("@b", boardId);
+        var n = await cmd.ExecuteNonQueryAsync();
+        _persoonlijk = null;
+        return n == 0 && eigenaar is not null ? "Alleen een vrij board kan persoonlijk zijn." : null;
+    }
+
+    public async Task<int?> BoardVanBestandAsync(int fileStoreId)
+    {
+        await using var cn = await OpenAsync();
+        // 342 = bijlage bij een onderwerp (MasterID = ProbleemID), 344 = afbeelding bij een activiteit (MasterID = ActiviteitID)
+        await using var cmd = new MySqlCommand(
+            "SELECT COALESCE(pr.`BoardID`, a.`BoardID`) FROM `FileStore` f " +
+            "  LEFT JOIN `ActivityBoardProblemen` pr ON f.`StoreType` = 342 AND pr.`ProbleemID` = f.`MasterID` " +
+            "  LEFT JOIN `ActivityBoardActiviteiten` a ON f.`StoreType` = 344 AND a.`ActiviteitID` = f.`MasterID` " +
+            " WHERE f.`FileStoreID` = @id AND f.`StoreType` IN (342, 344)", cn);
+        cmd.Parameters.AddWithValue("@id", fileStoreId);
+        return await cmd.ExecuteScalarAsync() is { } b and not DBNull ? Convert.ToInt32(b) : null;
     }
 
     public Task HernoemBoardAsync(int boardId, string naam)
         => UitvoerenAsync("UPDATE `ActivityBoards` SET `Naam` = @n WHERE `BoardID` = @b",
                           ("@n", naam.Trim().Length > 0 ? Kort(naam.Trim(), 200) : DBNull.Value), ("@b", boardId));
 
-    public Task VerwijderBoardAsync(int boardId)
-        => UitvoerenAsync("DELETE FROM `ActivityBoards` WHERE `BoardID` = @b", ("@b", boardId));
+    public async Task VerwijderBoardAsync(int boardId)
+    {
+        await UitvoerenAsync("DELETE FROM `ActivityBoards` WHERE `BoardID` = @b", ("@b", boardId));
+        _persoonlijk = null;
+    }
 
     public async Task<string?> KoppelBoardAsync(int boardId, int? projectId, int? relatieId, int? werkorderId = null)
     {
@@ -783,7 +870,7 @@ public class MySqlActivityBoardRepository : IActivityBoardRepository
         await tx.CommitAsync();
     }
 
-    public async Task<List<ActKoppelDoel>> ZoekActiviteitenAsync(string zoek, int max)
+    public async Task<List<ActKoppelDoel>> ZoekActiviteitenAsync(string zoek, int max, int? vanBoardId = null)
     {
         var lijst = new List<ActKoppelDoel>();
         var z = (zoek ?? "").Trim();

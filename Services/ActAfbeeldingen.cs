@@ -186,7 +186,8 @@ public static class ActAfbeeldingenApi
             await ik.ZorgGeladenAsync();
             if (ik.WerknemerId is null) return Results.BadRequest("Niet bekend wie je bent; meld je (opnieuw) aan en probeer het nog eens.");
             if (activiteit <= 0 || !ActTekst.IsKolom(veld)) return Results.BadRequest("Onbekende activiteit of onbekend veld.");
-            if (await repo.BoardVanActiviteitAsync(activiteit) is null) return Results.NotFound("Deze activiteit bestaat niet (meer).");
+            if (await repo.BoardVanActiviteitAsync(activiteit) is not int board || !await ActToegang.MagBoardAsync(repo, board, ik.WerknemerId))
+                return Results.NotFound("Deze activiteit bestaat niet (meer).");
             if (!req.HasFormContentType) return Results.BadRequest("Geen bestanden ontvangen.");
             var form = await req.ReadFormAsync();
             var toegevoegd = 0;
@@ -207,8 +208,15 @@ public static class ActAfbeeldingenApi
             return Results.Json(new { toegevoegd, geweigerd });
         }).DisableAntiforgery();
 
-        api.MapGet("/{id:int}", async (int id, ActAfbeeldingen afb, HttpContext http) =>
+        api.MapGet("/{id:int}", async (int id, ActAfbeeldingen afb, HttpContext http, IActivityBoardRepository repo, HuidigeGebruiker ik) =>
         {
+            // een afbeelding op het persoonlijke board van een ander bestaat voor deze gebruiker niet
+            if ((await repo.PersoonlijkeBoardsAsync()).Count > 0 && await afb.GetAsync(id) is { } a
+                && await repo.BoardVanActiviteitAsync(a.ActiviteitId) is int board)
+            {
+                await ik.ZorgGeladenAsync();
+                if (!await ActToegang.MagBoardAsync(repo, board, ik.WerknemerId)) return Results.NotFound();
+            }
             var x = await afb.InhoudAsync(id);
             if (x is not { } b) return Results.NotFound();
             http.Response.Headers.CacheControl = "private, max-age=3600";
