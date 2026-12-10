@@ -87,6 +87,8 @@ else if (BoardId is null)
     <section class="ab-paneel">
         <div class="ab-pkop-vast">
             <span class="ab-titel">Boards</span><span class="ab-count">@BoardsGefilterd.Count()</span>
+            <button type="button" class="ab-btn" @onclick="() => _nieuwBoardOpen = true"
+                    title="Een board zoeken bij een project, werkorder of klant, of een nieuw board maken">+ Board openen of maken</button>
             <span class="ab-soortfilter">
                 <button type="button" class="ab-vtab @(_boom ? "actief" : "")" @onclick="() => ZetBoom(true)" title="Klant ▸ project ▸ werkorder">Boom</button>
                 <button type="button" class="ab-vtab @(_boom ? "" : "actief")" @onclick="() => ZetBoom(false)">Lijst</button>
@@ -146,14 +148,6 @@ else if (BoardId is null)
                 }
                 </tbody>
             </table>
-        }
-    </section>
-    <section class="ab-paneel ab-sub">
-        <div class="ab-pkop-vast"><span class="ab-titel">Board openen of maken</span></div>
-        @ZoekVak(koppelen: false)
-        @if (!_soorten)
-        {
-            <p class="ab-hint ab-hint-los">Boards voor een klant of vrije boards: voer eerst <code>ActivityBoard_Soorten_MariaDB.sql</code> uit.</p>
         }
     </section>
 }
@@ -942,6 +936,25 @@ else
     </div>
 }
 
+@* ---------- board openen of maken: venster achter de knop bij Boards (wens Peter 10-12-2026) ---------- *@
+@if (_nieuwBoardOpen && _data is null)
+{
+    <div class="ab-modal" @onkeydown="@(e => { if (e.Key == "Escape") _nieuwBoardOpen = false; })">
+        <div class="ab-mbox ab-koppel" role="dialog" aria-modal="true">
+            <h3>Board openen of maken</h3>
+            @ZoekVak(koppelen: false)
+            @if (!_soorten)
+            {
+                <p class="ab-hint ab-hint-los">Boards voor een klant of vrije boards: voer eerst <code>ActivityBoard_Soorten_MariaDB.sql</code> uit.</p>
+            }
+            <div class="ab-mknop">
+                <span style="flex:1"></span>
+                <button class="ab-btn klein" type="button" @onclick="() => _nieuwBoardOpen = false">Sluiten</button>
+            </div>
+        </div>
+    </div>
+}
+
 @* ---------- board koppelen aan een project of klant, of losmaken ---------- *@
 @if (_koppelOpen && _data is not null)
 {
@@ -1049,6 +1062,7 @@ else
 
     protected override async Task OnParametersSetAsync()
     {
+        _nieuwBoardOpen = false;                 // een ander board of terug naar het overzicht: het venster is dicht
         await Ik.ZorgGeladenAsync();
         if (!Repo.Beschikbaar) return;
         _tabellen ??= await Repo.TabellenAanwezigAsync();
@@ -1469,6 +1483,7 @@ else
         => (_boards ?? new()).Where(b => _boardSoort.Length == 0 || b.Soort == _boardSoort);
 
     // ---- boom op het startscherm ----
+    private bool _nieuwBoardOpen;                // het zoekvak "Board openen of maken" staat achter een knop
     private bool _boom = true;                   // onthouden per pc (mdeOpslag "ab-weergave")
     private string _boomZoek = "";
     private readonly HashSet<string> _boomOpen = new();
