@@ -31,6 +31,9 @@ Taak mde.test           parameters: positie, stappen (lijst), naam. Een testrece
                                        (hooguit `seconden`, standaard 3600, max. 4 uur). Stop telt dan als klaar: de
                                        stap is geslaagd en het recept gaat verder met de volgende stap. Voor een
                                        controle na het instellen (met een monitor-stap ervoor).
+                          melding      tekst (of naam), geluid?, seconden (3600) (agent 1.29.0): de app toont een
+                                       venster met de tekst (met "geluid": true ook een signaal) en het recept wacht
+                                       tot de gebruiker op OK drukt. Niet bevestigd binnen de tijd = mislukt.
                           wacht_tot    index, sub, type, gelijk? / min? / max?, timeout (10 s): wachten tot de
                                        waarde aan de voorwaarde voldoet (bv. druk onder 50 binnen 5 s)
                           herhaal      keer (n), stappen [ … ]: het blok n keer uitvoeren; stopt bij de eerste
@@ -537,10 +540,33 @@ def _stap_bediening(d: _Drive, s: dict, log) -> tuple[bool, str]:
     return True, f"bediening na {seconden:g} s beëindigd, {n}× geschreven"
 
 
+def _stap_melding(d: _Drive, s: dict, log) -> tuple[bool, str]:
+    """Boodschap voor de gebruiker: de app toont het venster (en speelt het geluid); hier alleen wachten op OK."""
+    seconden = max(1.0, min(4 * 3600.0, float(s.get("seconden") or 3600)))
+    while True:                                 # oude opdrachten (van voor deze stap) niet meetellen
+        try:
+            _INVOER.get_nowait()
+        except queue.Empty:
+            break
+    log("  melding: " + str(s.get("tekst") or s.get("naam") or "") + " (wacht op OK) …")
+    _monitor_meet(d, altijd=True)
+    begin = time.time()
+    while time.time() - begin < seconden:
+        _controleer_stop()
+        try:
+            c = _INVOER.get(timeout=0.05)
+        except queue.Empty:
+            _monitor_meet(d)
+            continue
+        if c.get("klaar"):
+            return True, f"bevestigd na {time.time() - begin:.0f} s"
+    return False, f"niet bevestigd binnen {seconden:g} s"
+
+
 _STAPPEN = {"identiteit": _stap_identiteit, "lees": _stap_lees, "schrijf": _stap_schrijf, "wacht": _stap_wacht,
             "pauze": _stap_wacht, "wacht_tot": _stap_wacht_tot, "herhaal": _stap_herhaal,
             "beweging": _stap_beweging, "doorgeefluik": _stap_doorgeefluik, "monitor": _stap_monitor,
-            "bediening": _stap_bediening}
+            "bediening": _stap_bediening, "melding": _stap_melding}
 
 
 # Veelvoorkomende SDO-abortcodes (ETG.1000.6 / CiA 301) in woorden
@@ -1352,7 +1378,7 @@ def _duur(stappen: list) -> float:
         soort = (s.get("stap") or "").lower()
         if soort == "herhaal":
             totaal += max(1, int(s.get("keer") or 1)) * _duur(s.get("stappen") or [])
-        elif soort == "bediening" or (soort in ("wacht", "pauze") and s.get("tot_stop")):
+        elif soort in ("bediening", "melding") or (soort in ("wacht", "pauze") and s.get("tot_stop")):
             totaal += min(4 * 3600.0, float(s.get("seconden") or 3600))
         else:
             totaal += float(s.get("timeout") or 5) + float(s.get("seconden") or 0)

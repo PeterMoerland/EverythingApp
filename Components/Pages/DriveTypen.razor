@@ -544,6 +544,7 @@
         ("beweging", "doel_index/sub, stand_index/sub, type, doel, tolerantie, timeout, controlword {index, sub, aan, uit}", "Stuurt naar een doel en wacht tot de stand binnen de tolerantie is."),
         ("doorgeefluik", "motor, register, verwacht of waarde (index 0x8000)", "Leest of schrijft een register van een seriële motor (Feetech)."),
         ("monitor", "objecten [{index, sub, type, naam, min, max, bit}]", "Vanaf deze stap leest de agent de objecten elke 0,2 s; Test PCB toont de waarden en een grafiek. min/max = grenslijn in de grafiek; met min en max allebei ook een meter (baan van min tot max met een wijzer). Met \"bit\": n alleen dat bit, als lampje aan/uit (bv. zes ingangen uit 0x60FD)."),
+        ("melding", "tekst, geluid, seconden (3600)", "Venster met een boodschap voor de gebruiker; het recept wacht tot hij op OK drukt. Met \"geluid\": true klinkt er een signaal als het venster opent. Niet in een herhaal-blok. Vraagt werkplek-agent 1.29.0."),
         ("bediening", "knoppen [{naam, index, sub, type, waarde}], schakelaars [{naam, index, sub, aan, uit, bit}], invoer [{naam, index, sub, type, min, max}], seconden (3600)", "HMI: het recept wacht op de gebruiker, die met knoppen, schakelaars en invoervelden schrijft. Klaar = verder met de volgende stap. Een schakelaar met \"bit\": n zet alleen dat bit van het object (type standaard UDINT), bv. DO0 = bit 16 van 0x60FE:1; na het recept gaan die bits weer uit (agent 1.26.0)."),
     };
 

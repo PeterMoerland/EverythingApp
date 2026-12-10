@@ -698,6 +698,14 @@ i.v.m. 1Password".
   uitgevoerde stap zijn; staat er nog iets achter, dan geldt de uitslag van de agent. " (Stop = klaar)" wordt uit
   stapnamen weggelaten bij het tonen; script `DriveRecepten_ControleKlopt_MariaDB.sql` haalt het uit de recepten.
   **Niet getest**: met een echte agent en slave (lokaal is er geen agent); alleen gebouwd.
+- **Testrecept: stap `melding`** (wens Peter 10-12-2026; agent **1.29.0**, `_stap_melding` in
+  `MdeAgent/mde_agent/taken/mde.py`): `{"stap":"melding","tekst":"…","geluid":true,"seconden":3600}`. De agent wacht
+  op `{"klaar":true}` via de invoer (zoals bediening); de app toont het venster (`ExemplaarWerk.HuidigeMelding`, ook als
+  het testvenster dicht is) met OK en Stop, en speelt bij `geluid` één keer per stap `mdeSignaal` (App.razor) vanuit
+  `OnAfterRenderAsync`. Alleen op het hoogste niveau (`DriveRecept.Melding(nr)`; in een herhaal-blok weigert de
+  controle). Niet bevestigd binnen de tijd = mislukt. Een oudere agent meldt "onbekende bouwsteen". Recept
+  **Spoeltest** (`DriveRecepten_Spoeltest_MariaDB.sql`, bij elk type met "Vacuüm en blaas") gebruikt het.
+  **Niet getest**: alles hiervan met een echte agent; de agent 1.29.0 is niet gebouwd of uitgegeven.
 - **Bestellingen: artikelen aanmaken van regels zonder MDE-nummer** (wens Peter 3-12-2026, commits `ffff7db`,
   `051ff79`). Knop **Artikelen aanmaken… (n)** boven de regels (`ZonderMdeNummer`: regels met een artikelcode en zonder
   geldig MDE-nummer) opent `Components/BestelArtikelenVenster.razor`: per regel een vinkje, code MDE en omschrijving

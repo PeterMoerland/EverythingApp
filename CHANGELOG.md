@@ -6,6 +6,9 @@ app staat hij meestal dezelfde of de volgende werkdag. Ideeën of fouten? Gebrui
 Opbouw van een regel: `- **Onderdeel** — Nieuw/Verbeterd/Opgelost: wat er veranderd is (verzoek van …)`.
 
 ## 10-12-2026
+- **Producten** — Nieuw: op het tabblad Historie staat de knop **⬇ CSV**: die slaat de regels op zoals ze er staan, dus met je filters en met de onderdelen als "incl. onderdelen" aan staat. Handig om de historie van een robot aan Claude te geven (verzoek van Kees).
+- **Controllertypen** — Nieuw: in een testrecept kan een stap **melding** staan: Test PCB toont dan een venster met je tekst en wacht tot je op OK drukt, met `"geluid": true` klinkt er een signaal bij. Vraagt werkplek-agent 1.29.0 (verzoek van Peter).
+- **Test PCB** — Nieuw: het recept **Spoeltest** (in water hangen, 2 minuten vacuüm, uit het water halen, 5 minuten blazen), na het draaien van het script (verzoek van Peter).
 - **Test PCB** — Verbeterd: een recept met een controle aan het eind (zoals **Nulpositie instellen** van de Swivel) rond je af met de knop **✓ Klopt, afronden**. Het recept stopt dan vanzelf, is geslaagd en je krijgt een bevestiging. Voorheen moest je op Stop drukken en stond er daarna MISLUKT. Stop betekent nu: niet bevestigd (verzoek van Tim).
 
 - **Planning** — Verbeterd: een rij wijzig je in de figuur zelf. Dubbelklik op de naam en typ in de rij (Enter bewaart, Esc niet); dubbelklik op Wie voor een vakje bij de cel. Kleur staat alleen nog bij hoofdgroepen (verzoek van Freek).

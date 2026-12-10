@@ -100,6 +100,12 @@ public class DriveRecept
                 var fout = ControleerLijst(binnen, $"{prefix}{nr}.");
                 if (fout is not null) return fout;
             }
+            if (stap == "melding")
+            {
+                if (prefix.Length > 0) return $"Stap {prefix}{nr}: melding hoort in het recept zelf, niet in een herhaal-blok.";
+                if (!(s.TryGetProperty("tekst", out var mt) && mt.GetString() is { Length: > 0 }) && !(s.TryGetProperty("naam", out var mn) && mn.GetString() is { Length: > 0 }))
+                    return $"Stap {prefix}{nr}: melding heeft een \"tekst\" nodig.";
+            }
             if (stap == "bediening")
             {
                 var aantal = 0;
@@ -122,7 +128,7 @@ public class DriveRecept
         return nr == 0 ? (prefix.Length == 0 ? "Het recept heeft geen stappen." : $"Stap {prefix.TrimEnd('.')}: het herhaal-blok is leeg.") : null;
     }
 
-    public static readonly string[] Bouwstenen = { "identiteit", "lees", "schrijf", "wacht", "pauze", "wacht_tot", "herhaal", "beweging", "doorgeefluik", "monitor", "bediening", "autostart", "kort" };
+    public static readonly string[] Bouwstenen = { "identiteit", "lees", "schrijf", "wacht", "pauze", "wacht_tot", "herhaal", "beweging", "doorgeefluik", "monitor", "bediening", "melding", "autostart", "kort" };
 
     /// <summary>Een instelling voor Test PCB in plaats van een stap voor de agent: gaat niet mee naar de agent en telt niet
     /// mee in de nummering ("autostart", "kort").</summary>
@@ -188,6 +194,23 @@ public class DriveRecept
                 Naam = s.TryGetProperty("naam", out var n) ? n.GetString() ?? "" : "",
                 Knoppen = BedienStap.Lees(s, "knoppen"), Schakelaars = BedienStap.Lees(s, "schakelaars"), Invoer = BedienStap.Lees(s, "invoer"),
             };
+        }
+        catch { return null; }
+    }
+
+    /// <summary>De melding-stap op plek <paramref name="nr"/> (venster met tekst, wacht op OK; agent 1.29.0); null als het
+    /// geen melding is. Alleen het hoogste niveau.</summary>
+    public ReceptMelding? Melding(int nr)
+    {
+        try
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse(StappenVoorAgent());
+            if (doc.RootElement.ValueKind != System.Text.Json.JsonValueKind.Array || nr < 1 || nr > doc.RootElement.GetArrayLength()) return null;
+            var s = doc.RootElement[nr - 1];
+            if (s.ValueKind != System.Text.Json.JsonValueKind.Object || !s.TryGetProperty("stap", out var st) || st.GetString() != "melding") return null;
+            var tekst = s.TryGetProperty("tekst", out var t) && t.GetString() is { Length: > 0 } tt ? tt
+                      : s.TryGetProperty("naam", out var n) ? n.GetString() ?? "" : "";
+            return new ReceptMelding(tekst, s.TryGetProperty("geluid", out var g) && g.ValueKind == System.Text.Json.JsonValueKind.True);
         }
         catch { return null; }
     }
@@ -330,6 +353,9 @@ public class DriveRecept
 }
 
 /// <summary>Een stap "bediening" uit een testrecept: knoppen, schakelaars en invoervelden (HMI) voor Test PCB.</summary>
+/// <summary>Een melding-stap van een testrecept: de tekst van het venster en of er een geluidssignaal bij hoort.</summary>
+public record ReceptMelding(string Tekst, bool Geluid);
+
 public class BedienStap
 {
     public string Naam { get; set; } = "";

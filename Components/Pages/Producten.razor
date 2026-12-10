@@ -538,6 +538,8 @@
                             {
                                 <button class="klein" @onclick="() => { _histZoek = string.Empty; _histSoortFilter = string.Empty; _histUitkomst = string.Empty; _histFaseFilter = string.Empty; _histBronnen.Clear(); }">✕ wissen</button>
                             }
+                            <button class="klein" disabled="@(HistorieGefilterd.Count == 0)" @onclick="HistorieNaarCsv"
+                                    title="De regels zoals ze hier staan (met de filters en, als dat aan staat, de onderdelen) als CSV-bestand opslaan, bv. om aan Claude te geven">⬇ CSV</button>
                             @if (MagHistorieWissen && HistGekozen.Count > 0)
                             {
                                 <button class="klein rood" @onclick="WisHistorie"
@@ -3432,6 +3434,31 @@
             Toon($"{n} historieregel(s) gewist.", false);
         }
         catch (Exception ex) { Toon("Wissen mislukt: " + ex.Message, true); }
+    }
+
+    /// <summary>De historie zoals getoond (filters, en met "incl. onderdelen" ook de onderdelen) als CSV: puntkomma's,
+    /// UTF-8 met BOM, de hele tekst van elke regel. Punt van Kees, 10-12-2026: een robot met veel fouten aan Claude geven.</summary>
+    private async Task HistorieNaarCsv()
+    {
+        var q = ((char)34).ToString();          // aanhalingsteken (zo geschreven: Razor struikelt over een backslash-aanhalingsteken)
+        string C(string? s) => q + (s ?? "").Replace(q, q + q).Replace("\r\n", "\n").Replace('\r', '\n') + q;
+        var regels = HistorieGefilterd;
+        if (regels.Count == 0) return;
+        var sb = new System.Text.StringBuilder("Wanneer;Van;Soort;Fase;Uitkomst;Gebeurtenis;Door\r\n");
+        foreach (var h in regels)
+        {
+            var van = _histVan.TryGetValue(h.Id, out var v) && v.Length > 0 ? v : "dit exemplaar";
+            sb.Append(string.Join(";", C(h.Wanneer?.ToString("yyyy-MM-dd HH:mm:ss")), C(van), C(h.Soort), C(h.Fase),
+                                  C(h.Uitkomst is null ? "" : h.Uitkomst.Value ? "geslaagd" : "mislukt"), C(h.Event), C(h.Door))).Append("\r\n");
+        }
+        var bytes = System.Text.Encoding.UTF8.GetPreamble().Concat(System.Text.Encoding.UTF8.GetBytes(sb.ToString())).ToArray();
+        var naam = string.Concat($"Historie {Titel}".Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '-' : c)).Trim();
+        try
+        {
+            await JS.InvokeAsync<bool>("mdeKabel.downloadBestand", $"{naam} {DateTime.Now:yyyy-MM-dd HHmm}.csv", bytes, "text/csv");
+            Toon($"{regels.Count} regel(s) uit de historie opgeslagen als CSV.", false);
+        }
+        catch (Exception ex) { Toon("Het opslaan is niet gelukt: " + ex.GetBaseException().Message, true); }
     }
 
     private async Task HistOnderdelenGewijzigd(ChangeEventArgs e)

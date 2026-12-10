@@ -1077,6 +1077,21 @@
     }
 }
 
+@* ---------- melding-stap van een recept: boodschap voor de gebruiker, het recept wacht op OK ---------- *@
+@if (HuidigeMelding() is { } hm)
+{
+    <div class="cmdk-overlay midden prod-klaar-overlay">
+        <div class="fusion-kijker ec-venster prod-klaar-venster">
+            <div class="fusion-kijker-kop"><b>@(hm.M.Geluid ? "🔔" : "💬") @_taakTitel</b></div>
+            <p class="prod-melding-tekst">@hm.M.Tekst</p>
+            <div class="prod-klaar-knoppen">
+                <button class="klein rood" disabled="@_taakStopGevraagd" @onclick="StopTaak">■ Stop</button>
+                <button class="primair" @onclick="@(() => Bedien(new { klaar = true }))">OK, verder</button>
+            </div>
+        </div>
+    </div>
+}
+
 @* ---------- bevestiging na een recept met controle: goed doorlopen ---------- *@
 @if (_klaarMelding is not null)
 {
@@ -3735,6 +3750,16 @@
     private (int Nr, bool Ok, string Tekst)? _controleUitslag;
     private string? _klaarMelding;
 
+    /// <summary>De melding-stap waar het lopende recept nu op wacht (nummer en inhoud); null als er geen is.</summary>
+    private (int Nr, ReceptMelding M)? HuidigeMelding()
+    {
+        if (!_taakBezig || !_taakIsTest || _taakJobId is null || ReceptVan(_testCode) is not { } rc || _taakTitel != ReceptTitel(rc)) return null;
+        var (huidig, uitkomst) = ReceptVerloop();
+        if (huidig <= 0 || uitkomst.ContainsKey(huidig)) return null;        // al bevestigd: venster weg tot de volgende stap
+        return rc.Recept.Melding(huidig) is { } m ? (huidig, m) : null;
+    }
+    private string _meldingGeluidVoor = "";
+
     private static string ZonderStopKlaar(string naam) => naam.Replace(" (Stop = klaar)", "", StringComparison.OrdinalIgnoreCase);
 
     private async Task BevestigControle()
@@ -3761,7 +3786,7 @@
         _mdeGrenzen = r.Grenzen(); _mdeBits = r.BitNamen(); _mdeGeschreven = new(); _bedienInvoer = new();
         // een bediening-stap wacht op de gebruiker (standaard tot een uur, max. 4 uur): de app moet zolang blijven volgen
         // (hetzelfde voor een wacht-stap met "tot_stop": meekijken tot de gebruiker op Stop drukt)
-        var maxSeconden = r.Stappen.Contains("\"bediening\"", StringComparison.Ordinal) || r.Stappen.Contains("\"tot_stop\"", StringComparison.Ordinal) ? 4 * 3600 + 900 : 900;
+        var maxSeconden = r.Stappen.Contains("\"bediening\"", StringComparison.Ordinal) || r.Stappen.Contains("\"melding\"", StringComparison.Ordinal) || r.Stappen.Contains("\"tot_stop\"", StringComparison.Ordinal) ? 4 * 3600 + 900 : 900;
         await VoerTaakUit("mde.test", body, titel, maxSeconden, async res =>
         {
             var geslaagd = res.ValueKind == JsonValueKind.Object && res.TryGetProperty("geslaagd", out var g) && g.ValueKind == JsonValueKind.True;
@@ -4548,6 +4573,12 @@
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        // geluidssignaal bij een melding-stap met "geluid": één keer per stap
+        if (HuidigeMelding() is { M.Geluid: true } hm && _meldingGeluidVoor != $"{_taakJobId}:{hm.Nr}")
+        {
+            _meldingGeluidVoor = $"{_taakJobId}:{hm.Nr}";
+            try { await JS.InvokeVoidAsync("mdeSignaal"); } catch { }
+        }
         // één keer na het openen kijken of de agent nog met iets bezig is (bv. na het vernieuwen van de pagina)
         if (_lopendeGezocht || _agentUrl.Length == 0) return;
         _lopendeGezocht = true;

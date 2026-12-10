@@ -38,7 +38,7 @@
     </script>
     <!-- ?v= verhogen na een stijlwijziging: dwingt browsers de nieuwe CSS op te halen -->
     <link rel="icon" type="image/svg+xml" href="favicon.svg" />
-    <link rel="stylesheet" href="app.css?v=633" />
+    <link rel="stylesheet" href="app.css?v=634" />
     <title>MDE</title>
     <HeadOutlet @rendermode="InteractiveServer" />
 </head>
@@ -285,6 +285,27 @@
                 document.body.removeChild(t);
                 return ok;
             } catch (e) { return false; }
+        };
+
+        // Signaal bij een melding-stap van een testrecept ("geluid": true): drie tonen, twee keer. De browser speelt
+        // pas na een eerste klik op de pagina; die is er, want het recept is met Start begonnen.
+        window.mdeSignaal = function () {
+            try {
+                var C = window.AudioContext || window.webkitAudioContext;
+                if (!C) return;
+                var ctx = window.mdeAudio || (window.mdeAudio = new C());
+                if (ctx.state === 'suspended') ctx.resume();
+                var t = ctx.currentTime;
+                [[880, 0], [1175, 0.18], [1568, 0.36], [880, 0.9], [1175, 1.08], [1568, 1.26]].forEach(function (p) {
+                    var o = ctx.createOscillator(), g = ctx.createGain();
+                    o.type = 'sine'; o.frequency.value = p[0];
+                    g.gain.setValueAtTime(0.0001, t + p[1]);
+                    g.gain.exponentialRampToValueAtTime(0.4, t + p[1] + 0.02);
+                    g.gain.exponentialRampToValueAtTime(0.0001, t + p[1] + 0.4);
+                    o.connect(g); g.connect(ctx.destination);
+                    o.start(t + p[1]); o.stop(t + p[1] + 0.45);
+                });
+            } catch (e) { }
         };
 
         // Geluidje bij een nieuw bericht in de berichtenbox (MeldingBel): twee tonen via Web Audio, geen bestand.
