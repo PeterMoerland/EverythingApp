@@ -6,6 +6,7 @@ app staat hij meestal dezelfde of de volgende werkdag. Ideeën of fouten? Gebrui
 Opbouw van een regel: `- **Onderdeel** — Nieuw/Verbeterd/Opgelost: wat er veranderd is (verzoek van …)`.
 
 ## 10-12-2026
+- **Artikelen** — Opgelost: plakte een collega een nieuwe foto bij een artikel, dan bleef jij de oude zien tot je de pagina hard herlaadde. De nieuwe foto verschijnt nu bij de eerstvolgende keer dat je het artikel opent (melding van Peter).
 - **Artikelen** — Verbeterd: het venster met de gegevens van een artikel is breder en heeft geen schuifbalk meer onderin; een lange code loopt door op de volgende regel. In **Prijs voor klant** is het venster niet meer schermhoog en klapt de keuzelijst van de klant goed uit (melding van Peter).
 - **Activity board** — Verbeterd: een nieuw kaartje op een persoonlijk board staat meteen op jouw naam (verzoek van Peter).
 - **Inventor-boom** — Nieuw: de kolom **Vault** toont per onderdeel de versie in Vault op het moment van de export (bv. v8), of "niet in Vault" (verzoek van Peter).

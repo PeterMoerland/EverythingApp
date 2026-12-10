@@ -1250,8 +1250,12 @@ app.MapGet("/sonos/hoes/{uuid}", async (string uuid, SonosService sonos) =>
 });
 
 app.MapGet("/artikelfoto/{nummer:int}", (int nummer, IConfiguration config,
-                                         ILoggerFactory logboek, bool? uitleg) =>
+                                         ILoggerFactory logboek, bool? uitleg, HttpContext http) =>
 {
+    // De browser mag de foto bewaren, maar moet elke keer vragen of hij nog klopt (het antwoord is dan een korte 304).
+    // Zonder deze kop gokte de browser zelf hoe lang de foto geldig was en bleef een collega de oude foto zien nadat
+    // iemand een nieuwe had geplakt (melding Peter 10-12-2026, artikel 52908).
+    http.Response.Headers.CacheControl = "no-cache";
     var log = logboek.CreateLogger("Artikelfoto");
     var hoofdmap = config["Artikelen:FotoPad"];
 
@@ -1291,7 +1295,13 @@ app.MapGet("/artikelfoto/{nummer:int}", (int nummer, IConfiguration config,
         if (uitleg == true)
             return Results.Text(FotoRapport(hoofdmap, map, basis, nummer, gevonden));
 
-        if (gevonden is not null) return Results.File(gevonden, FilestoreService.MimeVoor(gevonden));
+        if (gevonden is not null)
+        {
+            // datum en grootte van het bestand als kenmerk: verandert de foto, dan haalt de browser de nieuwe op
+            var info = new FileInfo(gevonden);
+            var etag = new Microsoft.Net.Http.Headers.EntityTagHeaderValue($"\"{info.LastWriteTimeUtc.Ticks:x}-{info.Length:x}\"");
+            return Results.File(gevonden, FilestoreService.MimeVoor(gevonden), lastModified: info.LastWriteTimeUtc, entityTag: etag);
+        }
 
         return Klaar($"Geen foto voor {basis} in {map}.");
     }
