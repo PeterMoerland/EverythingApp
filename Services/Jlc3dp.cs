@@ -27,7 +27,8 @@ public sealed class Jlc3dpOpdracht
     public decimal Y { get; set; }
     public decimal Z { get; set; }
     /// <summary>orderStatus: 0 beoordeling afgekeurd, 1 onbetaald en niet beoordeeld, 3 betaald en wacht op beoordeling,
-    /// 30 wacht op beoordeling, 31 beoordeeld maar niet betaald, 4 naar de fabriek, 5 verzonden.</summary>
+    /// 30 wacht op beoordeling, 31 beoordeeld maar niet betaald, 4 naar de fabriek, 5 verzonden,
+    /// 10 afgerond (niet gedocumenteerd; gezien 9-12-2026 bij verzonden bestellingen die al weken weg waren).</summary>
     public int Status { get; set; }
     public bool Betaald { get; set; }
     public decimal Totaal { get; set; }
@@ -40,7 +41,7 @@ public sealed class Jlc3dpOpdracht
     public string PreviewUrl { get; set; } = "";
     public string Annulering { get; set; } = "";
 
-    public bool Verzonden => Status == 5;
+    public bool Verzonden => Status is 5 or 10;
     public bool Lopend => !Verzonden && Annulering.Length == 0;
 
     public string StatusTekst => Status switch
@@ -52,6 +53,7 @@ public sealed class Jlc3dpOpdracht
         31 => "Beoordeeld, nog niet betaald",
         4 => "In productie",
         5 => "Verzonden",
+        10 => "Afgerond",
         _ => $"Status {Status}",
     };
 }

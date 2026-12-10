@@ -58,7 +58,7 @@
             foreach (var (nummer, match) in gevonden)
             {
                 var opdrachten = lijst.Where(o => o.BatchNum == nummer).ToList();
-                var minst = opdrachten.OrderBy(o => o.Status == 5 ? 9 : o.Status == 4 ? 8 : o.Status).First();
+                var minst = opdrachten.OrderBy(o => o.Status == 10 ? 10 : o.Status == 5 ? 9 : o.Status == 4 ? 8 : o.Status).First();
                 var verzonden = opdrachten.All(o => o.Verzonden);
                 var verzending = verzonden ? (await Jlc.VerzendingAsync(nummer)).Verzending : null;
                 rijen.Add(new Rij(nummer, opdrachten.Count, minst.StatusTekst, verzonden, match, verzending));
