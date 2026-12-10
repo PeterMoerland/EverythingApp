@@ -19,14 +19,14 @@ INSERT INTO `DriveRecepten` (`DriveTypeID`, `Volgorde`, `Naam`, `Omschrijving`, 
 SELECT t.`DriveTypeID`,
        (SELECT COALESCE(MAX(r2.`Volgorde`), 0) + 1 FROM `DriveRecepten` r2 WHERE r2.`DriveTypeID` = t.`DriveTypeID`),
        'Nulpositie instellen',
-       'Lijn de swivel eerst recht uit. Start legt dan de nulpositie en de 180-gradenpositie van beide FeeTech-motoren vast. Daarna zie je de posities ter controle; druk op Stop als het klopt.',
+       'Lijn de swivel eerst recht uit. Start legt dan de nulpositie en de 180-gradenpositie van beide FeeTech-motoren vast. Daarna zie je de posities ter controle; druk op Klopt als het goed is.',
        '[{"stap":"kort"},
  {"stap":"schrijf","naam":"Posities vastleggen (ControlWord 0x4000)","index":"0x7000","sub":0,"type":"UINT","waarde":16384},
  {"stap":"wacht","seconden":0.5},
  {"stap":"schrijf","naam":"ControlWord terug naar 0","index":"0x7000","sub":0,"type":"UINT","waarde":0,"stoppen":false},
  {"stap":"monitor","objecten":[{"index":"0x6010","sub":1,"type":"INT","naam":"Joint 1","min":-512,"max":512},
                                {"index":"0x6010","sub":2,"type":"INT","naam":"Joint 2","min":-512,"max":512}]},
- {"stap":"wacht","naam":"Controle: beweeg de swivel en kijk of de posities kloppen (Stop = klaar)","seconden":1800,"tot_stop":true}]',
+ {"stap":"wacht","naam":"Controle: beweeg de swivel en kijk of de posities kloppen","seconden":1800,"tot_stop":true}]',
        1, NOW()
   FROM `DriveTypen` t
  WHERE t.`ProductCode` = '0x0000DA93'

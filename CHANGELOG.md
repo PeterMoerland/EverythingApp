@@ -6,6 +6,7 @@ app staat hij meestal dezelfde of de volgende werkdag. Ideeën of fouten? Gebrui
 Opbouw van een regel: `- **Onderdeel** — Nieuw/Verbeterd/Opgelost: wat er veranderd is (verzoek van …)`.
 
 ## 10-12-2026
+- **Test PCB** — Verbeterd: een recept met een controle aan het eind (zoals **Nulpositie instellen** van de Swivel) rond je af met de knop **✓ Klopt, afronden**. Het recept stopt dan vanzelf, is geslaagd en je krijgt een bevestiging. Voorheen moest je op Stop drukken en stond er daarna MISLUKT. Stop betekent nu: niet bevestigd (verzoek van Tim).
 
 - **Planning** — Verbeterd: een rij wijzig je in de figuur zelf. Dubbelklik op de naam en typ in de rij (Enter bewaart, Esc niet); dubbelklik op Wie voor een vakje bij de cel. Kleur staat alleen nog bij hoofdgroepen (verzoek van Freek).
 - **Planning** — Nieuw: snel regels toevoegen. Ctrl+Enter tijdens het typen bewaart de regel en opent meteen de volgende; Tab gaat van de naam naar Wie, en Ctrl+Enter daar weer naar een nieuwe regel (verzoek van Freek).

@@ -192,6 +192,22 @@ public class DriveRecept
         catch { return null; }
     }
 
+    /// <summary>De naam van de controle-stap op plek <paramref name="nr"/> (wacht met "tot_stop": de gebruiker kijkt mee en
+    /// bevestigt); null als die stap geen controle is. Alleen het hoogste niveau, zoals <see cref="Bediening"/>.</summary>
+    public string? ControleStap(int nr)
+    {
+        try
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse(StappenVoorAgent());
+            if (doc.RootElement.ValueKind != System.Text.Json.JsonValueKind.Array || nr < 1 || nr > doc.RootElement.GetArrayLength()) return null;
+            var s = doc.RootElement[nr - 1];
+            if (s.ValueKind != System.Text.Json.JsonValueKind.Object || !s.TryGetProperty("stap", out var st) || st.GetString() is not ("wacht" or "pauze")) return null;
+            if (!s.TryGetProperty("tot_stop", out var ts) || ts.ValueKind != System.Text.Json.JsonValueKind.True) return null;
+            return s.TryGetProperty("naam", out var n) && n.GetString() is { Length: > 0 } naam ? naam : "Controle";
+        }
+        catch { return null; }
+    }
+
     /// <summary>Grenzen (min/max) per objectnaam uit de monitor-stappen, ook binnen herhaal-blokken: grenslijnen in de grafiek.</summary>
     public Dictionary<string, (double? Min, double? Max)> Grenzen()
     {

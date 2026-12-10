@@ -688,6 +688,16 @@ i.v.m. 1Password".
   recept bij). **Aanname**: posities in 0x6010:1 en :2, INT, -512..512. Getoetst: de stap zonder hardware
   (scratchpad `totstop_toets.py`); **niet getest**: de meter in het venster, het recept op een echte Swivel, en of
   de werker na Stop binnen 8 s klaar is.
+- **Testrecept: controle afronden met Klopt** (punt Tim 10-12-2026: "Stop = klaar" gaf MISLUKT; de agent op die
+  werkplek was vermoedelijk ouder dan 1.28.0, niet nagekeken). Loopt een stap `wacht` met `tot_stop`
+  (`DriveRecept.ControleStap(nr)`), dan toont het testvenster een balk met **✓ Klopt, afronden**
+  (`BevestigControle`: zet `_controleOk` en stuurt Stop). In `StartRecept` bepaalt de keuze van de gebruiker de
+  uitslag als het recept op Stop in die laatste stap eindigde en de rest goed was: Klopt = GESLAAGD + venster
+  "goed doorlopen" (`_klaarMelding`), rode Stop = MISLUKT "gestopt zonder de controle te bevestigen". Dat gaat voor op
+  wat de agent meldt (voor 1.28.0: mislukt; 1.28.0: geslaagd), dus het werkt met beide. De controle moet de laatste
+  uitgevoerde stap zijn; staat er nog iets achter, dan geldt de uitslag van de agent. " (Stop = klaar)" wordt uit
+  stapnamen weggelaten bij het tonen; script `DriveRecepten_ControleKlopt_MariaDB.sql` haalt het uit de recepten.
+  **Niet getest**: met een echte agent en slave (lokaal is er geen agent); alleen gebouwd.
 - **Bestellingen: artikelen aanmaken van regels zonder MDE-nummer** (wens Peter 3-12-2026, commits `ffff7db`,
   `051ff79`). Knop **Artikelen aanmaken… (n)** boven de regels (`ZonderMdeNummer`: regels met een artikelcode en zonder
   geldig MDE-nummer) opent `Components/BestelArtikelenVenster.razor`: per regel een vinkje, code MDE en omschrijving

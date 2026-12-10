@@ -610,6 +610,7 @@
                         var dezeTaak = _taakIsTest && _taakTitel == ReceptTitel(rc);
                         var (huidig, uitkomst) = dezeTaak ? ReceptVerloop() : (0, new Dictionary<int, (bool Ok, string Tekst)>());
                         var namen = rc.Recept.StapNamen();
+                        if (dezeTaak && !_taakBezig && _controleUitslag is { } cu) uitkomst[cu.Nr] = (cu.Ok, cu.Tekst);
                         <div class="prod-recept-kop @(dezeTaak && _taakFout is not null ? "nogo" : dezeTaak && _taakKlaar ? "go" : "")">
                             <button class="primair" disabled="@(!Mag || _taakBezig || _agentUrl.Length == 0)" @onclick="StartTest">▶ Start</button>
                             <button class="klein rood" disabled="@(!dezeTaak || !_taakBezig || _taakJobId is null || _taakStopGevraagd)" @onclick="StopTaak"
@@ -626,6 +627,19 @@
                                 else if (_taakKlaar) { <b>GESLAAGD</b> <span>@_taakResultaat</span> }
                             </span>
                         </div>
+                        var controle = dezeTaak && _taakBezig && huidig > 0 ? rc.Recept.ControleStap(huidig) : null;
+                        @if (controle is not null)
+                        {
+                            @* Controle (wacht met "tot_stop"): de gebruiker bevestigt; het recept stopt dan vanzelf en is geslaagd
+                               (punt Tim 10-12-2026: "Stop = klaar" gaf MISLUKT en was niet duidelijk). *@
+                            <div class="prod-bediening">
+                                <div class="prod-bediening-kop">
+                                    <b>🔎 @ZonderStopKlaar(controle)</b>
+                                    <span class="uitleg">Klopt het? Druk op <b>Klopt</b>: het recept stopt dan vanzelf en is geslaagd. Met Stop keur je af.</span>
+                                    <button class="primair" disabled="@(_taakJobId is null || _taakStopGevraagd)" @onclick="BevestigControle">@(_controleOk ? "afronden…" : "✓ Klopt, afronden")</button>
+                                </div>
+                            </div>
+                        }
                         var bs = dezeTaak && _taakBezig && huidig > 0 ? rc.Recept.Bediening(huidig) : null;
                         @if (bs is not null)
                         {
@@ -680,7 +694,7 @@
                                     var actief = dezeTaak && _taakBezig && nr == huidig;
                                     <li class="@(actief ? "actief" : klaar ? (u.Ok ? "ok" : "fout") : "")" title="@(klaar ? u.Tekst : "")">
                                         <span class="prod-stap-teken">@(actief ? "▶" : klaar ? (u.Ok ? "✓" : "✗") : "")</span>
-                                        <span>@namen[i]</span>
+                                        <span>@ZonderStopKlaar(namen[i])</span>
                                         @if (klaar) { <small>@u.Tekst</small> }
                                     </li>
                                 }
@@ -1061,6 +1075,18 @@
     {
         <pre class="prod-log">@string.Join("\n", _duurRegels)</pre>
     }
+}
+
+@* ---------- bevestiging na een recept met controle: goed doorlopen ---------- *@
+@if (_klaarMelding is not null)
+{
+    <div class="cmdk-overlay midden prod-klaar-overlay">
+        <div class="fusion-kijker ec-venster prod-klaar-venster">
+            <div class="fusion-kijker-kop"><b>✓ Geslaagd</b></div>
+            <p>@_klaarMelding</p>
+            <div class="prod-klaar-knoppen"><button class="primair" @onclick="() => _klaarMelding = null">OK</button></div>
+        </div>
+    </div>
 }
 
 @* ---------- EtherCAT node-adressen (station alias): lezen, nieuw nummer invoeren, Write to slaves ---------- *@
@@ -3704,10 +3730,25 @@
         return (huidig, uitkomst);
     }
 
+    // Controle-stap (wacht met "tot_stop"): de gebruiker bevestigt met Klopt; de app stuurt dan zelf Stop.
+    private bool _controleOk;
+    private (int Nr, bool Ok, string Tekst)? _controleUitslag;
+    private string? _klaarMelding;
+
+    private static string ZonderStopKlaar(string naam) => naam.Replace(" (Stop = klaar)", "", StringComparison.OrdinalIgnoreCase);
+
+    private async Task BevestigControle()
+    {
+        if (_taakJobId is null || _taakStopGevraagd) return;
+        _controleOk = true;
+        await StopTaak();
+    }
+
     private async Task StartRecept()
     {
         if (ReceptVan(_testCode) is not { } rc) return;
         var (p, r) = rc;
+        _controleOk = false; _controleUitslag = null; _klaarMelding = null;
         JsonElement stappen;
         try { stappen = JsonDocument.Parse(r.StappenVoorAgent()).RootElement.Clone(); }
         catch (Exception ex) { Toon("Het recept is geen geldige JSON: " + ex.Message, true); return; }
@@ -3727,14 +3768,39 @@
             var samenvatting = res.ValueKind == JsonValueKind.Object ? Tekst(res, "samenvatting") : "";
             // per stap de uitkomst in het logboek van het venster
             if (res.ValueKind == JsonValueKind.Object && res.TryGetProperty("stappen", out var st) && st.ValueKind == JsonValueKind.Array)
-                foreach (var s in st.EnumerateArray())
-                    _taakRegels.Add($"{(s.TryGetProperty("geslaagd", out var ok) && ok.ValueKind == JsonValueKind.True ? "✓" : "✗")} {Tekst(s, "naam")}: {Tekst(s, "tekst")}");
+            {
+                // Controle-stap waar het recept op Stop eindigde: de uitslag is wat de gebruiker koos. Klopt = geslaagd,
+                // Stop = niet bevestigd. Een agent voor 1.28.0 meldt die stap als mislukt, 1.28.0 als geslaagd; de keuze
+                // van de gebruiker gaat voor, zodat het met beide hetzelfde werkt.
+                var gedaan = st.EnumerateArray().ToList();
+                bool Goed(JsonElement s) => s.TryGetProperty("geslaagd", out var ok) && ok.ValueKind == JsonValueKind.True;
+                var laatste = gedaan.Count > 0 ? gedaan[^1] : default;
+                var controleNr = gedaan.Count > 0 && int.TryParse(Tekst(laatste, "nr"), out var cn) && r.ControleStap(cn) is not null ? cn : 0;
+                var opStop = controleNr > 0 && (Tekst(laatste, "tekst").StartsWith("gestopt door de gebruiker", StringComparison.Ordinal)
+                                               || Tekst(laatste, "tekst").StartsWith("gecontroleerd, Stop", StringComparison.Ordinal));
+                var restGoed = gedaan.Take(Math.Max(0, gedaan.Count - 1)).All(Goed);
+                for (var i = 0; i < gedaan.Count; i++)
+                {
+                    var s = gedaan[i];
+                    if (opStop && restGoed && i == gedaan.Count - 1) continue;     // de controle zelf: hieronder, met de keuze van de gebruiker
+                    _taakRegels.Add($"{(Goed(s) ? "✓" : "✗")} {Tekst(s, "naam")}: {Tekst(s, "tekst")}");
+                }
+                if (opStop && restGoed)
+                {
+                    geslaagd = _controleOk;
+                    var tekst = _controleOk ? "gecontroleerd en bevestigd" : "gestopt zonder de controle te bevestigen";
+                    _controleUitslag = (controleNr, _controleOk, tekst);
+                    _taakRegels.Add($"{(_controleOk ? "✓" : "✗")} {ZonderStopKlaar(Tekst(laatste, "naam"))}: {tekst}");
+                    samenvatting = _controleOk ? $"{gedaan.Count} stappen gedaan, controle bevestigd" : tekst;
+                }
+            }
             await HistorieVoor(p.Positie,
                 $"{titel}: {(geslaagd ? "GESLAAGD" : "MISLUKT")}" + (samenvatting.Length > 0 ? " — " + samenvatting : "") + Opm(),
                 SoortId("Test"), Ik.WerknemerId, uitkomst: geslaagd);
             _testLaatste = $"{r.Naam} {(geslaagd ? "GESLAAGD" : "MISLUKT")}";
             await LaadTestHistorie();
             if (!geslaagd) throw new InvalidOperationException(samenvatting.Length > 0 ? samenvatting : "recept niet geslaagd");
+            if (_controleUitslag is { Ok: true }) _klaarMelding = $"{r.Naam} is goed doorlopen: alle stappen zijn gelukt en de controle is bevestigd. Het recept is gestopt.";
             return samenvatting;
         }, live: MdeLive);
     }

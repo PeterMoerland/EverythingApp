@@ -3864,6 +3864,10 @@ html[data-thema="donker"] .drv-receptitem.gekozen { background: #1f6feb; }
 .prod-recept-werk.compact .prod-recept-log { height: 24vh; }
 /* Bediening (HMI-stap): knoppen, schakelaars, invoervelden */
 .prod-bediening { flex-basis: 100%; border: 2px solid #1f6feb; border-radius: 8px; padding: .5rem .7rem; background: #f3f7ff; display: grid; gap: .5rem; }
+.prod-klaar-overlay { z-index: 1300; }
+.prod-klaar-venster { width: min(26rem, 92vw); min-width: 0; height: auto; }
+.prod-klaar-venster p { margin: .9rem 1rem; }
+.prod-klaar-knoppen { display: flex; justify-content: flex-end; padding: 0 1rem .9rem; }
 .prod-bediening-kop { display: flex; align-items: center; gap: .7rem; flex-wrap: wrap; }
 .prod-bediening-kop .uitleg { flex: 1; }
 .prod-bediening-rij { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
