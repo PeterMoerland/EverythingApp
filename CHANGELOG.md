@@ -5,6 +5,11 @@ app staat hij meestal dezelfde of de volgende werkdag. Ideeën of fouten? Gebrui
 
 Opbouw van een regel: `- **Onderdeel** — Nieuw/Verbeterd/Opgelost: wat er veranderd is (verzoek van …)`.
 
+## 10-12-2026
+
+- **Planning** — Verbeterd: een rij wijzig je in de figuur zelf. Dubbelklik op de naam en typ in de rij (Enter bewaart, Esc niet); dubbelklik op Wie voor een vakje bij de cel. Kleur staat alleen nog bij hoofdgroepen (verzoek van Freek).
+- **Planning** — Nieuw: snel regels toevoegen. Ctrl+Enter tijdens het typen bewaart de regel en opent meteen de volgende; Tab gaat van de naam naar Wie, en Ctrl+Enter daar weer naar een nieuwe regel (verzoek van Freek).
+
 ## 9-12-2026
 
 - **3D printen** — Opgelost: opdrachten die JLC als afgerond markeert (status 10) stonden als "Status 10" onder Lopende Orders; ze staan nu als Afgerond onder Gereed, met track & trace (verzoek van Peter).

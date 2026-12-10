@@ -196,16 +196,24 @@
                          style="@(r.Kleur.Length > 0 ? $"--plb-rijkleur:{r.Kleur};--plb-rijtekst:{Leesbaar(r.Kleur)}" : null)"
                          @key="r.Id" data-groep="@r.Id" @oncontextmenu="e => OpenMenu(e, r)" @oncontextmenu:preventDefault="MagPlannen">
                         <div class="plb-naam @(_sleeptRij is not null && _sleepOp == r.Id ? "sleepdoel" : "")" style="@($"padding-left:{(diepte - 1) * 14 + 4}px")" title="@r.Naam"
-                             draggable="@(MagPlannen ? "true" : "false")" @ondragstart="() => BeginSleepRij(r)" @ondragend="EindeSleepRij"
+                             draggable="@(MagPlannen && _inline?.Id != r.Id ? "true" : "false")" @ondragstart="() => BeginSleepRij(r)" @ondragend="EindeSleepRij"
                              ondragover="event.preventDefault()" @ondragenter="() => { if (_sleeptRij is not null) { _sleepOp = r.Id; _sleepVoor = null; } }"
-                             @ondrop="() => LaatRijVallen(r, false)" @onclick="() => { if (groep) Wissel(r.Id); }" @ondblclick="() => BeginRij(r, null, null)">
+                             @ondrop="() => LaatRijVallen(r, false)" @onclick="() => { if (groep) Wissel(r.Id); }" @ondblclick="e => BeginInline(r, false, e)">
                             @if (groep)
                             {
                                 <button type="button" class="plb-pijl" aria-expanded="@open" title="@(open ? "Dichtklappen" : "Openklappen")" @onclick="() => Wissel(r.Id)" @onclick:stopPropagation="true" @ondblclick:stopPropagation="true">@(open ? "▾" : "▸")</button>
-                                @* klik op de naam of het pijltje = open of dicht; dubbelklik op de naam = wijzigen (lijst Freek 28-11-2026) *@
-                                <span class="plb-tekst">@r.Naam</span>
+                                @* klik op de naam of het pijltje = open of dicht; dubbelklik op de naam = wijzigen (lijst Freek 28-11-2026),
+                                   sinds 10-12-2026 in de rij zelf in plaats van in een venster (puntje Freek) *@
                             }
-                            else { <span class="plb-pijl"></span><span class="plb-tekst">@r.Naam</span> }
+                            else { <span class="plb-pijl"></span> }
+                            @if (_inline is { } il && il.Id == r.Id && !_inlineWie)
+                            {
+                                <input class="plb-inline" @ref="_inlineVeld" value="@il.Naam" maxlength="200" aria-label="Naam van de rij"
+                                       @oninput="e => il.Naam = (string?)e.Value ?? string.Empty" @onkeydown="InlineToets" @onblur="() => VerlaatNaam(il)" placeholder="@(il.Nieuw ? "Nieuwe activiteit…" : null)"
+                                       title="Enter = bewaren · Ctrl+Enter = volgende regel · Tab = naar Wie · Esc = annuleren"
+                                       @onclick:stopPropagation="true" @ondblclick:stopPropagation="true" />
+                            }
+                            else { <span class="plb-tekst">@r.Naam</span> }
                             @if (r.Gekoppeld)
                             {
                                 @* waar de rij aan gekoppeld is; een project of werkorder is een link naar het project *@
@@ -213,7 +221,7 @@
                                 else { <span class="plb-koppel" title="@r.KoppelTekst">@r.KoppelKort</span> }
                             }
                         </div>
-                        <div class="plb-wie" title="@WieVoluit(r)" @ondblclick="() => BeginRij(r, null, null)">
+                        <div class="plb-wie @(_inline?.Id == r.Id && _inlineWie ? "plb-bewerkt" : "")" title="@WieVoluit(r)" @ondblclick="e => BeginInline(r, true, e)">
                             @* een naam die geen werknemer in dienst is (Werkplaats, een vacature, een leverancier, iemand die weg is) staat oranje *@
                             @foreach (var (deel, nr) in WieDelen(r).Select((d, i) => (d, i)))
                             {
@@ -349,8 +357,9 @@
         <button type="button" role="menuitem" @onclick="() => { _menu = null; BeginRij(null, mn.Rij.OuderId, mn.Rij.Id); }">+ Rij erna</button>
         <div class="wk-menustreep" role="separator"></div>
         <button type="button" role="menuitem" @onclick="() => { _menu = null; BeginRij(mn.Rij, null, null); }">Wijzigen…</button>
-        @if (_metKleur)
+        @if (_metKleur && (mn.Rij.OuderId is null || mn.Rij.Kleur.Length > 0))
         {
+            @* kleur alleen bij een hoofdgroep (puntje Freek 10-12-2026); een rij eronder die nog een kleur heeft kan hem hier kwijt *@
             @* de kleuren staan er meteen (eerst achter een klik op Kleur; "scheelt een klik", 25-11-2026) *@
             <div class="plb-kleuren in-menu" role="group" aria-label="Kleur">
                 @foreach (var (naam, hex) in Planbord.Rijkleuren)
@@ -380,6 +389,40 @@
         }
         <div class="wk-menustreep" role="separator"></div>
         <button type="button" role="menuitem" class="gevaar" @onclick="() => WisRij(mn.Rij)">Verwijderen…</button>
+    </div>
+}
+
+@* ----- wie bij een rij, in de figuur zelf (dubbelklik op de cel Wie; puntje Freek 10-12-2026) ----- *@
+@if (_inline is { } wi && _inlineWie && MagPlannen)
+{
+    <div class="wk-menuscherm" @onclick="BewaarInline"></div>
+    <div class="wk-menu plb-wiepop" style="@($"left:min({_inlineX}px, calc(100vw - 330px));top:min({_inlineY}px, calc(100vh - 230px))")" @onkeydown="InlineToets">
+        <div class="wk-menukop" title="Enter = bewaren · Ctrl+Enter = volgende regel · Esc = annuleren">Wie — @wi.Naam</div>
+        @if (_metWie)
+        {
+            <div class="plb-wiekeuze">
+                @foreach (var w in wi.Werknemers)
+                {
+                    <span class="plb-wielapje" title="@_persoon.GetValueOrDefault(w)?.Naam">@Kort(w)
+                        <button type="button" aria-label="@("Weghalen: " + Kort(w))" title="Weghalen" @onclick="() => wi.Werknemers.Remove(w)">×</button></span>
+                }
+                <select @key="@("iwie" + wi.Werknemers.Count)" value="" @onchange="e => WieErbij(wi, e)" aria-label="Een werknemer toevoegen">
+                    <option value="">+ werknemer…</option>
+                    @foreach (var p in _personen.Where(p => p.InDienst && !wi.Werknemers.Contains(p.Id)))
+                    {
+                        <option value="@p.Id" title="@p.Naam">@p.Kort</option>
+                    }
+                </select>
+            </div>
+        }
+        <input @ref="_inlineVeld" value="@wi.Resource" maxlength="100" list="plb-wie-inline" placeholder="@(_metWie ? "Wie anders (Werkplaats, leverancier…)" : "Wie (mag leeg)")"
+               aria-label="Wie anders" @oninput="e => wi.Resource = (string?)e.Value ?? string.Empty" />
+        <datalist id="plb-wie-inline">@foreach (var w in _wie) { <option value="@w" /> }</datalist>
+        <div class="plb-wiepop-knoppen">
+            <button type="button" class="primair" @onclick="BewaarInline">OK</button>
+            <button type="button" class="klein" @onclick="() => _inline = null">Annuleren</button>
+            <span class="plb-wiepop-tip">Ctrl+Enter = volgende regel</span>
+        </div>
     </div>
 }
 
@@ -415,7 +458,7 @@
                 <label class="cs-veld"><span>@(_metWie ? "Wie anders (geen werknemer: Werkplaats, vacature, leverancier…)" : "Wie (mag leeg)")</span>
                     <input value="@rv.Resource" maxlength="100" list="plb-wie" @oninput="e => rv.Resource = (string?)e.Value ?? string.Empty" @onkeydown="RijToets" />
                     <datalist id="plb-wie">@foreach (var w in _wie) { <option value="@w" /> }</datalist></label>
-                @if (_metKleur)
+                @if (_metKleur && (rv.OuderId is null || rv.Kleur.Length > 0))
                 {
                     <div class="cs-veld"><span>Kleur</span>
                         <div class="plb-kleuren" role="group" aria-label="Kleur">
@@ -800,7 +843,7 @@
     [JSInvokable]
     public async Task OpnieuwDoen()
     {
-        if (_opnieuw.Count == 0 || _bezig || !MagPlannen || _rijVenster is not null || _itemVenster is not null || _koppelVenster is not null) return;
+        if (_opnieuw.Count == 0 || _bezig || !MagPlannen || _inline is not null || _rijVenster is not null || _itemVenster is not null || _koppelVenster is not null) return;
         var stap = _opnieuw[^1];
         _opnieuw.RemoveAt(_opnieuw.Count - 1);
         await InvokeAsync(async () =>
@@ -813,7 +856,7 @@
     [JSInvokable]
     public async Task OngedaanMaken()
     {
-        if (_terug.Count == 0 || _bezig || !MagPlannen || _rijVenster is not null || _itemVenster is not null || _koppelVenster is not null) return;
+        if (_terug.Count == 0 || _bezig || !MagPlannen || _inline is not null || _rijVenster is not null || _itemVenster is not null || _koppelVenster is not null) return;
         var (wat, terug, opnieuw) = _terug[^1];
         _terug.RemoveAt(_terug.Count - 1);
         await InvokeAsync(async () =>
@@ -1271,7 +1314,7 @@
         Meld($"{wat.Count} gekopieerd. Plakken: Ctrl+V op de plek van de muis, of rechtermuisknop in de tijdbalk ▸ Plakken.");
     }
 
-    private bool VensterOpen => _rijVenster is not null || _itemVenster is not null || _koppelVenster is not null || _namenVenster is not null;
+    private bool VensterOpen => _inline is not null || _rijVenster is not null || _itemVenster is not null || _koppelVenster is not null || _namenVenster is not null;
 
     /// <summary>
     /// Uit de browser (mdePlan): er is een selectievenster getrokken over deze balken en symbolen. erbij = Ctrl was
@@ -1414,7 +1457,7 @@
         if (_itemVenster is { } iv) { iv.Legenda = "Commentaar"; iv.Kleur = "0"; }
     }
     private MenuPlek? _menu;
-    private class RijInvoer { public int Id; public int? OuderId, NaId; public string Naam = "", Resource = "", Kleur = ""; public List<int> Werknemers = new(); }
+    private class RijInvoer { public int Id; public int? OuderId, NaId; public string Naam = "", Resource = "", Kleur = ""; public List<int> Werknemers = new(); public bool Nieuw; }
     private RijInvoer? _rijVenster;
     private class ItemInvoer
     {
@@ -1467,6 +1510,11 @@
         if (_geladen && _metAfh)
         {
             try { await JS.InvokeVoidAsync("mdePlan.lijnen", (object)_afh.Select(x => new[] { x.Van, x.Naar }).ToArray()); } catch { }
+        }
+        if (_focusInline && _inline is not null)
+        {
+            _focusInline = false;
+            try { await _inlineVeld.FocusAsync(); } catch { }
         }
         if (_focusNaam && _rijVenster is not null)
         {
@@ -1523,6 +1571,114 @@
     }
 
     private async Task RijToets(KeyboardEventArgs e) { if (e.Key == "Enter") await BewaarRij(); }
+
+    // ---- een rij wijzigen in de figuur zelf (puntje Freek 10-12-2026): dubbelklik op de naam = typen in de rij,
+    //      dubbelklik op Wie = een vakje bij de cel. Enter of ernaast klikken bewaart, Esc laat het zoals het was. ----
+    private RijInvoer? _inline;
+    private bool _inlineWie, _focusInline;
+    private int _inlineX, _inlineY;
+    private ElementReference _inlineVeld;
+
+    private void BeginInline(PlanRij r, bool wie, MouseEventArgs e)
+    {
+        if (!MagPlannen || _bezig || _inline is not null) return;
+        _inline = new RijInvoer { Id = r.Id, OuderId = r.OuderId, Naam = r.Naam, Resource = r.Resource, Kleur = r.Kleur, Werknemers = r.Werknemers.ToList() };
+        _inlineWie = wie; _inlineX = (int)e.ClientX; _inlineY = (int)e.ClientY;
+        _focusInline = true;
+    }
+
+    /// <summary>De naam die een rij van Ctrl+Enter heeft tot er een naam getypt is; blijft hij leeg, dan gaat de rij weer weg.</summary>
+    private const string NieuweNaam = "Nieuwe activiteit";
+
+    // Snel regels toevoegen (puntje Freek 10-12-2026): Ctrl+Enter = bewaren en een volgende regel openen om in te typen,
+    // Tab in de naam = door naar Wie, Enter = bewaren, Esc = laten zoals het was.
+    private async Task InlineToets(KeyboardEventArgs e)
+    {
+        if (_inline is not { } il) return;
+        if (e.Key == "Escape") await SluitInline(il);
+        else if (e.Key == "Enter" && (e.CtrlKey || e.MetaKey)) await VolgendeRegel(il);
+        else if (e.Key == "Enter") await BewaarInline();
+        else if (e.Key == "Tab" && !_inlineWie && !e.ShiftKey) await NaarWie(il);
+    }
+
+    /// <summary>Het vak van de naam verlaten = bewaren; alleen als dit vak nog het vak is waarin gewerkt wordt (na Tab of Ctrl+Enter niet meer).</summary>
+    private async Task VerlaatNaam(RijInvoer il)
+    {
+        if (ReferenceEquals(_inline, il) && !_inlineWie) await BewaarInline();
+    }
+
+    /// <summary>Stoppen zonder bewaren; een regel van Ctrl+Enter die nog geen naam heeft, gaat weer weg.</summary>
+    private async Task SluitInline(RijInvoer il)
+    {
+        if (!ReferenceEquals(_inline, il)) return;
+        _inline = null;
+        if (il.Nieuw) await Doe(() => Bord.VerwijderRijAsync(il.Id));
+    }
+
+    private async Task BewaarInline()
+    {
+        if (_inline is not { } il || _bezig) return;
+        _inline = null;                                   // eerst weg: Enter en het verlaten van het vak komen vlak na elkaar
+        await Bewaar(il);
+    }
+
+    /// <summary>Wat er in de rij of het vakje staat bewaren. False = niets bewaard (lege naam of een fout).</summary>
+    private async Task<bool> Bewaar(RijInvoer il)
+    {
+        if (_opId.GetValueOrDefault(il.Id) is not { } oud) return false;
+        var (nwNaam, nwWie, nwWn) = (il.Naam.Trim(), il.Resource.Trim(), il.Werknemers.ToList());
+        if (nwNaam.Length == 0)
+        {
+            if (il.Nieuw) await Doe(() => Bord.VerwijderRijAsync(il.Id));   // een nieuwe regel zonder naam = toch geen regel
+            return false;                                                    // een bestaande rij houdt zijn naam
+        }
+        var (oudNaam, oudWie, oudWn) = (oud.Naam, oud.Resource, oud.Werknemers.ToList());
+        if (!il.Nieuw && nwNaam == oudNaam && nwWie == oudWie && nwWn.OrderBy(w => w).SequenceEqual(oudWn.OrderBy(w => w))) return true;
+        if (!await Doe(() => Bord.WijzigRijAsync(il.Id, nwNaam, nwWie, _metWie ? nwWn : null))) return false;
+        if (il.Nieuw)
+        {
+            il.Nieuw = false;
+            var nieuweRij = _opId.GetValueOrDefault(il.Id);
+            Onthoud($"nieuwe rij {nwNaam}", () => Bord.VerwijderRijAsync(il.Id),
+                    nieuweRij is null ? null : () => Bord.HerstelRijenAsync(new[] { nieuweRij }, Array.Empty<PlanItem>()));
+        }
+        else
+            Onthoud($"wijziging van {oudNaam}", () => Bord.WijzigRijAsync(il.Id, oudNaam, oudWie, _metWie ? oudWn : null),
+                    () => Bord.WijzigRijAsync(il.Id, nwNaam, nwWie, _metWie ? nwWn : null));
+        return true;
+    }
+
+    /// <summary>Tab in de naam: de naam bewaren en door naar Wie van dezelfde rij (het vakje bij de cel).</summary>
+    private async Task NaarWie(RijInvoer il)
+    {
+        if (_bezig) return;
+        _inline = null;
+        if (!await Bewaar(il) || _opId.GetValueOrDefault(il.Id) is not { } r) return;
+        // waar staat de cel Wie van deze rij: daar komt het vakje
+        try
+        {
+            var plek = await JS.InvokeAsync<double[]>("mdePlan.wiePlek", il.Id);
+            if (plek is { Length: 2 }) { _inlineX = (int)plek[0]; _inlineY = (int)plek[1]; }
+        }
+        catch { }
+        if (_inline is not null) return;                  // intussen is er al iets anders geopend
+        _inline = new RijInvoer { Id = r.Id, OuderId = r.OuderId, Naam = r.Naam, Resource = r.Resource, Kleur = r.Kleur, Werknemers = r.Werknemers.ToList() };
+        _inlineWie = true; _focusInline = true;
+    }
+
+    /// <summary>Ctrl+Enter: bewaren en meteen een volgende regel eronder, met de cursor in de naam. Bij een hoofdgroep komt de regel in de groep.</summary>
+    private async Task VolgendeRegel(RijInvoer il)
+    {
+        if (_bezig) return;
+        _inline = null;
+        if (!await Bewaar(il) || _opId.GetValueOrDefault(il.Id) is not { } r) return;
+        int? ouder = r.OuderId is null ? r.Id : r.OuderId, na = r.OuderId is null ? null : r.Id;
+        var nieuwId = 0;
+        if (!await Doe(async () => { nieuwId = await Bord.NieuweRijAsync(ouder, na, NieuweNaam, string.Empty); if (ouder is int o) _open.Add(o); }) || nieuwId == 0) return;
+        if (_inline is not null) return;
+        _inline = new RijInvoer { Id = nieuwId, OuderId = ouder, Nieuw = true };
+        _inlineWie = false; _focusInline = true;
+    }
 
     private async Task BewaarRij()
     {

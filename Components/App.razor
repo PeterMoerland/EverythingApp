@@ -38,7 +38,7 @@
     </script>
     <!-- ?v= verhogen na een stijlwijziging: dwingt browsers de nieuwe CSS op te halen -->
     <link rel="icon" type="image/svg+xml" href="favicon.svg" />
-    <link rel="stylesheet" href="app.css?v=630" />
+    <link rel="stylesheet" href="app.css?v=632" />
     <title>MDE</title>
     <HeadOutlet @rendermode="InteractiveServer" />
 </head>
@@ -355,6 +355,13 @@
             doel: null,
             koppel: function (dotnet) { window.mdePlan.doel = dotnet; },
             los: function () { window.mdePlan.doel = null; },
+            // linksonder van de cel Wie van een rij, voor het vakje Wie na Tab in de naam (10-12-2026)
+            wiePlek: function (id) {
+                const c = document.querySelector('.plb-rij[data-groep="' + id + '"] > .plb-wie');
+                if (!c) return [200, 200];
+                const r = c.getBoundingClientRect();
+                return [Math.round(r.left), Math.round(r.bottom)];
+            },
             // waar staat deze x in de tijdbalk van het menu Planning: 0 = links, 1 = rechts, -1 = geen tijdbalk
             plek: function (x) {
                 const k = document.querySelector('.plb-kop .plb-tijd');
