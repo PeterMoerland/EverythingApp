@@ -118,7 +118,8 @@ else
                     var metPrijs = delen.Any(x => _lijst.Prijs(x) is not null);
                     var (stand, klasse) = Stand(nodig, s, res.Gereserveerd);
                     <tr @key="g.Key">
-                        <td class="nr" title="@(r.CodeFabrikant.Length > 0 ? "Code fabrikant: " + r.CodeFabrikant : null)">@r.Code</td>
+                        @* miniatuur van het artikel, groter als de muis erop staat (wens Peter 10-12-2026); geen foto = lege plek *@
+                        <td class="nr" title="@(r.CodeFabrikant.Length > 0 ? "Code fabrikant: " + r.CodeFabrikant : null)"><span class="mat-mini"><img class="best-mini" src="@($"artikelfoto/{g.Key}")" alt="" loading="lazy" onerror="this.parentElement.style.visibility='hidden'" /><img class="mat-groot" src="@($"artikelfoto/{g.Key}")" alt="" loading="lazy" /></span>@r.Code</td>
                         <td>@r.Omschrijving</td>
                         <td class="r">
                             @if (enkel)
