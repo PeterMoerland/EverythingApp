@@ -5213,6 +5213,10 @@ html[data-thema="donker"] .ib-impchip.anders { color: #f0b860; }
 .best-prijsknoppen { display: flex; justify-content: flex-end; gap: .6rem; margin-top: .8rem; }
 .batch-artikel { display: flex; align-items: center; gap: .1rem; }
 .batch-artikel .mat-mini { flex: 0 0 22px; }
+/* materiaallijst: het MDE-nummer als ovaal rechts in de kolom Artikel (wens Peter 11-12-2026) */
+.mat-artikel { display: flex; align-items: center; gap: .1rem; }
+.mat-artikel .mat-mini { flex: 0 0 22px; }
+.mat-artikel .mat-nr { margin-left: auto; flex: 0 0 auto; cursor: default; font-size: .92em; }
 .best-overdraag { display: flex; flex-direction: column; gap: .35rem; margin-top: .4rem; }
 .best-overdraag select { max-width: 100%; }
 .ib-vault { white-space: nowrap; color: #6b7480; font-variant-numeric: tabular-nums; }

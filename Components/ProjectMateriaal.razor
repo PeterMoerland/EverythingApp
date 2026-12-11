@@ -63,10 +63,11 @@ else
                 {
                     var uit = _uitgeklapt.Contains(rij.ArtikelId);
                     <tr @key="rij.ArtikelId">
-                        <td class="nr">
+                        <td class="nr"><div class="mat-artikel">
                             <span class="mat-mini"><img class="best-mini" src="@($"artikelfoto/{rij.ArtikelId}")" alt="" loading="lazy" onerror="this.parentElement.style.visibility='hidden'" /><img class="mat-groot" src="@($"artikelfoto/{rij.ArtikelId}")" alt="" loading="lazy" /></span>
                             <button class="klein mat-klap pm-klap" @onclick="() => Klap(rij.ArtikelId)"
                                     title="@(uit ? "Inklappen" : "De verdeling over de werkorders laten zien")">@(uit ? "▾" : "▸") @rij.Code</button>
+                            <span class="ib-nr ib-nr-eigen mat-nr" title="MDE-nummer van het artikel">@rij.ArtikelId</span></div>
                         </td>
                         <td>@rij.Omschrijving</td>
                         <td>@rij.Leverancier</td>

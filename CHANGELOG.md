@@ -6,6 +6,8 @@ app staat hij meestal dezelfde of de volgende werkdag. Ideeën of fouten? Gebrui
 Opbouw van een regel: `- **Onderdeel** — Nieuw/Verbeterd/Opgelost: wat er veranderd is (verzoek van …)`.
 
 ## 11-12-2026
+
+- **Materiaallijst** — Nieuw: het MDE-nummer van elk artikel staat in een groen ovaal achter de artikelcode, op de werkorder en in het projectoverzicht (verzoek van Peter).
 - **Orderbatch** — Nieuw: voor elk artikel staat een klein plaatje; met de muis erop zie je het groot (verzoek van Peter).
 
 ## 10-12-2026
