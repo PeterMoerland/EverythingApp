@@ -96,7 +96,7 @@
                         <th style="width:2rem"><input type="checkbox" checked="@(_regels.Count > 0 && _regels.All(x => !_uit.Contains(x.Id)))" disabled="@_maakBezig"
                                                       title="Alle zichtbare regels aan of uit" aria-label="Alles aan of uit" @onchange="e => VinkAlles(e.Value is true)" /></th>
                         <th style="width:5.5rem" class="r">Aantal</th>
-                        <th style="width:10rem">Artikel</th>
+                        <th style="width:12rem">Artikel</th>
                         <th>Omschrijving</th>
                         <th style="width:14rem">Leverancier</th>
                         <th style="width:7rem">Werkorder</th>
@@ -117,10 +117,14 @@
                                        @onchange="e => ZetAantal(regel, e)" />
                             </td>
                             <td>
+                                @* miniatuur van het artikel, groter als de muis erop staat (wens Peter 11-12-2026) *@
+                                <div class="batch-artikel">
+                                <span class="mat-mini"><img class="best-mini" src="@($"artikelfoto/{regel.ArtikelId}")" alt="" loading="lazy" onerror="this.parentElement.style.visibility='hidden'" /><img class="mat-groot" src="@($"artikelfoto/{regel.ArtikelId}")" alt="" loading="lazy" /></span>
                                 <button class="bestandnaam" title="Gegevens van dit artikel"
                                         @onclick="() => _bekeken = regel.ArtikelId">
                                     <span class="artikel-id">@regel.ArtikelId</span>@regel.Code
                                 </button>
+                                </div>
                             </td>
                             <td class="omschrijving" title="@regel.Omschrijving">@regel.Omschrijving</td>
                             <td>@regel.Leverancier</td>

@@ -5,6 +5,9 @@ app staat hij meestal dezelfde of de volgende werkdag. Ideeën of fouten? Gebrui
 
 Opbouw van een regel: `- **Onderdeel** — Nieuw/Verbeterd/Opgelost: wat er veranderd is (verzoek van …)`.
 
+## 11-12-2026
+- **Orderbatch** — Nieuw: voor elk artikel staat een klein plaatje; met de muis erop zie je het groot (verzoek van Peter).
+
 ## 10-12-2026
 - **Bestellingen** — Nieuw: dubbelklik op de prijs van een regel toont de prijs uit de artikeldatabase (per leverancier, die van de bestelling voorgekozen). Met **Overnemen** komt de prijs en korting op de regel en sluit het venster (verzoek van Peter).
 - **Projecten ▸ Materiaal** — Nieuw: op de materiaallijst staat voor elke artikelcode een klein plaatje van het artikel; met de muis erop zie je het groot (verzoek van Peter).

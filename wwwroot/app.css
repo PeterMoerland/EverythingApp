@@ -5211,6 +5211,8 @@ html[data-thema="donker"] .ib-impchip.anders { color: #f0b860; }
 .best-prijstabel tr.gekozen td { background: var(--selected); }
 .best-prijstabel .r { text-align: right; font-variant-numeric: tabular-nums; }
 .best-prijsknoppen { display: flex; justify-content: flex-end; gap: .6rem; margin-top: .8rem; }
+.batch-artikel { display: flex; align-items: center; gap: .1rem; }
+.batch-artikel .mat-mini { flex: 0 0 22px; }
 .best-overdraag { display: flex; flex-direction: column; gap: .35rem; margin-top: .4rem; }
 .best-overdraag select { max-width: 100%; }
 .ib-vault { white-space: nowrap; color: #6b7480; font-variant-numeric: tabular-nums; }
