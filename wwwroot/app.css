@@ -412,6 +412,10 @@ button.zij-knop:hover { text-decoration: underline; }
 .stuk-regel:hover { background: #f7f9fc; }
 .stuk-regel.kop { background: #eef2f7; font-weight: 600; font-size: .88em; color: #55606d; }
 .stuk-regel.kop:hover { background: #eef2f7; }
+/* Artikelen > Samenstelling: de lijst schuift zelf, met de kop boven en het totaal onder vast in beeld (11-12-2026) */
+.stuklijst.stuk-schuif { max-height: max(16rem, calc(100vh - 27rem)); overflow-y: auto; }
+.stuklijst.stuk-schuif .stuk-regel.kop { position: sticky; top: 0; z-index: 2; }
+.stuklijst.stuk-schuif .stuk-regel.som { position: sticky; bottom: 0; z-index: 2; border-top: 1px solid #e2e8f0; }
 .stuk-regel.som { background: #f7f9fc; font-weight: 600; border-bottom: none; }
 .stuk-regel.laden { color: #8a929c; border-bottom: none; }
 .stuk-regel.assy .stuk-code { font-weight: 600; }

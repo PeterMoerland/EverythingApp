@@ -79,6 +79,9 @@ public interface IArtikelRepository
     Task<int> BewaarSamenstellingregelAsync(int parentId, Samenstellingregel regel);
 
     Task VerwijderSamenstellingregelAsync(int regelId);
+    /// <summary>Alle regels uit een Inventor-import (InventorImport) onder dit artikel wissen; handmatige regels blijven
+    /// staan, en de samenstellingen dieper in de boom ook. Geeft het aantal gewiste regels (wens Peter 11-12-2026).</summary>
+    Task<int> WisInventorRegelsAsync(int parentId);
 
     /// <summary>Zet de vlag 'samenstelling' van een artikel aan of uit.</summary>
     Task ZetSamenstellingAsync(int artikelId, bool aan);
@@ -191,6 +194,7 @@ public class GeenArtikelRepository : IArtikelRepository
         => Task.FromResult(new List<Samenstellingregel>());
     public Task<int> BewaarSamenstellingregelAsync(int parentId, Samenstellingregel regel) => Task.FromResult(0);
     public Task VerwijderSamenstellingregelAsync(int regelId) => Task.CompletedTask;
+    public Task<int> WisInventorRegelsAsync(int parentId) => Task.FromResult(0);
     public Task ZetSamenstellingAsync(int artikelId, bool aan) => Task.CompletedTask;
     public Task ZetKostprijsAsync(int artikelId, decimal kostprijs, decimal toeslagProcent)
         => Task.CompletedTask;
@@ -1023,6 +1027,15 @@ public class MySqlArtikelRepository : IArtikelRepository
 
         await cmd.ExecuteNonQueryAsync();
         return regel.Id == 0 ? (int)cmd.LastInsertedId : regel.Id;
+    }
+
+    public async Task<int> WisInventorRegelsAsync(int parentId)
+    {
+        await using var cn = await OpenAsync();
+        await using var cmd = new MySqlCommand(
+            "DELETE FROM `ArtikelSamenstelling` WHERE `ArtikelParentID` = @p AND COALESCE(`InventorImport`, 0) <> 0", cn);
+        cmd.Parameters.AddWithValue("@p", parentId);
+        return await cmd.ExecuteNonQueryAsync();
     }
 
     public async Task VerwijderSamenstellingregelAsync(int regelId)

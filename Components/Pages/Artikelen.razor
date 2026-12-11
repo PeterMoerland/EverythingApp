@@ -130,11 +130,21 @@
                             @if (MagBewerken)
                             {
                                 <button class="klein" title="De samenstelling van een ander artikel overnemen; je kiest zelf welke regels"
-                                        @onclick="() => _stukImport = true">Importeren…</button>
+                                        @onclick="() => _stukImport = true">Uit andere samenstelling…</button>
+                                @* een export uit Inventor onder dit artikel hangen, zonder het hoofdartikel van de export (wens Peter 11-12-2026) *@
+                                <button class="klein" title="De onderdelen van een export uit Inventor onder dit artikel zetten; het hoofdartikel van de export zelf wordt overgeslagen"
+                                        @onclick="() => _invImport = true">Uit Inventor…</button>
+                                @* de regels uit Inventor in één keer weghalen (wens Peter 11-12-2026) *@
+                                @if (_stuklijst.Any(r => r.InventorImport))
+                                {
+                                    <button class="klein rood" title="Alle regels uit Inventor (INV) uit deze samenstelling wissen; handmatige regels blijven staan"
+                                            @onclick="WisInventorRegels">INV wissen…</button>
+                                }
                             }
                         </div>
 
-                        <div class="stuklijst">
+                        @* eigen schuifbalk: bij een lange lijst schuift niet het hele scherm mee (wens Peter 11-12-2026) *@
+                        <div class="stuklijst stuk-schuif">
                             <div class="stuk-regel kop">
                                 <span class="stuk-pijl leeg"></span>
                                 <span class="stuk-aantal">Aantal</span>
@@ -1070,6 +1080,8 @@
 {
     <SamenstellingImportVenster Open="_stukImport" DoelId="_artikel.Id" AlAanwezig="_stuklijst.Select(r => r.ArtikelId).ToHashSet()"
                                 Sluiten="() => _stukImport = false" Klaar="StukImportKlaar" />
+    <InventorExportImportVenster Open="_invImport" DoelId="_artikel.Id" DoelNaam="@($"{_artikel.Id} {_artikel.Code}")"
+                                 Sluiten="() => _invImport = false" Klaar="InvImportKlaar" />
 }
 
 @code {
@@ -2175,6 +2187,44 @@
     }
 
     private bool _stukImport;
+    private bool _invImport;
+
+    /// <summary>De regels uit een Inventor-import onder dit artikel wissen, na een vraag. Handmatige regels blijven staan.</summary>
+    private async Task WisInventorRegels()
+    {
+        if (!MagBewerken || _artikel is not { } art) return;
+        var n = _stuklijst.Count(r => r.InventorImport);
+        if (n == 0) return;
+        var hand = _stuklijst.Count - n;
+        try
+        {
+            if (!await JS.InvokeAsync<bool>("mdeBevestig",
+                    $"De {n} regels uit Inventor wissen uit de samenstelling van artikel {art.Id} ({art.Code})? " +
+                    (hand > 0 ? $"De {hand} handmatige regels blijven staan. " : "") +
+                    "De samenstellingen van de onderdelen zelf veranderen niet. Een nieuwe import uit Inventor zet de regels terug.",
+                    new { kop = "Inventor-import wissen", ja = "Wissen" })) return;
+        }
+        catch { return; }                       // lukt de vraag niet, dan niet wissen
+        try
+        {
+            var weg = await Repo.WisInventorRegelsAsync(art.Id);
+            await HerlaadStuklijst();
+            Toon(weg == 1 ? "1 regel uit Inventor gewist." : $"{weg} regels uit Inventor gewist.", false);
+        }
+        catch (Exception ex) { Toon("Wissen mislukt: " + ex.GetBaseException().Message, true); }
+    }
+
+    /// <summary>Na de import van een export uit Inventor in dit artikel: artikel (vinkje Samenstelling) en stuklijst opnieuw lezen.</summary>
+    private async Task InvImportKlaar(string melding)
+    {
+        _invImport = false;
+        if (_artikel is { } art)
+        {
+            try { if (await Repo.GetAsync(art.Id) is { } vers) _artikel = vers; } catch { }
+        }
+        await HerlaadStuklijst();
+        Toon(melding, false);
+    }
 
     /// <summary>Na Samenstelling importeren: de stuklijst opnieuw lezen. Negatief = halverwege misgegaan, venster blijft open.</summary>
     private async Task StukImportKlaar(int aantal)

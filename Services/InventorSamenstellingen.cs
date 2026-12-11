@@ -39,21 +39,35 @@ public class InventorSamenstellingen
         return _kolommen = Convert.ToInt32(await cmd.ExecuteScalarAsync()) == 3;      // "nee" niet onthouden: het script kan nog gedraaid worden
     }
 
-    /// <summary>Het overzicht van wat een import zou doen; er wordt niets geschreven.</summary>
-    public async Task<InvImpPlan> PlanAsync(int exportId, bool overslaan)
+    /// <summary>Het overzicht van wat een import zou doen; er wordt niets geschreven.
+    /// <paramref name="alsHoofd"/> (wens Peter 11-12-2026): de onderdelen van de export komen onder dít artikel in plaats
+    /// van onder het hoofdartikel van de export; dat hoofdartikel zelf wordt dan overgeslagen.</summary>
+    public async Task<InvImpPlan> PlanAsync(int exportId, bool overslaan, int? alsHoofd = null)
     {
         await using var cn = new MySqlConnection(_cs);
         await cn.OpenAsync();
-        return await PlanAsync(cn, null, exportId, overslaan);
+        return await PlanAsync(cn, null, exportId, overslaan, alsHoofd);
     }
 
-    private async Task<InvImpPlan> PlanAsync(MySqlConnection cn, MySqlTransaction? tx, int exportId, bool overslaan)
+    private async Task<InvImpPlan> PlanAsync(MySqlConnection cn, MySqlTransaction? tx, int exportId, bool overslaan, int? alsHoofd = null)
     {
         var regels = await _boom.RegelsAsync(exportId);
         if (regels.Count == 0) throw new InvalidOperationException($"Export {exportId} heeft geen regels (meer).");
 
         // een artikel dat intussen verwijderd is telt als "geen artikel"
         var ids = regels.Where(r => r.ArtikelId is not null).Select(r => r.ArtikelId!.Value).Distinct().ToList();
+        // een ander hoofdartikel: de bovenste regel van de boom (zonder regel erboven) telt als dat artikel
+        var hoofdNaam = "";
+        if (alsHoofd is int h)
+        {
+            if (regels.Any(r => !IsHoofd(r, regels) && r.ArtikelId == h))
+                throw new InvalidOperationException($"Artikel {h} zit zelf als onderdeel in deze export; dan kan de export er niet onder.");
+            await using var cmd = new MySqlCommand("SELECT TRIM(CONCAT_WS(' ', `ArtikelCodeMDE`, `OmschrijvingNL`)) FROM `Artikelen` WHERE `ArtikelID` = @id", cn, tx);
+            cmd.Parameters.AddWithValue("@id", h);
+            hoofdNaam = await cmd.ExecuteScalarAsync() as string ?? throw new InvalidOperationException($"Artikel {h} bestaat niet (meer).");
+            if (hoofdNaam.Length == 0) hoofdNaam = "artikel " + h;
+            if (!ids.Contains(h)) ids.Add(h);
+        }
         var bestaat = new HashSet<int>();
         if (ids.Count > 0)
         {
@@ -62,8 +76,10 @@ public class InventorSamenstellingen
             while (await r.ReadAsync()) bestaat.Add(r.GetInt32(0));
         }
 
-        var invoer = regels.Select(r => new InvImpInvoer(r.Volgnummer, r.Ouder, r.Aantal,
-                                                       r.ArtikelId is int a && bestaat.Contains(a) ? a : null, Naam(r), r.Dummy)).ToList();
+        var invoer = regels.Select(r => alsHoofd is int doel && IsHoofd(r, regels)
+            ? new InvImpInvoer(r.Volgnummer, r.Ouder, r.Aantal, doel, hoofdNaam, false)
+            : new InvImpInvoer(r.Volgnummer, r.Ouder, r.Aantal,
+                               r.ArtikelId is int a && bestaat.Contains(a) ? a : null, Naam(r), r.Dummy)).ToList();
 
         // wat er nu onder de samenstellingen van deze export staat
         var nummers = invoer.Select(r => r.Volgnummer).ToHashSet();
@@ -89,6 +105,10 @@ public class InventorSamenstellingen
         return InventorSamenstellingPlan.Maak(invoer, bestaand, overslaan);
     }
 
+    /// <summary>De bovenste regel van de boom: de samenstelling van de export zelf (geen regel erboven).</summary>
+    private static bool IsHoofd(InventorRegel r, IReadOnlyList<InventorRegel> regels)
+        => r.Ouder is not int o || o == r.Volgnummer || !regels.Any(x => x.Volgnummer == o);
+
     /// <summary>De naam van een regel in het overzicht: de artikelcode met omschrijving, anders de naam uit Inventor.</summary>
     private static string Naam(InventorRegel r)
     {
@@ -102,7 +122,7 @@ public class InventorSamenstellingen
     /// De import uitvoeren: het plan opnieuw maken binnen de transactie (met de regels op slot) en toepassen. Mislukt er
     /// iets, dan verandert er niets. Een fout als de import wordt tegengehouden door regels zonder artikel.
     /// </summary>
-    public async Task<InvImpUitkomst> VoerUitAsync(int exportId, bool overslaan, int? door)
+    public async Task<InvImpUitkomst> VoerUitAsync(int exportId, bool overslaan, int? door, int? alsHoofd = null)
     {
         if (!_boom.Beschikbaar) throw new InvalidOperationException("Er is geen database.");
         if (!await KolommenAanwezigAsync())
@@ -111,7 +131,7 @@ public class InventorSamenstellingen
         await using var cn = new MySqlConnection(_cs);
         await cn.OpenAsync();
         await using var tx = await cn.BeginTransactionAsync();
-        var plan = await PlanAsync(cn, tx, exportId, overslaan);
+        var plan = await PlanAsync(cn, tx, exportId, overslaan, alsHoofd);
         if (plan.Geblokkeerd) throw new InvalidOperationException($"{plan.Zonder.Count} regels hebben geen artikel; koppel ze eerst of sla ze over.");
 
         int nieuw = 0, weg = 0, anders = 0, vinkjes = 0;

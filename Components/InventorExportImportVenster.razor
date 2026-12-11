@@ -1,0 +1,221 @@
+@* Een export uit Inventor importeren in de samenstelling van het geopende artikel (wens Peter 11-12-2026): de onderdelen
+   van de export komen onder dít artikel, het hoofdartikel van de export zelf wordt overgeslagen. Verder dezelfde import
+   als Artikelen ▸ Inventor-boom ▸ Artikeldatabase bijwerken: elke samenstelling in de boom krijgt zijn directe onderdelen,
+   handmatige regels blijven staan. Eerst het overzicht, pas na Importeren wordt er geschreven. *@
+@inject InventorBoom Boom
+@inject InventorSamenstellingen Samenstellingen
+@inject HuidigeGebruiker Ik
+
+@if (Open)
+{
+    <div class="cmdk-overlay midden" @onclick="Sluit">
+        <div class="factuurvenster ib-venster" @onclick:stopPropagation role="dialog" aria-label="Samenstelling uit Inventor importeren"
+             @onkeydown='e => { if (e.Key == "Escape") Sluit(); }'>
+            <header class="bijlagekop">
+                <h2>Samenstelling uit Inventor importeren</h2>
+                <button type="button" class="klein" title="Sluiten (Esc)" @onclick="Sluit">✕</button>
+            </header>
+            <div class="factuurvenster-inhoud">
+                @if (_fout is not null) { <div class="melding fout" style="position:static;max-width:none;margin:0 0 8px">@_fout</div> }
+                @if (_export is null)
+                {
+                    <p class="uitleg">Kies de export waarvan de onderdelen onder <b>@DoelNaam</b> moeten komen. Het hoofdartikel van de export zelf wordt overgeslagen.</p>
+                    <input class="artzoek-zoek" placeholder="Filter op naam, artikel, commentaar of wie" value="@_filter" @oninput="e => _filter = (string?)e.Value ?? string.Empty" />
+                    @if (_exports is null) { <p class="uitleg">Exports ophalen…</p> }
+                    else if (_exports.Count == 0) { <p class="uitleg">Er zijn geen exports uit Inventor.</p> }
+                    else
+                    {
+                        <div class="ib-schuif">
+                            <table class="kiezer-tabel ib-tabel">
+                                <thead><tr><th>#</th><th>Samenstelling</th><th>Artikel</th><th>Commentaar</th><th class="ib-getal">Regels</th><th>Door</th><th>Wanneer</th></tr></thead>
+                                <tbody>
+                                    @foreach (var e in Gefilterd)
+                                    {
+                                        <tr @key="e.Id" class="si-kies" @onclick="() => Kies(e)">
+                                            <td>@e.Id</td><td>@e.Samenstelling</td><td>@e.Artikel</td><td>@e.Commentaar</td>
+                                            <td class="ib-getal">@e.Regels</td><td>@e.Door</td><td>@e.Op?.ToString("d-M-yyyy HH:mm")</td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    }
+                }
+                else
+                {
+                    <div class="si-bron">
+                        <span>Export #@_export.Id <b>@_export.Samenstelling</b> @(_export.Artikel.Length > 0 ? $"(hoofdartikel {_export.Artikel}, wordt overgeslagen)" : "")</span>
+                        <button type="button" class="klein" disabled="@_bezig" @onclick="AndereExport">Andere export…</button>
+                    </div>
+                    @if (_plan is null && _fout is null) { <p class="uitleg">Vergelijken met de artikeldatabase…</p> }
+                    else if (_plan is { } plan)
+                    {
+                        <p class="uitleg">
+                            De onderdelen van de export komen onder <b>@DoelNaam</b>. Ook elke samenstelling dieper in de boom krijgt zijn directe onderdelen
+                            (@plan.Samenstellingen.Count samenstellingen, waarvan @plan.Samenstellingen.Count(s => s.Gewijzigd) met een verandering).
+                            Regels die met de hand zijn toegevoegd blijven staan.
+                        </p>
+                        @if (plan.Genegeerd > 0) { <p class="uitleg">@(plan.Genegeerd == 1 ? "1 regel is" : plan.Genegeerd + " regels zijn") genegeerd (dummy) en @(plan.Genegeerd == 1 ? "doet" : "doen") niet mee.</p> }
+                        @if (!_kolommen)
+                        {
+                            <div class="melding waarschuwing" style="position:static;max-width:none;margin:0 0 8px">
+                                Importeren kan nog niet: draai eerst het script <code>ArtikelSamenstelling_InventorBron_MariaDB.sql</code>.
+                            </div>
+                        }
+                        @if (plan.Zonder.Count > 0)
+                        {
+                            <div class="ib-impblok">
+                                <b>@plan.Zonder.Count regels hebben geen artikel</b> en kunnen niet in de artikeldatabase. Koppel of negeer ze in Artikelen ▸ Inventor-boom, of sla ze hier over.
+                                <ul>
+                                    @foreach (var z in plan.Zonder.Take(_alles ? 500 : 8)) { <li>@z</li> }
+                                </ul>
+                                @if (plan.Zonder.Count > 8 && !_alles) { <button type="button" class="ib-link" @onclick="() => _alles = true">en nog @(plan.Zonder.Count - 8) meer tonen</button> }
+                                <label class="ib-vink">
+                                    <input type="checkbox" checked="@_overslaan" disabled="@_bezig" @onchange="WisselOverslaan" />
+                                    Deze regels overslaan: ze komen niet in de artikelsamenstelling
+                                </label>
+                            </div>
+                        }
+                        @if (plan.Waarschuwingen.Count > 0)
+                        {
+                            <div class="melding waarschuwing" style="position:static;max-width:none;margin:0 0 8px">
+                                @foreach (var w in plan.Waarschuwingen.Distinct().Take(12)) { <div>@w</div> }
+                            </div>
+                        }
+                        <div class="ib-schuif">
+                            @foreach (var s in plan.Samenstellingen)
+                            {
+                                <section class="ib-impsam" @key="s.ArtikelId">
+                                    <h3>
+                                        <span class="ib-nr ib-nr-eigen">@s.ArtikelId</span>
+                                        <span>@s.Naam</span>
+                                        @if (s.ArtikelId == DoelId) { <span class="ib-impchip nieuw">dit artikel</span> }
+                                        <span class="ib-impchip @(s.Eerste ? "nieuw" : s.Gewijzigd ? "anders" : "gelijk")">@(s.Eerste ? "nieuw" : s.Gewijzigd ? "gewijzigd" : "ongewijzigd")</span>
+                                        <small>@Telling(s)</small>
+                                    </h3>
+                                    @if (s.Gewijzigd)
+                                    {
+                                        <table class="kiezer-tabel ib-tabel ib-imptabel">
+                                            <tbody>
+                                                @foreach (var r in s.Regels.Where(r => r.Soort != InvImpSoort.Gelijk).OrderBy(r => r.Soort).ThenBy(r => r.Naam))
+                                                {
+                                                    <tr class="ib-imp-@(r.Soort.ToString().ToLowerInvariant())">
+                                                        <td class="ib-impteken">@Teken(r)</td>
+                                                        <td class="ib-getal">@(r.Soort == InvImpSoort.Aantal ? $"{r.Was:0.##} → {r.Aantal:0.##}" : r.Aantal.ToString("0.##"))</td>
+                                                        <td>@r.ArtikelId</td>
+                                                        <td>@r.Naam</td>
+                                                        <td>@Uitleg(r)</td>
+                                                    </tr>
+                                                }
+                                            </tbody>
+                                        </table>
+                                    }
+                                </section>
+                            }
+                        </div>
+                    }
+                }
+                <div class="ib-impknoppen">
+                    @if (_plan is { } p)
+                    {
+                        <button type="button" class="primair" disabled="@(_bezig || p.Geblokkeerd || !_kolommen || p.Samenstellingen.Count == 0)" @onclick="VoerUit">
+                            @(_bezig ? "Bezig…" : "Importeren")
+                        </button>
+                    }
+                    <button type="button" class="klein" disabled="@_bezig" @onclick="Sluit">Annuleren</button>
+                    @if (_plan is { Geblokkeerd: true }) { <span class="uitleg">Eerst de regels zonder artikel koppelen of overslaan.</span> }
+                    else if (_plan is { } q && q.Samenstellingen.Count == 0) { <span class="uitleg">Deze export heeft geen onderdelen om over te nemen.</span> }
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public bool Open { get; set; }
+    /// <summary>Het artikel waar de onderdelen van de export onder komen.</summary>
+    [Parameter] public int DoelId { get; set; }
+    [Parameter] public string DoelNaam { get; set; } = "";
+    [Parameter] public EventCallback Sluiten { get; set; }
+    /// <summary>Na het importeren, met de melding voor het scherm.</summary>
+    [Parameter] public EventCallback<string> Klaar { get; set; }
+
+    private List<InventorExport>? _exports;
+    private InventorExport? _export;
+    private InvImpPlan? _plan;
+    private string _filter = "";
+    private string? _fout;
+    private bool _wasOpen, _bezig, _overslaan, _alles, _kolommen;
+
+    private IEnumerable<InventorExport> Gefilterd
+    {
+        get
+        {
+            var f = _filter.Trim();
+            var lijst = _exports ?? new();
+            return f.Length == 0 ? lijst : lijst.Where(e => $"{e.Id} {e.Samenstelling} {e.Artikel} {e.Commentaar} {e.Door}".Contains(f, StringComparison.OrdinalIgnoreCase));
+        }
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        var nuOpen = Open && !_wasOpen;
+        _wasOpen = Open;
+        if (!nuOpen) return;
+        _export = null; _plan = null; _fout = null; _filter = ""; _overslaan = false; _alles = false; _exports = null;
+        try { _exports = await Boom.ExportsAsync(); }
+        catch (Exception ex) { _exports = new(); _fout = "Exports ophalen mislukt: " + ex.GetBaseException().Message; }
+    }
+
+    private async Task Kies(InventorExport e)
+    {
+        _export = e; _overslaan = false; _alles = false;
+        await LaadPlan();
+    }
+
+    private void AndereExport() { _export = null; _plan = null; _fout = null; }
+
+    private async Task LaadPlan()
+    {
+        if (_export is null) return;
+        _plan = null; _fout = null;
+        StateHasChanged();
+        try
+        {
+            _kolommen = await Samenstellingen.KolommenAanwezigAsync();
+            _plan = await Samenstellingen.PlanAsync(_export.Id, _overslaan, DoelId);
+        }
+        catch (Exception ex) { _fout = ex.GetBaseException().Message; }
+    }
+
+    private async Task WisselOverslaan(ChangeEventArgs e)
+    {
+        _overslaan = e.Value is true;
+        await LaadPlan();
+    }
+
+    /// <summary>De import uitvoeren; de dienst maakt het plan binnen de transactie opnieuw.</summary>
+    private async Task VoerUit()
+    {
+        if (_bezig || _export is null || _plan is not { Geblokkeerd: false }) return;
+        if (!(Ik.Mag("Artikelbeheer") || Ik.Mag("Directie"))) return;
+        _bezig = true; _fout = null;
+        try
+        {
+            var u = await Samenstellingen.VoerUitAsync(_export.Id, _overslaan, Ik.WerknemerId, DoelId);
+            await Klaar.InvokeAsync($"Export #{_export.Id} geïmporteerd: {u.Samenstellingen} samenstellingen, {u.Nieuw} regels erbij, {u.Weg} weg, {u.Aantal} met een ander aantal.");
+        }
+        catch (Exception ex) { _fout = "Importeren is niet gelukt, er is niets veranderd: " + ex.GetBaseException().Message; }
+        _bezig = false;
+    }
+
+    private Task Sluit() => _bezig ? Task.CompletedTask : Sluiten.InvokeAsync();
+
+    private static string Telling(InvImpSamenstelling s)
+        => string.Join(", ", new[] { s.Nieuw > 0 ? $"{s.Nieuw} erbij" : "", s.Weg > 0 ? $"{s.Weg} weg" : "", s.Anders > 0 ? $"{s.Anders} ander aantal" : "",
+                                     s.Gelijk > 0 ? $"{s.Gelijk} gelijk" : "", s.Handmatig > 0 ? $"{s.Handmatig} handmatig (blijven staan)" : "" }.Where(x => x.Length > 0));
+    private static string Teken(InvImpRegel r) => r.Soort switch { InvImpSoort.Nieuw => "+", InvImpSoort.Weg => "−", _ => "≠" };
+    private static string Uitleg(InvImpRegel r)
+        => (r.Soort switch { InvImpSoort.Nieuw => "komt erbij", InvImpSoort.Weg => "staat niet in de export: gaat weg", _ => "ander aantal" })
+           + (r.OokHandmatig && r.Soort != InvImpSoort.Weg ? " (staat er ook handmatig)" : "");
+}
