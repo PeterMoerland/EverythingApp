@@ -125,6 +125,9 @@
                         <a class="knopje" href="@($"artikelen?nr={ArtikelId}")" target="_blank">
                             Openen in Artikelen
                         </a>
+                        @* kom je terug uit het andere tabblad, dan klikt terugkeer.js deze knop aan: de gegevens opnieuw
+                           ophalen, want ze kunnen daar gewijzigd zijn (wens Peter 11-12-2026) *@
+                        <button type="button" hidden data-ververs-bij-terugkeer @onclick="Ververs"></button>
                     </div>
                 }
             </div>
@@ -175,6 +178,19 @@
         _artikel = artikel;
         _groepen = groepen;
         _bezig = false;
+    }
+
+    /// <summary>Het getoonde artikel opnieuw ophalen, zonder het venster leeg te maken. Lukt het niet, dan blijft staan wat er stond.</summary>
+    private async Task Ververs()
+    {
+        if (ArtikelId is not int id || _bezig) return;
+        Artikel? artikel = null;
+        List<ArtikelGroep>? groepen = null;
+        try { artikel = await Repo.GetAsync(id); } catch { }
+        try { groepen = await Repo.GetGroepenAsync(id); } catch { }
+        if (_geladenVoor != id) return;         // intussen een ander artikel
+        if (artikel is not null) _artikel = artikel;
+        if (groepen is not null) _groepen = groepen;
     }
 
     private Task Dicht() => Sluiten.InvokeAsync();

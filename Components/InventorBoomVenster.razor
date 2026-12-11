@@ -221,15 +221,17 @@
                                     <td>
                                         <span>@Titel(e)</span>
                                         @if (e.Artikel.Length > 0 && e.Samenstelling.Length > 0) { <small>@e.Samenstelling</small> }
+                                        @* gebruikt: er staan regels in een artikelsamenstelling met deze export als bron (wens Peter 11-12-2026) *@
+                                        @if (e.Gebruikt) { <span class="ib-impchip gelijk" title="@GebruiktTip(e)">gebruikt</span> }
                                     </td>
                                     <td class="ib-kzcommentaar" title="@e.Commentaar">@e.Commentaar</td>
                                     <td>@(e.Door.Length > 0 ? e.Door : "onbekend")</td>
                                     <td>@(e.Op?.ToString("d-M-yyyy HH:mm") ?? "")</td>
                                     <td class="ib-getal">@e.Regels</td>
                                     <td class="ib-getal">
-                                        @if (IsVanMij(e))
+                                        @if (MagWissen(e))
                                         {
-                                            <button type="button" class="klein" disabled="@_bezig" title="Deze export van jou wissen, met zijn boom"
+                                            <button type="button" class="klein" disabled="@_bezig" title="Deze export wissen, met zijn boom"
                                                     @onclick="() => Wis(e)" @onclick:stopPropagation>Wissen</button>
                                         }
                                     </td>
@@ -1172,6 +1174,10 @@
 
     /// <summary>Wissen mag alleen bij een export die je zelf gemaakt hebt.</summary>
     private bool IsVanMij(InventorExport e) => Ik.WerknemerId is int ik && e.DoorId == ik;
+    /// <summary>Je eigen export, of elke export voor Directie (wens Peter 11-12-2026).</summary>
+    private static string GebruiktTip(InventorExport e)
+        => $"Gebruikt: {e.GebruiktRegels} regels in {(e.GebruiktIn == 1 ? "1 artikelsamenstelling" : e.GebruiktIn + " artikelsamenstellingen")} komen uit deze export";
+    private bool MagWissen(InventorExport e) => Ik.WerknemerId is not null && (IsVanMij(e) || Ik.Mag("Directie"));
 
     private async Task Kies(int id)
     {
@@ -1184,18 +1190,20 @@
     /// <summary>Een eigen export wissen, na een vraag. Het venster blijft open; stond deze export in beeld, dan komt de nieuwste ervoor in de plaats.</summary>
     private async Task Wis(InventorExport e)
     {
-        if (!IsVanMij(e) || _bezig || Ik.WerknemerId is not int ik) return;
+        if (!MagWissen(e) || _bezig || Ik.WerknemerId is not int ik) return;
         try
         {
             if (!await JS.InvokeAsync<bool>("mdeBevestig",
-                    $"Export #{e.Id} ({Titel(e)}, {e.Regels} regels) wissen? De boom van deze export gaat ook weg. Dit kan niet ongedaan gemaakt worden.",
+                    $"Export #{e.Id} ({Titel(e)}, {e.Regels} regels{(IsVanMij(e) || e.Door.Length == 0 ? "" : ", van " + e.Door)}) wissen? De boom van deze export gaat ook weg. " +
+                    (e.Gebruikt ? $"LET OP: deze export is gebruikt; {e.GebruiktRegels} regels in {(e.GebruiktIn == 1 ? "1 artikelsamenstelling" : e.GebruiktIn + " artikelsamenstellingen")} komen eruit. Die regels blijven staan, maar zijn daarna niet meer met deze export te vergelijken. " : "") +
+                    "Dit kan niet ongedaan gemaakt worden.",
                     new { kop = "Export wissen", ja = "Wissen" })) return;
         }
         catch { return; }
         _bezig = true;
         try
         {
-            var regels = await Boom.ExportWissenAsync(e.Id, ik);
+            var regels = await Boom.ExportWissenAsync(e.Id, ik, ookVanAnderen: Ik.Mag("Directie"));
             _kzMelding = $"Export #{e.Id} is gewist ({regels} regels)."; _kzFout = false;
             _exports = await Boom.ExportsAsync();
             if (_exports.Count == 0)

@@ -7,7 +7,15 @@ namespace EverythingApp.Services;
 /// bewaard). Artikel = code en omschrijving van de hoofdsamenstelling, Samenstelling = de bestandsnaam in Inventor.
 /// </summary>
 public record InventorExport(int Id, int? ArtikelId, string Artikel, string Samenstelling, string Commentaar, int Regels,
-                             string Door, DateTime? Op, string Computer, string Uitgave, int? DoorId = null);
+                             string Door, DateTime? Op, string Computer, string Uitgave, int? DoorId = null)
+{
+    /// <summary>Gebruikt (11-12-2026): het aantal regels in artikelsamenstellingen dat deze export als bron heeft
+    /// (ArtikelSamenstelling.InventorAssemblyExportID) en in hoeveel samenstellingen. 0 = nog niet geïmporteerd, of
+    /// intussen vervangen door een latere export.</summary>
+    public int GebruiktRegels { get; init; }
+    public int GebruiktIn { get; init; }
+    public bool Gebruikt => GebruiktRegels > 0;
+}
 
 /// <summary>Een regel van de boom. <see cref="Ouder"/> = het volgnummer van de regel erboven (leeg = de samenstelling zelf).</summary>
 public record InventorRegel(int Volgnummer, int? Ouder, int Niveau, int Aantal, int? ArtikelId, bool Samenstelling,
@@ -77,6 +85,17 @@ public class InventorBoom
         if (!await HoofdtabelAanwezigAsync()) return lijst;
         await using var cn = new MySqlConnection(_cs);
         await cn.OpenAsync();
+        // waar de export gebruikt is: de bronkolom in ArtikelSamenstelling (script van 30-11-2026); zonder de kolom niets
+        var gebruik = new Dictionary<int, (int Regels, int In)>();
+        try
+        {
+            await using var g = new MySqlCommand(
+                "SELECT `InventorAssemblyExportID`, COUNT(*), COUNT(DISTINCT `ArtikelParentID`) FROM `ArtikelSamenstelling` " +
+                " WHERE `InventorAssemblyExportID` IS NOT NULL AND COALESCE(`InventorImport`, 0) <> 0 GROUP BY `InventorAssemblyExportID`", cn);
+            await using var gr = await g.ExecuteReaderAsync();
+            while (await gr.ReadAsync()) gebruik[Convert.ToInt32(gr.GetValue(0))] = (Convert.ToInt32(gr.GetValue(1)), Convert.ToInt32(gr.GetValue(2)));
+        }
+        catch (MySqlException ex) when (ex.Number is 1054 or 1146) { }
         await using var cmd = new MySqlCommand(
             "SELECT e.`InventorAssemblyExportID`, e.`ArtikelID`, TRIM(CONCAT_WS(' ', a.`ArtikelCodeMDE`, a.`OmschrijvingNL`)), COALESCE(e.`Samenstelling`, ''), " +
             "       COALESCE(e.`Commentaar`, ''), COALESCE(e.`AantalRegels`, 0), COALESCE(w.`NaamVoluit`, CONCAT_WS(' ', w.`Voornaam`, w.`Achternaam`), ''), " +
@@ -89,15 +108,19 @@ public class InventorBoom
         while (await r.ReadAsync())
             lijst.Add(new InventorExport(r.GetInt32(0), r.IsDBNull(1) ? null : r.GetInt32(1), r.IsDBNull(2) ? "" : r.GetString(2), r.GetString(3), r.GetString(4),
                                          Convert.ToInt32(r.GetValue(5)), r.IsDBNull(6) ? "" : r.GetString(6), r.IsDBNull(7) ? null : r.GetDateTime(7),
-                                         r.GetString(8), r.GetString(9), r.IsDBNull(10) ? null : Convert.ToInt32(r.GetValue(10))));
+                                         r.GetString(8), r.GetString(9), r.IsDBNull(10) ? null : Convert.ToInt32(r.GetValue(10)))
+            {
+                GebruiktRegels = gebruik.GetValueOrDefault(r.GetInt32(0)).Regels, GebruiktIn = gebruik.GetValueOrDefault(r.GetInt32(0)).In,
+            });
         return lijst;
     }
 
     /// <summary>
     /// Een export wissen, met zijn boom (wens gebruiker 30-11-2026). Alleen de eigen export: de regel moet door deze
-    /// werknemer gemaakt zijn, anders een fout. Geeft het aantal gewiste boomregels.
+    /// werknemer gemaakt zijn, anders een fout. Met <paramref name="ookVanAnderen"/> (Directie, wens Peter 11-12-2026)
+    /// mag ook de export van een collega weg. Geeft het aantal gewiste boomregels.
     /// </summary>
-    public async Task<int> ExportWissenAsync(int exportId, int werknemerId)
+    public async Task<int> ExportWissenAsync(int exportId, int werknemerId, bool ookVanAnderen = false)
     {
         if (!Beschikbaar) throw new InvalidOperationException("Er is geen database.");
         await using var cn = new MySqlConnection(_cs);
@@ -108,7 +131,7 @@ public class InventorBoom
             van.Parameters.AddWithValue("@e", exportId);
             var door = await van.ExecuteScalarAsync();
             if (door is null) throw new InvalidOperationException($"Export {exportId} bestaat niet meer.");
-            if (door is DBNull || Convert.ToInt32(door) != werknemerId) throw new InvalidOperationException("Je kunt alleen je eigen exports wissen.");
+            if (!ookVanAnderen && (door is DBNull || Convert.ToInt32(door) != werknemerId)) throw new InvalidOperationException("Je kunt alleen je eigen exports wissen.");
         }
         int regels;
         // de boom eerst zelf weghalen: zo hangt het niet af van de verwijzing in de database (die neemt hem anders ook mee)
@@ -117,7 +140,7 @@ public class InventorBoom
             boom.Parameters.AddWithValue("@e", exportId);
             regels = await boom.ExecuteNonQueryAsync();
         }
-        await using (var kop = new MySqlCommand("DELETE FROM `InventorAssemblyExport` WHERE `InventorAssemblyExportID` = @e AND `CreatedBy` = @w", cn, tx))
+        await using (var kop = new MySqlCommand("DELETE FROM `InventorAssemblyExport` WHERE `InventorAssemblyExportID` = @e" + (ookVanAnderen ? "" : " AND `CreatedBy` = @w"), cn, tx))
         {
             kop.Parameters.AddWithValue("@e", exportId);
             kop.Parameters.AddWithValue("@w", werknemerId);

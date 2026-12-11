@@ -879,7 +879,8 @@ html[data-thema="donker"] .compressor-druk-eenheid, html[data-thema="donker"] .c
 .wn-veld > input:not([type="checkbox"]), .wn-veld > select { min-width: 0; box-sizing: border-box; }
 .wn-veld.breed { grid-column: 1 / -1; align-items: start; }
 .wn-veld label { font-weight: 600; font-size: .92em; }
-.wn-veld input[type="checkbox"] { width: auto; }
+/* een vinkje staat links in de waardekolom, op een lijn met de andere waarden (melding Peter 11-12-2026) */
+.wn-veld input[type="checkbox"] { width: auto; justify-self: start; margin-left: 0; }
 .wn-vast { color: #555; }
 
 /* ===== tijdlijn (loopbaan) ===== */

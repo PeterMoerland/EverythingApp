@@ -7,6 +7,10 @@ Opbouw van een regel: `- **Onderdeel** — Nieuw/Verbeterd/Opgelost: wat er vera
 
 ## 11-12-2026
 
+- **Artikelvenster** — Verbeterd: kom je terug uit "Openen in Artikelen" (het andere tabblad), dan haalt het venster de gegevens van het artikel opnieuw op (verzoek van Peter).
+
+- **Inventor-boom** — Verbeterd: Directie kan nu ook de exports van collega's wissen; anderen nog steeds alleen hun eigen exports. Bij een export die in een artikelsamenstelling gebruikt is, staat "gebruikt", en het wissen waarschuwt daarvoor (verzoek van Peter).
+
 - **Artikelen ▸ Samenstelling** — Nieuw: met INV wissen… haal je alle regels uit een Inventor-import in één keer uit de samenstelling; handmatige regels blijven staan (verzoek van Peter).
 
 - **Artikelen ▸ Samenstelling** — Verbeterd: de lijst heeft een eigen schuifbalk; de kopregel en het totaal blijven in beeld en het scherm schuift niet meer mee (verzoek van Peter).

@@ -32,7 +32,7 @@
                                     @foreach (var e in Gefilterd)
                                     {
                                         <tr @key="e.Id" class="si-kies" @onclick="() => Kies(e)">
-                                            <td>@e.Id</td><td>@e.Samenstelling</td><td>@e.Artikel</td><td>@e.Commentaar</td>
+                                            <td>@e.Id</td><td>@e.Samenstelling @if (e.Gebruikt) { <span class="ib-impchip gelijk" title="@($"Gebruikt: {e.GebruiktRegels} regels in {e.GebruiktIn} artikelsamenstelling(en) komen uit deze export")">gebruikt</span> }</td><td>@e.Artikel</td><td>@e.Commentaar</td>
                                             <td class="ib-getal">@e.Regels</td><td>@e.Door</td><td>@e.Op?.ToString("d-M-yyyy HH:mm")</td>
                                         </tr>
                                     }
