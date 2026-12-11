@@ -75,7 +75,7 @@
                                 var klaar = groep.All(o => o.Verzonden);
                                 var dicht = klaar != _dicht.Contains(batch);
                                 var vz = _verzendingen.GetValueOrDefault(batch);
-                                var laagste = groep.OrderBy(o => Volgorde(o.Status)).First();
+                                var laagste = groep.OrderBy(o => Volgorde(o.Status)).ThenBy(o => o.Voortgang).First();
                                 <tr class="j3-groep" @key="@("g" + batch)" @onclick="() => { if (!_dicht.Remove(batch)) _dicht.Add(batch); }">
                                     <td colspan="6">
                                         <span class="j3-pijl">@(dicht ? "▸" : "▾")</span>
@@ -104,7 +104,7 @@
                                     else
                                     {
                                     <td>
-                                        @if (groep.Select(o => o.StatusTekst).Distinct().Count() == 1) { <span class="j3-status j3-s@(StatusKleur(laagste))">@laagste.StatusTekst@Procent(groep.Average(o => o.Voortgang))</span> }
+                                        @if (groep.Select(BatchTekst).Distinct().Count() == 1 || groep.All(o => o.Status == 4 && o.Stappen > 0)) { <span class="j3-status j3-s@(StatusKleur(laagste)) @BalkKlasse(groep.Average(o => o.Voortgang))" style="@Balk(groep.Average(o => o.Voortgang))">@laagste.StatusTekst@Procent(groep.Average(o => o.Voortgang))</span> }
                                         else { <span class="j3-status j3-s@(StatusKleur(laagste))" title="Niet alles staat even ver; dit is de opdracht die het minst ver is">@laagste.StatusTekst …</span> }
                                     </td>
                                     <td class="r j3-ruim" title="Productkosten van de opdrachten samen (zonder verzending)"><b>@groep.Sum(o => o.Product).ToString("$ #,##0.00", Nl)</b></td>
@@ -129,7 +129,7 @@
                                     <td>@op.Materiaal<small class="uitleg">@(op.Proces.Length > 0 ? " · " + op.Proces : "")</small></td>
                                     <td class="r">@op.Aantal</td>
                                     <td class="r j3-ruim">@Maat(op)</td>
-                                    <td><span class="j3-status j3-s@(StatusKleur(op))" title="@StatusTip(op)">@op.StatusTekst@Procent(op.Voortgang)</span>@(op.Betaald ? "" : " ")
+                                    <td><span class="j3-status j3-s@(StatusKleur(op)) @BalkKlasse(op.Voortgang)" style="@Balk(op.Voortgang)" title="@StatusTip(op)">@op.StatusTekst@Procent(op.Voortgang)</span>@(op.Betaald ? "" : " ")
                                         @if (!op.Betaald && !op.Verzonden) { <small class="uitleg">(onbetaald)</small> }</td>
                                     <td class="r j3-ruim">@op.Totaal.ToString("$ #,##0.00", Nl)</td>
                                     <td>@(op.Verzonden ? "" : op.Levering?.ToString("d-M-yyyy") ?? "")</td>
@@ -392,9 +392,14 @@
 
     /// <summary>De productievoortgang achter de status (" · 43 %"); leeg zonder voortgang of als alles klaar is.</summary>
     private static string Procent(decimal voortgang) => voortgang > 0 && voortgang < 100 ? " · " + voortgang.ToString("0", Nl) + " %" : "";
+    // de voortgang als balk in het statusvakje: het vakje loopt van links vol tot het percentage (wens Peter 11-12-2026)
+    private static string? BalkKlasse(decimal voortgang) => voortgang > 0 && voortgang < 100 ? "j3-balk" : null;
+    private static string? Balk(decimal voortgang) => voortgang > 0 && voortgang < 100 ? "--j3-p:" + voortgang.ToString("0", System.Globalization.CultureInfo.InvariantCulture) + "%" : null;
+    // voor de regel van de batch telt "Productie gereed" als in productie: de batch is pas klaar als alles klaar is
+    private static string BatchTekst(Jlc3dpOpdracht o) => o.ProductieGereed ? "In productie" : o.StatusTekst;
     private static string StatusTip(Jlc3dpOpdracht o) => $"JLC-status {o.Status}" + (o.Status == 4 ? $", {o.Stappen} productiestappen" : "");
     private static string StatusKleur(Jlc3dpOpdracht o) => o.Status switch
     {
-        0 => "fout", 5 or 10 => "klaar", 4 => "bezig", _ => o.Annulering.Length > 0 ? "fout" : "wacht",
+        0 => "fout", 5 or 10 => "klaar", 4 => o.ProductieGereed ? "klaar" : "bezig", _ => o.Annulering.Length > 0 ? "fout" : "wacht",
     };
 }

@@ -45,6 +45,9 @@ public sealed class Jlc3dpOpdracht
     public string Annulering { get; set; } = "";
 
     public bool Verzonden => Status is 5 or 10;
+    /// <summary>Status 4 met alle productiestappen doorlopen (produceWipProportion 1): het onderdeel is klaar en wacht
+    /// op de rest van de batch of op verzending (nagekeken op de ruwe gegevens, 11-12-2026).</summary>
+    public bool ProductieGereed => Status == 4 && Voortgang >= 100;
     public bool Lopend => !Verzonden && Annulering.Length == 0;
 
     public string StatusTekst => Status switch
@@ -55,7 +58,7 @@ public sealed class Jlc3dpOpdracht
         3 => "Betaald, wacht op beoordeling",
         30 => "Wacht op beoordeling",
         31 => "Beoordeeld, nog niet betaald",
-        4 => Stappen == 0 && Voortgang == 0 ? "Datavoorbereiding" : "In productie",
+        4 => Stappen == 0 && Voortgang == 0 ? "Datavoorbereiding" : ProductieGereed ? "Productie gereed" : "In productie",
         5 => "Verzonden",
         10 => "Afgerond",
         _ => $"Status {Status}",

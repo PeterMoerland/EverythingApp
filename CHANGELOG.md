@@ -7,7 +7,10 @@ Opbouw van een regel: `- **Onderdeel** — Nieuw/Verbeterd/Opgelost: wat er vera
 
 ## 11-12-2026
 
-- **Materiaallijst** — Nieuw: het MDE-nummer van elk artikel staat in een groen ovaal achter de artikelcode, op de werkorder en in het projectoverzicht (verzoek van Peter).
+- **JLC3DP orders** — Verbeterd: een onderdeel waarvan de productie klaar is, heet nu "Productie gereed" (groen) in plaats van "In productie", en de voortgang is als balk in het statusvakje te zien (verzoek van Peter).
+
+- **Materiaallijst** — Nieuw: het MDE-nummer van elk artikel staat in een groen ovaal achter de artikelcode, op de werkorder en in het projectoverzicht; een dubbelklik op het ovaal opent het artikel in een nieuw tabblad (verzoek van Peter).
+- **Materiaallijst en Orderbatch** — Opgelost: het grote plaatje bij een miniatuur werd bij een korte lijst afgesneden.
 - **Orderbatch** — Nieuw: voor elk artikel staat een klein plaatje; met de muis erop zie je het groot (verzoek van Peter).
 
 ## 10-12-2026

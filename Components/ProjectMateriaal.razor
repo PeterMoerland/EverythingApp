@@ -67,7 +67,7 @@ else
                             <span class="mat-mini"><img class="best-mini" src="@($"artikelfoto/{rij.ArtikelId}")" alt="" loading="lazy" onerror="this.parentElement.style.visibility='hidden'" /><img class="mat-groot" src="@($"artikelfoto/{rij.ArtikelId}")" alt="" loading="lazy" /></span>
                             <button class="klein mat-klap pm-klap" @onclick="() => Klap(rij.ArtikelId)"
                                     title="@(uit ? "Inklappen" : "De verdeling over de werkorders laten zien")">@(uit ? "▾" : "▸") @rij.Code</button>
-                            <span class="ib-nr ib-nr-eigen mat-nr" title="MDE-nummer van het artikel">@rij.ArtikelId</span></div>
+                            <span class="ib-nr ib-nr-eigen mat-nr" title="MDE-nummer van het artikel. Dubbelklik: het artikel openen in een nieuw tabblad" ondblclick="@OpenArtikel(rij.ArtikelId)">@rij.ArtikelId</span></div>
                         </td>
                         <td>@rij.Omschrijving</td>
                         <td>@rij.Leverancier</td>
@@ -162,6 +162,8 @@ else
 }
 
 @code {
+    /// <summary>Dubbelklik op het ovaal: het artikel in een nieuw tabblad openen (wens Peter 11-12-2026).</summary>
+    private static string OpenArtikel(int id) => $"window.open('artikelen?nr={id}','_blank')";
     /// <summary>De werkorders van het project.</summary>
     [Parameter, EditorRequired] public IReadOnlyList<WerkorderRegel> Werkorders { get; set; } = Array.Empty<WerkorderRegel>();
     /// <summary>Een werkorder openen op zijn tab Materiaal.</summary>

@@ -5202,7 +5202,9 @@ html[data-thema="donker"] .ib-impchip.anders { color: #f0b860; }
 .ab-persoonlijk { display: flex; align-items: center; gap: .4rem; margin: .5rem 0 0; font-size: 13px; cursor: pointer; }
 .mat-mini { position: relative; display: inline-block; vertical-align: middle; margin-right: .45rem; width: 22px; height: 22px; }
 .mat-mini .best-mini { display: block; }
-.mat-mini .mat-groot { display: none; position: absolute; left: 28px; top: -6px; width: 15rem; height: 15rem; object-fit: contain; background: #fff;
+/* position fixed, de plek komt uit miniatuur.js: naast de miniatuur, maar niet afgesneden door de tabel
+   of het kader eromheen (een korte lijst sneed het plaatje af, melding Peter 11-12-2026) */
+.mat-mini .mat-groot { display: none; position: fixed; left: 0; top: 0; width: 15rem; height: 15rem; object-fit: contain; background: #fff;
                        border: 1px solid #bbc; border-radius: 6px; box-shadow: 0 6px 18px rgba(0,0,0,.2); z-index: 40; }
 .mat-mini:hover .mat-groot { display: block; }
 .fusion-kijker.best-prijsvenster { width: min(46rem, 94vw); min-width: 0; }
@@ -5216,7 +5218,7 @@ html[data-thema="donker"] .ib-impchip.anders { color: #f0b860; }
 /* materiaallijst: het MDE-nummer als ovaal rechts in de kolom Artikel (wens Peter 11-12-2026) */
 .mat-artikel { display: flex; align-items: center; gap: .1rem; }
 .mat-artikel .mat-mini { flex: 0 0 22px; }
-.mat-artikel .mat-nr { margin-left: auto; flex: 0 0 auto; cursor: default; font-size: .92em; }
+.mat-artikel .mat-nr { margin-left: auto; flex: 0 0 auto; cursor: pointer; user-select: none; font-size: .92em; }
 .best-overdraag { display: flex; flex-direction: column; gap: .35rem; margin-top: .4rem; }
 .best-overdraag select { max-width: 100%; }
 .ib-vault { white-space: nowrap; color: #6b7480; font-variant-numeric: tabular-nums; }
@@ -5247,6 +5249,9 @@ html[data-thema="donker"] .j3-po-let { color: #f0b45a; }
 .j3-rij.actief td { background: var(--selected); }
 .j3-status { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: .85em; border: 1px solid currentColor; white-space: nowrap; }
 .j3-swacht { color: #b35c00; }
+/* voortgang als balk: het statusvakje is van links gevuld tot het percentage (11-12-2026) */
+.j3-balk { min-width: 9.5rem; text-align: center; background: linear-gradient(to right, #b9e3c0 var(--j3-p), transparent var(--j3-p)); }
+html[data-thema="donker"] .j3-balk { background: linear-gradient(to right, #2f6b3a var(--j3-p), transparent var(--j3-p)); }
 .j3-sbezig { color: #1a5fb4; }
 .j3-sklaar { color: #1e8c35; }
 .j3-sfout { color: #c01c28; }

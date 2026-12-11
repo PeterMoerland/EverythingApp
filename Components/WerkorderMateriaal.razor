@@ -119,7 +119,7 @@ else
                     var (stand, klasse) = Stand(nodig, s, res.Gereserveerd);
                     <tr @key="g.Key">
                         @* miniatuur van het artikel, groter als de muis erop staat (wens Peter 10-12-2026); geen foto = lege plek *@
-                        <td class="nr" title="@(r.CodeFabrikant.Length > 0 ? "Code fabrikant: " + r.CodeFabrikant : null)"><div class="mat-artikel"><span class="mat-mini"><img class="best-mini" src="@($"artikelfoto/{g.Key}")" alt="" loading="lazy" onerror="this.parentElement.style.visibility='hidden'" /><img class="mat-groot" src="@($"artikelfoto/{g.Key}")" alt="" loading="lazy" /></span><span>@r.Code</span>@* het MDE-nummer in een ovaal, zoals in de Inventor-boom (wens Peter 11-12-2026) *@<span class="ib-nr ib-nr-eigen mat-nr" title="MDE-nummer van het artikel">@g.Key</span></div></td>
+                        <td class="nr" title="@(r.CodeFabrikant.Length > 0 ? "Code fabrikant: " + r.CodeFabrikant : null)"><div class="mat-artikel"><span class="mat-mini"><img class="best-mini" src="@($"artikelfoto/{g.Key}")" alt="" loading="lazy" onerror="this.parentElement.style.visibility='hidden'" /><img class="mat-groot" src="@($"artikelfoto/{g.Key}")" alt="" loading="lazy" /></span><span>@r.Code</span>@* het MDE-nummer in een ovaal, zoals in de Inventor-boom (wens Peter 11-12-2026) *@<span class="ib-nr ib-nr-eigen mat-nr" title="MDE-nummer van het artikel. Dubbelklik: het artikel openen in een nieuw tabblad" ondblclick="@OpenArtikel(g.Key)">@g.Key</span></div></td>
                         <td>@r.Omschrijving</td>
                         <td class="r">
                             @if (enkel)
@@ -296,6 +296,8 @@ else
 }
 
 @code {
+    /// <summary>Dubbelklik op het ovaal: het artikel in een nieuw tabblad openen (wens Peter 11-12-2026).</summary>
+    private static string OpenArtikel(int id) => $"window.open('artikelen?nr={id}','_blank')";
     [Parameter, EditorRequired] public int WerkorderId { get; set; }
     /// <summary>Het project van de werkorder (voor "Uit offerte…": de offertes van dat project).</summary>
     [Parameter] public int? ProjectId { get; set; }
