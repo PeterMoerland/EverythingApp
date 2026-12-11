@@ -7,6 +7,10 @@ Opbouw van een regel: `- **Onderdeel** — Nieuw/Verbeterd/Opgelost: wat er vera
 
 ## 11-12-2026
 
+- **Artikelen ▸ Samenstelling** — Nieuw: met Importeren… neem je de samenstelling van een ander artikel over. In het venster kies je het artikel en vink je aan welke regels mee moeten; wat er al staat is standaard uitgevinkt (verzoek van Peter).
+
+- **Artikelen** — Nieuw: Directie kan een artikel wissen met de knop Wissen…. Het artikel blijft bewaard, maar komt niet meer voor bij het zoeken en kiezen van artikelen; met het filter Gewist vind je het terug en zet je het terug (verzoek van Peter).
+
 - **JLC3DP orders** — Verbeterd: een onderdeel waarvan de productie klaar is, heet nu "Productie gereed" (groen) in plaats van "In productie", en de voortgang is als balk in het statusvakje te zien (verzoek van Peter).
 
 - **Materiaallijst** — Nieuw: het MDE-nummer van elk artikel staat in een groen ovaal achter de artikelcode, op de werkorder en in het projectoverzicht; een dubbelklik op het ovaal opent het artikel in een nieuw tabblad (verzoek van Peter).

@@ -5215,6 +5215,21 @@ html[data-thema="donker"] .ib-impchip.anders { color: #f0b860; }
 .best-prijsknoppen { display: flex; justify-content: flex-end; gap: .6rem; margin-top: .8rem; }
 .batch-artikel { display: flex; align-items: center; gap: .1rem; }
 .batch-artikel .mat-mini { flex: 0 0 22px; }
+/* Artikelen: samenstelling importeren uit een ander artikel (11-12-2026) */
+.fusion-kijker.si-venster { width: min(62rem, 94vw); min-width: 0; }
+.si-bron, .si-balk, .si-voet { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; margin: .3rem 0 .5rem; }
+.si-bron { justify-content: space-between; }
+.si-voet { justify-content: flex-end; padding: .5rem .9rem .7rem; margin: 0; }
+.si-lijst { max-height: 55vh; overflow: auto; border: 1px solid #d5dbe1; border-radius: 6px; }
+.si-tabel td, .si-tabel th { padding: .2rem .5rem; text-align: left; }
+.si-tabel .r { text-align: right; }
+.si-tabel thead th { position: sticky; top: 0; background: #f3f5f7; }
+.si-tabel .ib-nr { cursor: default; }
+.si-kies { cursor: pointer; }
+.si-kies:hover { background: var(--selected); }
+.si-uit { color: #8c8c8c; }
+.si-keer { width: 4.5rem; }
+html[data-thema="donker"] .si-tabel thead th { background: #2a303b; }
 /* materiaallijst: het MDE-nummer als ovaal rechts in de kolom Artikel (wens Peter 11-12-2026) */
 .mat-artikel { display: flex; align-items: center; gap: .1rem; }
 .mat-artikel .mat-mini { flex: 0 0 22px; }

@@ -49,6 +49,12 @@
                         <button class="@(_soort == "alles" ? "actief" : "")" @onclick="@(() => KiesSoort("alles"))">Alles</button>
                         <button class="@(_soort == "koop" ? "actief" : "")" title="Alleen wat geen maakdeel is" @onclick="@(() => KiesSoort("koop"))">Koopdelen</button>
                         <button class="@(_soort == "maak" ? "actief" : "")" title="Alleen maakdelen: onderdelen uit Inventor die we zelf (laten) maken" @onclick="@(() => KiesSoort("maak"))">Maakdelen</button>
+                        @* alleen Directie: de gewiste artikelen laten zien, om er een terug te zetten (11-12-2026) *@
+                        @if (Ik.Mag("Directie"))
+                        {
+                            <button class="@(_alleenGewist ? "actief" : "")" title="Alleen de gewiste artikelen laten zien, bijvoorbeeld om er een terug te zetten"
+                                    @onclick="() => ZetAlleenGewist(!_alleenGewist)">Gewist</button>
+                        }
                     </div>
                     <p class="toetsuitleg">
                         Elk woord moet ergens voorkomen: in de code, de omschrijving,
@@ -120,6 +126,12 @@
                                     title="Regels uit een import van Inventor (Artikelen ▸ Inventor-boom)">INV (@_stuklijst.Count(r => r.InventorImport))</button>
                             <button class="@(_stukBron == "Hand" ? "actief" : "")" @onclick="@(() => _stukBron = "Hand")"
                                     title="Regels die niet uit Inventor komen: met de hand toegevoegd">Hand (@_stuklijst.Count(r => !r.InventorImport))</button>
+                            @* de samenstelling van een ander artikel overnemen (wens Peter 11-12-2026) *@
+                            @if (MagBewerken)
+                            {
+                                <button class="klein" title="De samenstelling van een ander artikel overnemen; je kiest zelf welke regels"
+                                        @onclick="() => _stukImport = true">Importeren…</button>
+                            }
                         </div>
 
                         <div class="stuklijst">
@@ -204,6 +216,12 @@
                                         @* verzoek collega Stein (11-11-2026), zat ook in Access; mag iedereen, net als de scanner *@
                                         <button class="klein" @onclick="() => _batchOpen = true"
                                                 title="Dit artikel in de orderbatch zetten (aantal, werkorder)">🛒 In orderbatch</button>
+                                        @* een artikel wissen: alleen Directie, en alleen als het nergens gebruikt wordt (wens Peter 11-12-2026) *@
+                                        @if (Ik.Mag("Directie") && _gewist is null)
+                                        {
+                                            <button class="klein rood" disabled="@_wissen" @onclick="WisArtikel"
+                                                    title="Dit artikel als gewist markeren: het blijft bewaard, maar komt niet meer voor bij het zoeken en kiezen van artikelen. Terugzetten kan altijd">Wissen…</button>
+                                        }
                                         @if (!MagBewerken)
                                         {
                                             <span class="uitleg">Je hebt geen recht om artikelen te wijzigen (Werknemers ▸ Rechten ▸ Artikelbeheer).</span>
@@ -218,6 +236,15 @@
                                         <span class="uitleg">Wijzigingen gaan pas naar de database als je opslaat.</span>
                                     }
                                 </div>
+
+                                @* een gewist artikel: melding, en Directie kan het terugzetten (11-12-2026) *@
+                                @if (_gewist is { } gw)
+                                {
+                                    <div class="melding fout">
+                                        Dit artikel is gewist op @gw.Op.ToString("d-M-yyyy")@(gw.Door.Length > 0 ? " door " + gw.Door : ""). Het komt niet meer voor bij het zoeken en kiezen van artikelen.
+                                        @if (Ik.Mag("Directie")) { <button class="klein" disabled="@_wissen" @onclick="HerstelArtikel">Terugzetten</button> }
+                                    </div>
+                                }
 
                                 <div class="wn-velden een-kolom">
                                     <div class="wn-veld">
@@ -1039,6 +1066,12 @@
 <KlantPrijsVenster ArtikelId="_artikel?.Id" Open="_klantPrijsOpen" Titel="@(_artikel?.Code ?? "")" Eenheid="@(_artikel?.Eenheid ?? "")"
                    OpGesloten="() => _klantPrijsOpen = false" />
 
+@if (_artikel is not null)
+{
+    <SamenstellingImportVenster Open="_stukImport" DoelId="_artikel.Id" AlAanwezig="_stuklijst.Select(r => r.ArtikelId).ToHashSet()"
+                                Sluiten="() => _stukImport = false" Klaar="StukImportKlaar" />
+}
+
 @code {
     // Prijs voor klant (9-12-2026): de algemene verkoopprijs alleen voor Directie en Artikelbeheer, de rest kiest eerst een klant.
     private bool _klantPrijsOpen;
@@ -1193,10 +1226,10 @@
 
     private async Task Laad()
     {
-        _gezocht = _zoek.Trim().Length > 0 || _groep.Trim().Length > 0 || _groepIds.Count > 0;
+        _gezocht = _alleenGewist || _zoek.Trim().Length > 0 || _groep.Trim().Length > 0 || _groepIds.Count > 0;
         if (!_gezocht) { _lijst = new(); return; }
 
-        try { _lijst = await Repo.ZoekAsync(_zoek, ZoekPad(), maakdelen: _soort == "maak", 200, _groepIds, alleSoorten: _soort == "alles"); }
+        try { _lijst = await Repo.ZoekAsync(_zoek, ZoekPad(), maakdelen: _soort == "maak", 200, _groepIds, alleSoorten: _soort == "alles", alleenGewist: _alleenGewist); }
         catch (Exception ex) { _lijst = new(); Toon("Zoeken mislukt: " + ex.Message, true); return; }
 
         if (_lijst.Count == 1) await Kies(_lijst[0]);
@@ -1249,6 +1282,7 @@
         // pas nu omschakelen: anders wijst het scherm naar A terwijl het B toont
         _artikel = gevonden;
         _artikelId = a.Id;
+        try { _gewist = await Repo.GewistAsync(a.Id); } catch { _gewist = null; }
 
         try { _groepen = await Repo.GetGroepenAsync(a.Id); } catch { _groepen = new(); }
         try { _aliassen = await Repo.GetAliassenAsync(a.Id); } catch { _aliassen = new(); }
@@ -1268,6 +1302,7 @@
     /// <summary>Alles leegmaken als er geen artikel (meer) is.</summary>
     private void Leeg()
     {
+        _gewist = null;
         _artikel = null;
         _artikelId = null;
         _groepen = new();
@@ -1620,6 +1655,58 @@
     // kolommen Inkoop en Beheer bestonden niet, en wie niet aan een werknemer gekoppeld was mocht alles).
     private bool MagBewerken => Ik.Mag("Artikelbeheer") || Ik.Mag("Directie");
 
+    private bool _wissen;
+    private (DateTime Op, string Door)? _gewist;      // het geopende artikel is gewist
+    private bool _alleenGewist;                       // de lijst toont alleen gewiste artikelen (Directie)
+
+    private async Task ZetAlleenGewist(bool aan) { _alleenGewist = aan; await Laad(); }
+
+    /// <summary>Het geopende artikel als gewist markeren (alleen Directie, wens Peter 11-12-2026). Het artikel blijft in de
+    /// database, met alles wat eraan hangt; de vraag noemt waar het nog gebruikt wordt.</summary>
+    private async Task WisArtikel()
+    {
+        if (!Ik.Mag("Directie") || _artikel is not { } art || _wissen) return;
+        _wissen = true;
+        try
+        {
+            if (!await Repo.GewistAanwezigAsync()) { Toon("Wissen kan nog niet: draai eerst het script Artikelen_Gewist_MariaDB.sql.", true); return; }
+            var gebruik = await Repo.ArtikelGebruikAsync(art.Id);
+            var waar = gebruik.Count == 0 ? "Het wordt nergens gebruikt."
+                     : "Het wordt nog gebruikt: " + string.Join(", ", gebruik.Select(g => $"{g.Aantal} {g.Waar}")) + ". Daar blijft het gewoon staan.";
+            bool ja;
+            try
+            {
+                ja = await JS.InvokeAsync<bool>("mdeBevestig",
+                    $"Artikel {art.Id} ({art.Code}) wissen? {waar} Het artikel blijft bewaard, maar komt niet meer voor bij het zoeken en kiezen van artikelen. Directie kan het terugzetten.",
+                    new { kop = "Artikel wissen", ja = "Wissen" });
+            }
+            catch { return; }                   // lukt de vraag niet, dan niet wissen
+            if (!ja) return;
+            await Repo.WisArtikelAsync(art.Id, Ik.WerknemerId);
+            if (!_alleenGewist) _lijst.RemoveAll(x => x.Id == art.Id);
+            _gewist = await Repo.GewistAsync(art.Id);
+            Toon($"Artikel {art.Id} ({art.Code}) is gewist.", false);
+        }
+        catch (Exception ex) { Toon("Wissen mislukt: " + ex.GetBaseException().Message, true); }
+        finally { _wissen = false; }
+    }
+
+    /// <summary>De vlag "gewist" van het geopende artikel weghalen (alleen Directie).</summary>
+    private async Task HerstelArtikel()
+    {
+        if (!Ik.Mag("Directie") || _artikel is not { } art || _wissen) return;
+        _wissen = true;
+        try
+        {
+            await Repo.HerstelArtikelAsync(art.Id);
+            _gewist = null;
+            if (_alleenGewist) _lijst.RemoveAll(x => x.Id == art.Id);
+            Toon($"Artikel {art.Id} ({art.Code}) is teruggezet.", false);
+        }
+        catch (Exception ex) { Toon("Terugzetten mislukt: " + ex.GetBaseException().Message, true); }
+        finally { _wissen = false; }
+    }
+
     /// <summary>Een alias van het geopende artikel wissen, na een vraag (wens gebruiker 30-11-2026).</summary>
     private async Task VerwijderAlias(string alias)
     {
@@ -1752,7 +1839,7 @@
     private async Task HerlaadLijst()
     {
         if (!_gezocht) return;
-        try { _lijst = await Repo.ZoekAsync(_zoek, ZoekPad(), maakdelen: _soort == "maak", 200, _groepIds, alleSoorten: _soort == "alles"); } catch { }
+        try { _lijst = await Repo.ZoekAsync(_zoek, ZoekPad(), maakdelen: _soort == "maak", 200, _groepIds, alleSoorten: _soort == "alles", alleenGewist: _alleenGewist); } catch { }
     }
 
     // ================================================================
@@ -2085,6 +2172,17 @@
 
         try { _kandidaten = await Repo.ZoekAsync(_onderdeelZoek, null, maakdelen: false, 25, alleSoorten: true); }      // maak- en koopdelen (wens Peter 8-12-2026)
         catch { _kandidaten = new(); }
+    }
+
+    private bool _stukImport;
+
+    /// <summary>Na Samenstelling importeren: de stuklijst opnieuw lezen. Negatief = halverwege misgegaan, venster blijft open.</summary>
+    private async Task StukImportKlaar(int aantal)
+    {
+        await HerlaadStuklijst();
+        if (aantal < 0) return;
+        _stukImport = false;
+        Toon(aantal == 1 ? "1 regel toegevoegd aan de samenstelling." : $"{aantal} regels toegevoegd aan de samenstelling.", false);
     }
 
     private async Task VoegOnderdeelToe(ArtikelRegel k)

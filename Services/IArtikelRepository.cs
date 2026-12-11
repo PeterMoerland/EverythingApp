@@ -18,7 +18,8 @@ public interface IArtikelRepository
     /// <param name="nieuwsteEerst">Aflopend op artikelnummer (laatst aangemaakt boven) in plaats van op code.</param>
     /// <param name="alleSoorten">Maakdelen en koopdelen samen; <paramref name="maakdelen"/> telt dan niet (wens gebruiker 30-11-2026).</param>
     Task<List<ArtikelRegel>> ZoekAsync(string? zoek, string? groepspad, bool maakdelen, int max,
-                                       IReadOnlyCollection<int>? groepIds = null, bool nieuwsteEerst = false, bool alleSoorten = false);
+                                       IReadOnlyCollection<int>? groepIds = null, bool nieuwsteEerst = false, bool alleSoorten = false,
+                                       bool alleenGewist = false);
 
     /// <summary>
     /// De artikelen met precies deze code (bestelregel, wens gebruiker 23-11-2026): de MDE-code, de fabrikantcode, het
@@ -101,6 +102,18 @@ public interface IArtikelRepository
     /// <summary>Alleen het artikelnummer van de leverancier in een leveranciersregel vervangen (omnummeren naar het nieuwe nummer van de leverancier).</summary>
     Task ZetLeveranciersnummerAsync(int artikelSupplierId, string artikelnummer);
     Task VerwijderLeverancierAsync(int artikelSupplierId);
+    /// <summary>Waar een artikel nog gebruikt wordt (bestelregels, voorraad, samenstellingen, offertes, materiaallijsten…),
+    /// met het aantal regels per plek. Voor de vraag bij het wissen (wens Peter 11-12-2026).</summary>
+    Task<List<(string Waar, int Aantal)>> ArtikelGebruikAsync(int artikelId);
+    /// <summary>Of de kolom Gewist er is (Artikelen_Gewist_MariaDB.sql); zonder kan er niet gewist worden.</summary>
+    Task<bool> GewistAanwezigAsync();
+    /// <summary>Wanneer en door wie een artikel gewist is; null = niet gewist.</summary>
+    Task<(DateTime Op, string Door)?> GewistAsync(int artikelId);
+    /// <summary>Een artikel de vlag "gewist" geven: het blijft staan met alles wat eraan hangt, maar komt niet meer voor
+    /// bij het zoeken en kiezen van artikelen. De artikelcode blijft bezet.</summary>
+    Task WisArtikelAsync(int artikelId, int? doorWerknemerId);
+    /// <summary>De vlag "gewist" weer weghalen.</summary>
+    Task HerstelArtikelAsync(int artikelId);
     /// <summary>Verpakkingseenheden (tabel VE): id en afkorting, bv. 2 = st.</summary>
     Task<List<Keuze>> VerpakkingseenhedenAsync();
     Task<ArtikelLaatstBesteld?> LaatstBesteldAsync(int artikelId);
@@ -157,7 +170,8 @@ public class GeenArtikelRepository : IArtikelRepository
     public bool Beschikbaar => false;
     public Task<List<ArtikelRegel>> ZoekOpCodeAsync(string code, int? leverancierId, int max, bool begin = false) => Task.FromResult(new List<ArtikelRegel>());
     public Task<List<ArtikelRegel>> ZoekAsync(string? zoek, string? groepspad, bool maakdelen, int max,
-                                              IReadOnlyCollection<int>? groepIds = null, bool nieuwsteEerst = false, bool alleSoorten = false)
+                                              IReadOnlyCollection<int>? groepIds = null, bool nieuwsteEerst = false, bool alleSoorten = false,
+                                              bool alleenGewist = false)
         => Task.FromResult(new List<ArtikelRegel>());
     public Task<Artikel?> GetAsync(int artikelId) => Task.FromResult<Artikel?>(null);
     public Task<List<ArtikelGroep>> GetGroepenAsync(int artikelId) => Task.FromResult(new List<ArtikelGroep>());
@@ -187,6 +201,11 @@ public class GeenArtikelRepository : IArtikelRepository
     public Task ZetLeveranciersprijsAsync(int artikelSupplierId, decimal prijsPerVe, decimal korting) => Task.CompletedTask;
     public Task ZetLeveranciersnummerAsync(int artikelSupplierId, string artikelnummer) => Task.CompletedTask;
     public Task VerwijderLeverancierAsync(int artikelSupplierId) => Task.CompletedTask;
+    public Task<List<(string Waar, int Aantal)>> ArtikelGebruikAsync(int artikelId) => Task.FromResult(new List<(string, int)>());
+    public Task<bool> GewistAanwezigAsync() => Task.FromResult(false);
+    public Task<(DateTime Op, string Door)?> GewistAsync(int artikelId) => Task.FromResult<(DateTime, string)?>(null);
+    public Task WisArtikelAsync(int artikelId, int? doorWerknemerId) => Task.CompletedTask;
+    public Task HerstelArtikelAsync(int artikelId) => Task.CompletedTask;
     public Task<List<Keuze>> VerpakkingseenhedenAsync() => Task.FromResult(new List<Keuze>());
     public Task<ArtikelLaatstBesteld?> LaatstBesteldAsync(int artikelId) => Task.FromResult<ArtikelLaatstBesteld?>(null);
     public Task LogPrijsAsync(int artikelId, decimal prijs, string opmerking, int prijsType, int? door) => Task.CompletedTask;
@@ -276,7 +295,8 @@ public class MySqlArtikelRepository : IArtikelRepository
     //  Zoeken
     // ============================================================
     public async Task<List<ArtikelRegel>> ZoekAsync(string? zoek, string? groepspad, bool maakdelen, int max,
-                                                    IReadOnlyCollection<int>? groepIds = null, bool nieuwsteEerst = false, bool alleSoorten = false)
+                                                    IReadOnlyCollection<int>? groepIds = null, bool nieuwsteEerst = false, bool alleSoorten = false,
+                                                    bool alleenGewist = false)
     {
         // '#4528' betekent: dít artikelnummer, verder niet zoeken.
         var kort = (zoek ?? "").Trim();
@@ -303,6 +323,10 @@ public class MySqlArtikelRepository : IArtikelRepository
         {
             int.TryParse(kort, out var alsNummer) && alsNummer > 0 ? $"({soort} OR a.`ArtikelID` = {alsNummer})" : soort,
         };
+
+        // gewiste artikelen doen niet mee, behalve als er juist om gevraagd wordt (11-12-2026)
+        if (await GewistAanwezigAsync()) delen.Add(alleenGewist ? "a.`Gewist` IS NOT NULL" : "a.`Gewist` IS NULL");
+        else if (alleenGewist) return new List<ArtikelRegel>();
 
         // Elk woord moet érgens voorkomen; samen dus een AND van OR's.
         for (var i = 0; i < woorden.Count; i++)
@@ -398,13 +422,15 @@ public class MySqlArtikelRepository : IArtikelRepository
         var c = (code ?? "").Trim();
         if (c.Length == 0) return lijst;
         var namen = await MerkNamenAsync();
+        var zonderGewist = await GewistAanwezigAsync();
 
         await using var cn = await OpenAsync();
         await using var cmd = new MySqlCommand(
             "SELECT a.`ArtikelID`, COALESCE(a.`ArtikelCodeMDE`, ''), COALESCE(a.`OmschrijvingNL`, ''), a.`BrandID` " +
             "  FROM `Artikelen` a " +
-            $" WHERE a.`ArtikelCodeMDE` {op} @c OR a.`ArtikelCodeFactory` {op} @c OR a.`ArtikelID` = @id " +
-            $"    OR EXISTS (SELECT 1 FROM `ArtikelSupplier` s WHERE s.`ArtikelID` = a.`ArtikelID` AND s.`ArtikelNummerSupplier` {op} @c) " +
+            $" WHERE (a.`ArtikelCodeMDE` {op} @c OR a.`ArtikelCodeFactory` {op} @c OR a.`ArtikelID` = @id " +
+            $"    OR EXISTS (SELECT 1 FROM `ArtikelSupplier` s WHERE s.`ArtikelID` = a.`ArtikelID` AND s.`ArtikelNummerSupplier` {op} @c)) " +
+            (zonderGewist ? " AND a.`Gewist` IS NULL " : "") +
             " ORDER BY EXISTS (SELECT 1 FROM `ArtikelSupplier` s2 WHERE s2.`ArtikelID` = a.`ArtikelID` AND s2.`SupplierID` = @l) DESC, " +
             "          a.`ArtikelID` DESC " +
             $" LIMIT {Math.Clamp(max, 1, 200)}", cn);
@@ -1147,6 +1173,115 @@ public class MySqlArtikelRepository : IArtikelRepository
         await using var cmd = new MySqlCommand("UPDATE `ArtikelSupplier` SET `ArtikelNummerSupplier` = @nr WHERE `ArtikelSupplierID` = @id", cn);
         cmd.Parameters.AddWithValue("@nr", nr);
         cmd.Parameters.AddWithValue("@id", artikelSupplierId);
+        await cmd.ExecuteNonQueryAsync();
+    }
+
+    // Plekken waar een artikel "gebruikt" is; de vraag bij het wissen noemt ze (11-12-2026).
+    // Een tabel of kolom die in deze database niet bestaat (een script dat nog niet gedraaid is) telt als niet gebruikt.
+    private static readonly (string Tabel, string Kolom, string Waar)[] ArtikelGebruik =
+    {
+        ("Orderitems", "MDE_ID", "bestelregels"), ("PakbonItem", "MDE_ID", "pakbonregels"),
+        ("OrderBatch", "Artikel_ID", "regels in de orderbatch"), ("OrderScan", "Artikel-ID", "orderscans"),
+        ("VoorraadMutaties", "ArtikelID", "voorraadmutaties"),
+        ("ProjectMaterials", "ArtikelID", "projectmaterialen"), ("ProjectMaterialsDelivered", "ArtikelID", "geleverde projectmaterialen"),
+        ("VerkoopOrderRegels", "ArtikelID", "verkooporderregels"), ("OfferteMateriaal", "MDEID", "offerteregels"),
+        ("MateriaalRegel", "ArtikelID", "regels op een materiaallijst"), ("MateriaalRegel", "HerkomstArtikelID", "regels op een materiaallijst (herkomst)"),
+        ("MateriaalImportRegel", "ArtikelID", "regels in een materiaalimport"), ("MateriaalImportRegel", "HerkomstArtikelID", "regels in een materiaalimport (herkomst)"),
+        ("MateriaalReservering", "ArtikelID", "reserveringen"), ("MateriaalDekking", "ArtikelID", "dekkingen van materiaal"),
+        ("ArtikelSamenstelling", "ArtikelID", "samenstellingen waar het in zit"), ("ArtikelSamenstelling", "ArtikelParentID", "onderdelen in de eigen samenstelling"),
+        ("Producten", "ArtikelID", "producten"), ("ProductNameExtra", "ArtikelID", "productnamen"),
+        ("ProductOpbouwOnderdelen", "ArtikelID", "onderdelen in een productopbouw"), ("ProductOpbouwStuklijstStand", "ArtikelID", "stuklijststanden van een productopbouw"),
+        ("OpbouwParts", "ArtikelID", "opbouwonderdelen"), ("OpbouwGereedschap", "ArtikelID", "opbouwgereedschap"),
+        ("KlantPrijsafspraken", "ArtikelID", "prijsafspraken met klanten"), ("Kabelconfiguraties", "ArtikelID", "kabelconfiguraties"),
+        ("InventorAssemblyTree", "ArtikelID", "regels in een Inventor-export"), ("InventorAssemblyExport", "ArtikelID", "Inventor-exports"),
+        ("InventorCollectParts", "MDE_ID", "regels in Collect Parts"), ("InventorProjectBOM_Items", "MDEid", "regels in een Inventor-projectstuklijst"),
+        ("SeeImportTags", "MDEid", "tags uit SEE Electrical"), ("SolarPrijsLog", "ArtikelID", "regels in het Solar-prijslogboek"),
+    };
+
+    public async Task<List<(string Waar, int Aantal)>> ArtikelGebruikAsync(int artikelId)
+    {
+        await using var cn = await OpenAsync();
+        return await ArtikelGebruikAsync(cn, null, artikelId);
+    }
+
+    private static async Task<List<(string Waar, int Aantal)>> ArtikelGebruikAsync(MySqlConnection cn, MySqlTransaction? tx, int artikelId)
+    {
+        var uit = new List<(string, int)>();
+        foreach (var (tabel, kolom, waar) in ArtikelGebruik)
+        {
+            try
+            {
+                await using var cmd = new MySqlCommand($"SELECT COUNT(*) FROM `{tabel}` WHERE `{kolom}` = @id", cn, tx);
+                cmd.Parameters.AddWithValue("@id", artikelId);
+                var n = Convert.ToInt32(await cmd.ExecuteScalarAsync());
+                if (n > 0) uit.Add((waar, n));
+            }
+            catch (MySqlException ex) when (ex.Number is 1146 or 1054) { }     // tabel of kolom bestaat hier niet
+        }
+        // voorraad of uitgeleend volgens het artikel zelf
+        await using (var cmd = new MySqlCommand(
+            "SELECT IFNULL(`AantalInVoorraad`,0), IFNULL(`AantalObjectenUitgeleend`,0) FROM `Artikelen` WHERE `ArtikelID` = @id", cn, tx))
+        {
+            cmd.Parameters.AddWithValue("@id", artikelId);
+            await using var rd = await cmd.ExecuteReaderAsync();
+            if (await rd.ReadAsync())
+            {
+                var voorraad = Convert.ToDecimal(rd.GetValue(0));
+                var uitgeleend = Convert.ToDecimal(rd.GetValue(1));
+                if (voorraad != 0) uit.Add(("stuks op voorraad", (int)Math.Ceiling(Math.Abs(voorraad))));
+                if (uitgeleend != 0) uit.Add(("stuks uitgeleend", (int)Math.Ceiling(Math.Abs(uitgeleend))));
+            }
+        }
+        return uit;
+    }
+
+    // De vlag "gewist" (Artikelen_Gewist_MariaDB.sql, 11-12-2026): een gewist artikel blijft in de database staan, met
+    // alles wat eraan hangt, maar komt niet meer voor bij het zoeken en kiezen van artikelen. Zonder de kolom werkt
+    // alles zoals voorheen en kan er niet gewist worden.
+    private bool? _gewistKolom;
+    public async Task<bool> GewistAanwezigAsync()
+    {
+        if (_gewistKolom is bool b) return b;
+        await using var cn = await OpenAsync();
+        await using var cmd = new MySqlCommand(
+            "SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'Artikelen' AND COLUMN_NAME = 'Gewist'", cn);
+        var er = Convert.ToInt32(await cmd.ExecuteScalarAsync()) > 0;
+        if (er) _gewistKolom = true;            // "nee" niet onthouden: het script kan intussen gedraaid zijn
+        return er;
+    }
+
+    public async Task<(DateTime Op, string Door)?> GewistAsync(int artikelId)
+    {
+        if (!await GewistAanwezigAsync()) return null;
+        await using var cn = await OpenAsync();
+        await using var cmd = new MySqlCommand(
+            "SELECT a.`Gewist`, COALESCE(w.`NaamVoluit`, '') FROM `Artikelen` a " +
+            "  LEFT JOIN `Werknemers` w ON w.`Werknemer-id` = a.`GewistDoor` WHERE a.`ArtikelID` = @id", cn);
+        cmd.Parameters.AddWithValue("@id", artikelId);
+        await using var r = await cmd.ExecuteReaderAsync();
+        if (!await r.ReadAsync() || r.IsDBNull(0)) return null;
+        return (r.GetDateTime(0), r.GetString(1));
+    }
+
+    public async Task WisArtikelAsync(int artikelId, int? doorWerknemerId)
+    {
+        if (!await GewistAanwezigAsync())
+            throw new InvalidOperationException("De kolom Gewist ontbreekt nog; draai eerst Artikelen_Gewist_MariaDB.sql.");
+        await using var cn = await OpenAsync();
+        await using var cmd = new MySqlCommand(
+            "UPDATE `Artikelen` SET `Gewist` = NOW(), `GewistDoor` = @door WHERE `ArtikelID` = @id AND `Gewist` IS NULL", cn);
+        cmd.Parameters.AddWithValue("@id", artikelId);
+        cmd.Parameters.AddWithValue("@door", (object?)doorWerknemerId ?? DBNull.Value);
+        await cmd.ExecuteNonQueryAsync();
+    }
+
+    public async Task HerstelArtikelAsync(int artikelId)
+    {
+        if (!await GewistAanwezigAsync()) return;
+        await using var cn = await OpenAsync();
+        await using var cmd = new MySqlCommand(
+            "UPDATE `Artikelen` SET `Gewist` = NULL, `GewistDoor` = NULL WHERE `ArtikelID` = @id", cn);
+        cmd.Parameters.AddWithValue("@id", artikelId);
         await cmd.ExecuteNonQueryAsync();
     }
 

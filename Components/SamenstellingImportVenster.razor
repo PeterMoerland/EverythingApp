@@ -1,0 +1,181 @@
+@* De samenstelling van een ander artikel overnemen in de samenstelling van dit artikel (wens Peter 11-12-2026).
+   Eerst het bronartikel zoeken, dan de regels aanvinken die mee moeten. De regels komen erbij als handregels;
+   wat er al staat verandert niet. *@
+@inject IArtikelRepository Artikelen
+
+@if (Open)
+{
+    <div class="cmdk-overlay" @onclick="Sluit">
+        <div class="fusion-kijker ec-venster si-venster" role="dialog" aria-modal="true" @onclick:stopPropagation="true">
+            <div class="fusion-kijker-kop">
+                <b>Samenstelling importeren</b>
+                <span style="flex:1"></span>
+                <button class="klein" @onclick="Sluit">✕</button>
+            </div>
+            <div class="fusion-kijker-inhoud">
+                @if (_bron is null)
+                {
+                    <p class="uitleg">Zoek het artikel waarvan je de samenstelling wilt overnemen.</p>
+                    <input class="artzoek-zoek" value="@_zoek" @onchange="Zoek" placeholder="Nummer, code of omschrijving, daarna Enter" />
+                    @if (_melding.Length > 0) { <div class="uitleg">@_melding</div> }
+                    @if (_kandidaten.Count > 0)
+                    {
+                        <table class="kiezer-tabel si-tabel">
+                            <thead><tr><th>MDE#</th><th>Code</th><th>Omschrijving</th><th>Merk</th></tr></thead>
+                            <tbody>
+                                @foreach (var k in _kandidaten)
+                                {
+                                    <tr @key="k.Id" class="si-kies" @onclick="() => Kies(k)">
+                                        <td><span class="ib-nr ib-nr-eigen">@k.Id</span></td><td>@k.Code</td><td>@k.Omschrijving</td><td>@k.Merk</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    }
+                }
+                else
+                {
+                    <div class="si-bron">
+                        <span>Uit <span class="ib-nr ib-nr-eigen">@_bron.Id</span> <b>@_bron.Code</b> @_bron.Omschrijving</span>
+                        <button class="klein" disabled="@_bezig" @onclick="AnderArtikel">Ander artikel…</button>
+                    </div>
+                    @if (_melding.Length > 0) { <div class="melding fout">@_melding</div> }
+                    @if (_regels.Count > 0)
+                    {
+                        <div class="si-balk">
+                            <button class="klein" @onclick="() => Vink(_ => true)">Alles</button>
+                            <button class="klein" @onclick="() => Vink(_ => false)">Niets</button>
+                            <button class="klein" title="Alleen wat nog niet in de samenstelling staat" @onclick="() => Vink(r => !r.StaatErAl)">Alleen nieuw</button>
+                            <span class="uitleg">@_regels.Count(r => r.Aan) van @_regels.Count gekozen</span>
+                            <span style="flex:1"></span>
+                            <label title="Elk aantal wordt hiermee vermenigvuldigd">Aantal keer <input class="si-keer r" type="number" min="1" step="1" @bind="_keer" /></label>
+                        </div>
+                        <div class="si-lijst">
+                            <table class="kiezer-tabel si-tabel">
+                                <thead><tr><th></th><th class="r">Aantal</th><th>MDE#</th><th>Partnumber</th><th>Omschrijving</th><th></th></tr></thead>
+                                <tbody>
+                                    @foreach (var r in _regels)
+                                    {
+                                        <tr @key="r.Regel.Id" class="@(r.Kan ? "" : "si-uit")">
+                                            <td><input type="checkbox" checked="@r.Aan" disabled="@(!r.Kan)" @onchange="e => r.Aan = e.Value is true" /></td>
+                                            <td class="r">@r.Regel.Aantal.ToString("0.###")</td>
+                                            <td><span class="ib-nr ib-nr-eigen">@r.Regel.ArtikelId</span></td>
+                                            <td>@r.Regel.Code</td>
+                                            <td>@r.Regel.Omschrijving</td>
+                                            <td class="uitleg">@(!r.Kan ? "dit artikel zelf" : r.StaatErAl ? "staat er al" : "")</td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    }
+                }
+            </div>
+            <div class="si-voet">
+                <button class="klein" disabled="@_bezig" @onclick="Sluit">Annuleren</button>
+                @if (_bron is not null)
+                {
+                    <button class="primair" disabled="@(_bezig || !_regels.Any(r => r.Aan))" @onclick="Importeer">
+                        @(_bezig ? "Bezig…" : $"Importeren ({_regels.Count(r => r.Aan)})")
+                    </button>
+                }
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public bool Open { get; set; }
+    /// <summary>Het artikel waar de regels in komen.</summary>
+    [Parameter] public int DoelId { get; set; }
+    /// <summary>De artikelen die al in de samenstelling van het doel staan.</summary>
+    [Parameter] public IReadOnlyCollection<int> AlAanwezig { get; set; } = Array.Empty<int>();
+    [Parameter] public EventCallback Sluiten { get; set; }
+    /// <summary>Na het importeren: het aantal toegevoegde regels.</summary>
+    [Parameter] public EventCallback<int> Klaar { get; set; }
+
+    private sealed class Keuze
+    {
+        public Samenstellingregel Regel = new();
+        public bool Aan, StaatErAl, Kan = true;
+    }
+
+    private string _zoek = "", _melding = "";
+    private List<ArtikelRegel> _kandidaten = new();
+    private ArtikelRegel? _bron;
+    private List<Keuze> _regels = new();
+    private int _keer = 1;
+    private bool _bezig, _wasOpen;
+
+    protected override void OnParametersSet()
+    {
+        // bij elk openen leeg beginnen
+        if (Open && !_wasOpen) { _zoek = ""; _melding = ""; _kandidaten = new(); _bron = null; _regels = new(); _keer = 1; }
+        _wasOpen = Open;
+    }
+
+    private async Task Zoek(ChangeEventArgs e)
+    {
+        _zoek = ((string?)e.Value ?? "").Trim();
+        _melding = "";
+        if (_zoek.Length < 2) { _kandidaten = new(); return; }
+        try
+        {
+            _kandidaten = (await Artikelen.ZoekAsync(_zoek, null, maakdelen: false, 50, alleSoorten: true)).Where(k => k.Id != DoelId).ToList();
+            if (_kandidaten.Count == 0) _melding = "Niets gevonden.";
+        }
+        catch (Exception ex) { _kandidaten = new(); _melding = "Zoeken mislukt: " + ex.Message; }
+    }
+
+    private async Task Kies(ArtikelRegel k)
+    {
+        _melding = "";
+        try
+        {
+            var regels = await Artikelen.GetSamenstellingAsync(k.Id);
+            _bron = k;
+            _regels = regels.Select(r => new Keuze
+            {
+                Regel = r,
+                Kan = r.ArtikelId != DoelId,                                   // een artikel kan niet in zichzelf zitten
+                StaatErAl = AlAanwezig.Contains(r.ArtikelId),
+                Aan = r.ArtikelId != DoelId && !AlAanwezig.Contains(r.ArtikelId),
+            }).ToList();
+            if (_regels.Count == 0) _melding = "Dit artikel heeft geen samenstelling.";
+        }
+        catch (Exception ex) { _melding = "Ophalen mislukt: " + ex.Message; }
+    }
+
+    private void AnderArtikel() { _bron = null; _regels = new(); _melding = ""; }
+
+    private void Vink(Func<Keuze, bool> aan) { foreach (var r in _regels) r.Aan = r.Kan && aan(r); }
+
+    private async Task Importeer()
+    {
+        if (_bezig || _bron is null) return;
+        _bezig = true;
+        var keer = Math.Max(1, _keer);
+        var gedaan = 0;
+        try
+        {
+            foreach (var r in _regels.Where(x => x.Aan && x.Kan))
+            {
+                await Artikelen.BewaarSamenstellingregelAsync(DoelId, new Samenstellingregel
+                {
+                    ArtikelId = r.Regel.ArtikelId, Aantal = r.Regel.Aantal * keer, Opmerking = r.Regel.Opmerking,
+                });
+                r.Aan = false; r.StaatErAl = true;          // bij een fout halverwege komt wat al gedaan is niet nog eens
+                gedaan++;
+            }
+            await Klaar.InvokeAsync(gedaan);
+        }
+        catch (Exception ex)
+        {
+            _melding = $"Importeren mislukt na {gedaan} regels: " + ex.GetBaseException().Message;
+            if (gedaan > 0) await Klaar.InvokeAsync(-gedaan);     // negatief: wel herladen, venster blijft open
+        }
+        finally { _bezig = false; }
+    }
+
+    private Task Sluit() => _bezig ? Task.CompletedTask : Sluiten.InvokeAsync();
+}
