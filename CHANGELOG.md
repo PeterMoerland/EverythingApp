@@ -8,6 +8,8 @@ Opbouw van een regel: `- **Onderdeel** — Nieuw/Verbeterd/Opgelost: wat er vera
 ## 14-12-2026
 
 - **See Electrical** — Verbeterd: het overzicht van de componenten en de stuklijst komt nu alleen uit de schema's; wat alleen op een kastblad (paneelbouw) staat telt niet meer mee, zodat onderdelen niet dubbel geteld worden. Met het vinkje "Kastbladen meetellen" komen ze er weer bij (verzoek van Menno).
+- **Datumvelden** — Nieuw: in elk datumveld staat een kalenderknopje; een klik opent de kalender om een dag te kiezen. Typen kan nog steeds (verzoek van Marc de Kock, voor de gewenste leverdatum bij Bestellingen).
+- **Planning** — Nieuw: de bedrijfsvakantie staat als een lichtrode band over alle rijen: standaard week 30 t/m 33 en 25 december t/m 1 januari. Bij Beheer ▸ Bedrijfsvakantie zijn de periodes per jaar aan te passen (verzoek van Freek).
 - **Activity board** — Nieuw: een activiteit kan ook extern toegewezen worden, bijvoorbeeld aan de klant die het punt oppakt. Bij Extern vul je met één klik de klant van het board in, of typ je zelf een naam (leverancier, contactpersoon). Het staat als label op het kaartje, je kunt erop filteren en het gaat mee naar Excel (verzoek van Leon).
 - **Berichten** — Verbeterd: de knop "Alles gelezen" staat nu bovenaan in het berichtenvenster, met het aantal ongelezen erbij (verzoek van Edwin).
 - **Bestellingen** — Opgelost: ingeleende collega's stonden niet in de keuzelijst "Besteld door" en konden zichzelf dus niet kiezen; ze staan er nu bij (melding van Marc de Kock).

@@ -4769,6 +4769,25 @@ Commit `9fc03f1`. `Components/Pages/SeeElectrical.razor` (`/tools/see-electrical
   (geen keuze in het venster); de plek blijft geschreven als "=A1 +K1". Wie de kastdelen (wartels, eindsteunen) op de
   lijst wil, voegt ze met de hand toe. Getest in de browser met het proefbestand (upload gescript); niet door Menno.
 
+## Planning: bedrijfsvakantie als lichtrode band (14-12-2026, punt van Freek; per jaar in beheer op wens van Peter)
+
+- `Services/Bedrijfsvakantie.cs` (singleton): `Standaard(jaar)` = week 30 t/m 33 (maandag t/m zondag, ISO-weken) en
+  25 december t/m 1 januari; `JaarAsync(jaar)` geeft de eigen periodes van dat jaar of anders de standaard;
+  `TussenAsync(van, tot)` voor de Planning; `BewaarAsync(jaar, lijst)` vervangt het jaar (lege lijst = terug naar de
+  standaard). Een periode hoort bij het jaar waarin hij begint. De hele tabel wordt in één keer gelezen en onthouden
+  tot er iets bewaard wordt. Met `Planbord:Geheugen` blijft alles in het geheugen.
+- Tabel `Bedrijfsvakanties` (`Bedrijfsvakantie_MariaDB.sql`, **nog niet gedraaid**). Zonder de tabel geldt overal de
+  standaard en staat het beheerscherm op alleen-lezen met de naam van het script.
+- `Components/Pages/BedrijfsvakantieBeheer.razor` (`/beheer/bedrijfsvakantie`, Beheer ▸ Instellingen): jaar kiezen,
+  periodes (naam, eerste en laatste dag), + Periode, Standaard terugzetten, Opslaan. Geen recht nodig (zoals de andere
+  tabellen in Beheer).
+- Planning: `VakantieBanden()` in `PlanbordPagina.razor` tekent per periode een `<i class="plb-vakantie">` in de kop
+  (met wolkje) en in elke rij, achter de balken; zonder weekenden in beeld tellen alleen de werkdagen. Een wijziging
+  in beheer komt via `Bedrijfsvakantie.Gewijzigd` meteen in open planningen.
+- Niet gedaan: de vakantie telt niet mee bij het schuiven van balken en staat niet in Verlof of de werkdagentelling.
+- Getest in geheugenmodus: standaard 2026 (20-7 t/m 16-8 en 25-12 t/m 1-1), een periode aangepast en bewaard, band in
+  de planning op de goede plek (6 werkdagen van 130). Niet tegen de echte database.
+
 ## Activity board: extern toewijzen (14-12-2026, wens Leon; keuze Peter: klant + vrije naam)
 
 Een activiteit kan naast de toegewezen werknemers ook **extern** toegewezen worden (de klant pakt het punt op).

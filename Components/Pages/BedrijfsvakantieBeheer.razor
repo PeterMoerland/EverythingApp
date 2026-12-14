@@ -1,0 +1,129 @@
+@page "/beheer/bedrijfsvakantie"
+@inject Bedrijfsvakantie Vakantie
+
+@* Beheer ▸ Bedrijfsvakantie (punt van Freek 14-12-2026, per jaar op wens van Peter): de vakantieperiodes van het bedrijf
+   die in de Planning als een lichtrode band staan. Per jaar; niets ingevuld = de standaard (week 30 t/m 33 en
+   25 december t/m 1 januari). *@
+
+<PageTitle>Bedrijfsvakantie — MDE</PageTitle>
+
+<div class="page">
+    <header class="topbar">
+        <h1>🏖 Bedrijfsvakantie</h1>
+        <div class="btngroup">
+            <button class="klein" title="Een jaar terug" @onclick="() => NaarJaar(_jaar - 1)">◀</button>
+            <b class="bv-jaar">@_jaar</b>
+            <button class="klein" title="Een jaar verder" @onclick="() => NaarJaar(_jaar + 1)">▶</button>
+        </div>
+    </header>
+
+    <p class="uitleg">
+        De vaste vakantieperiodes van het bedrijf. In de Planning staan ze als een lichtrode band over alle rijen.
+        Is er voor een jaar niets ingevuld, dan geldt de standaard: week 30 t/m 33 en 25 december t/m 1 januari.
+        Een periode hoort bij het jaar waarin hij begint.
+    </p>
+
+    @if (_melding is not null)
+    {
+        <div class="melding @(_fout ? "fout" : "ok")" style="position:static;max-width:none" @onclick="() => _melding = null">@_melding</div>
+    }
+    @if (!_aanwezig)
+    {
+        <div class="kiezer-info">Eigen periodes bewaren kan na het uitvoeren van <code>Bedrijfsvakantie_MariaDB.sql</code>. Tot die tijd geldt voor elk jaar de standaard hieronder.</div>
+    }
+
+    <div class="uitleg"><b>@_jaar</b>: @(_eigen ? "eigen periodes" : "de standaard (nog niets ingevuld)")@(_gewijzigd ? " · nog niet bewaard" : "")</div>
+    <table class="kiezer-tabel bv-tabel">
+        <thead><tr><th>Naam</th><th>Eerste dag</th><th>Laatste dag</th><th>Weken</th><th></th></tr></thead>
+        <tbody>
+            @foreach (var p in _regels)
+            {
+                var regel = p;
+                <tr @key="regel">
+                    <td><input value="@regel.Naam" maxlength="60" disabled="@(!_aanwezig)" @onchange="e => { regel.Naam = (string?)e.Value ?? string.Empty; _gewijzigd = true; }" /></td>
+                    <td><input type="date" value="@regel.Van.ToString("yyyy-MM-dd")" disabled="@(!_aanwezig)" @onchange="e => Datum(regel, e, true)" /></td>
+                    <td><input type="date" value="@regel.Tot.ToString("yyyy-MM-dd")" disabled="@(!_aanwezig)" @onchange="e => Datum(regel, e, false)" /></td>
+                    <td>@Weken(regel)</td>
+                    <td><button class="klein rood" title="Deze periode weghalen" disabled="@(!_aanwezig)" @onclick="() => { _regels.Remove(regel); _gewijzigd = true; }">✕</button></td>
+                </tr>
+            }
+        </tbody>
+    </table>
+    @if (_aanwezig)
+    {
+        <div class="btngroup" style="margin-top:.6rem">
+            <button class="klein" @onclick="Erbij">+ Periode</button>
+            <button class="klein" title="De standaard voor dit jaar terugzetten: week 30 t/m 33 en 25 december t/m 1 januari" disabled="@(!_eigen && !_gewijzigd)" @onclick="NaarStandaard">Standaard terugzetten</button>
+            <button class="primair" disabled="@(!_gewijzigd || _bezig)" @onclick="Bewaar">Opslaan</button>
+        </div>
+    }
+</div>
+
+@code {
+    private sealed class Regel { public string Naam = ""; public DateTime Van, Tot; }
+
+    private int _jaar = DateTime.Today.Year;
+    private List<Regel> _regels = new();
+    private bool _eigen, _aanwezig, _gewijzigd, _bezig, _fout, _naarStandaard;
+    private string? _melding;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _aanwezig = await Vakantie.AanwezigAsync();
+        await Laad();
+    }
+
+    private async Task Laad()
+    {
+        var (periodes, eigen) = await Vakantie.JaarAsync(_jaar);
+        _regels = periodes.Select(p => new Regel { Naam = p.Naam, Van = p.Van, Tot = p.Tot }).ToList();
+        _eigen = eigen; _gewijzigd = false; _naarStandaard = false;
+    }
+
+    private async Task NaarJaar(int jaar)
+    {
+        if (jaar < 2000 || jaar > 2100) return;
+        _jaar = jaar; _melding = null;
+        await Laad();
+    }
+
+    private void Datum(Regel r, ChangeEventArgs e, bool van)
+    {
+        if (!DateTime.TryParse((string?)e.Value, out var d)) return;
+        if (van) { r.Van = d.Date; if (r.Tot < r.Van) r.Tot = r.Van; } else r.Tot = d.Date;
+        _gewijzigd = true; _naarStandaard = false;
+    }
+
+    private static string Weken(Regel r)
+        => r.Tot < r.Van ? "" : $"week {System.Globalization.ISOWeek.GetWeekOfYear(r.Van)}" +
+           (System.Globalization.ISOWeek.GetWeekOfYear(r.Tot) != System.Globalization.ISOWeek.GetWeekOfYear(r.Van) ? $" t/m {System.Globalization.ISOWeek.GetWeekOfYear(r.Tot)}" : "") +
+           $" · {(r.Tot - r.Van).Days + 1} dagen";
+
+    private void Erbij()
+    {
+        var begin = _regels.Count > 0 ? _regels.Max(r => r.Tot).AddDays(1) : new DateTime(_jaar, 1, 1);
+        if (begin.Year != _jaar) begin = new DateTime(_jaar, 12, 31);
+        _regels.Add(new Regel { Naam = "Vakantie", Van = begin, Tot = begin });
+        _gewijzigd = true; _naarStandaard = false;
+    }
+
+    private void NaarStandaard()
+    {
+        _regels = Bedrijfsvakantie.Standaard(_jaar).Select(p => new Regel { Naam = p.Naam, Van = p.Van, Tot = p.Tot }).ToList();
+        _gewijzigd = true; _naarStandaard = true;
+    }
+
+    private async Task Bewaar()
+    {
+        _bezig = true; _melding = null;
+        try
+        {
+            // "Standaard terugzetten" bewaart niets voor dit jaar, zodat het de standaard blijft volgen
+            await Vakantie.BewaarAsync(_jaar, _naarStandaard ? Array.Empty<Vakantieperiode>() : _regels.Select(r => new Vakantieperiode(r.Naam, r.Van, r.Tot)).ToList());
+            await Laad();
+            _fout = false; _melding = $"De periodes van {_jaar} zijn bewaard.";
+        }
+        catch (Exception ex) { _fout = true; _melding = ex.Message; }
+        finally { _bezig = false; }
+    }
+}

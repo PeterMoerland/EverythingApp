@@ -330,6 +330,8 @@ public static class Menu
                 new MenuItem("Algemene instellingen", "/beheer/instellingen", Icoon: "settings"),
                 // alle kostprijzen naar de hoogste leveranciersprijs, met overzicht (wens Peter 8-12-2026)
                 new MenuItem("Prijzen bijwerken", "/beheer/prijzen", "Directie", Icoon: "euro"),
+                // de vakantieperiodes van het bedrijf per jaar: lichtrode band in de Planning (punt van Freek 14-12-2026)
+                new MenuItem("Bedrijfsvakantie", "/beheer/bedrijfsvakantie", Icoon: "tree-palm"),
                 new MenuItem("Labelprinter (deze pc)", "/beheer/labelprinter", Icoon: "printer"),
                 // gesproken meldingen op de Sonos-speakers: nu (PA) en op vaste tijden (wens gebruiker 13-11-2026)
                 new MenuItem("Omroep (Sonos)", "/beheer/omroep", Icoon: "bell-ring")),

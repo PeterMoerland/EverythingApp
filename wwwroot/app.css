@@ -926,6 +926,12 @@ html[data-thema="donker"] .solar-tabel tr.solar-goedkoper .solar-verschil { colo
 html[data-thema="donker"] .wn-api-waarde { background: #1b1f25; border-color: #333a44; }
 html[data-thema="donker"] .wn-api-naam { color: #a9b1bc; }
 .datumveld { width: 7.5rem; text-align: center; font-variant-numeric: tabular-nums; }
+/* het kalenderknopje in het datumveld (punt van Marc de Kock 14-12-2026); het echte datumveld is onzichtbaar en dient alleen voor de kalender */
+.datumwrap { position: relative; display: inline-flex; align-items: center; gap: 2px; vertical-align: middle; max-width: 100%; }
+.datumwrap .datumkiezer { position: absolute; left: 0; bottom: 0; width: 1px; height: 1px; padding: 0; border: 0; opacity: 0; pointer-events: none; }
+.datumwrap .datumknop { flex: none; padding: 0 2px; border: 0; background: transparent; cursor: pointer; font-size: .85em; line-height: 1; opacity: .65; min-height: 0; }
+.datumwrap .datumknop:hover { opacity: 1; }
+@media print { .datumwrap .datumknop { display: none; } }
 
 /* ===== documenten bij een gebeurtenis ===== */
 .docs { margin: .4rem 0 .2rem; padding: .5rem .6rem; background: #f7f9fc;
@@ -5048,6 +5054,9 @@ html[data-thema="donker"] .plb-wie .plb-geen-wn { color: #f0a04b; }
 /* het raster: de weeklijn zoals altijd, met daaronder een lichtere lijn per dag */
 .plb-bord { --plb-raster: linear-gradient(to right, var(--plb-weeklijn) 1.5px, transparent 1.5px), linear-gradient(to right, var(--plb-daglijn) 1px, transparent 1px);
             --plb-rastermaat: calc(100% / var(--plb-weken)) 100%, calc(100% / (var(--plb-weken) * var(--plb-dpw, 7))) 100%; }
+.bv-jaar { font-size: 1.15rem; min-width: 3.2rem; text-align: center; align-self: center; }
+.bv-tabel { max-width: 46rem; margin-top: .4rem; }
+.bv-tabel input:not([type=date]) { width: 100%; }
 .plb-weken span { flex: 1 1 0; min-width: 0; text-align: center; overflow: hidden; border-left: 1px solid var(--plb-lijn); }
 .plb-weken span:first-child { border-left: none; }
 .plb-balkje { position: absolute; top: 3px; bottom: 3px; border-radius: 4px; color: #fff; font-size: 10.5px; line-height: 16px; padding: 0 4px; box-sizing: border-box;
@@ -5079,6 +5088,12 @@ html[data-thema="donker"] .plb-samen { background: #727c8a; }
 .plb-tussen { height: 5px; margin: -3px 0 -2px; position: relative; z-index: 2; }
 .plb-tussen.sleepdoel { background: var(--accent); }
 .plb-samen, .plb-vandaag { pointer-events: none; }
+/* de bedrijfsvakantie: een lichtrode gloed over de hele hoogte, achter de balken (punt van Freek 14-12-2026) */
+.plb-vakantie { position: absolute; top: 0; bottom: 0; z-index: 0; pointer-events: none;
+    background: linear-gradient(to right, rgba(237, 28, 36, .05), rgba(237, 28, 36, .13) 12%, rgba(237, 28, 36, .13) 88%, rgba(237, 28, 36, .05)); }
+.plb-kop .plb-vakantie { pointer-events: auto; background: rgba(237, 28, 36, .16); }
+html[data-thema="donker"] .plb-vakantie { background: linear-gradient(to right, rgba(255, 90, 95, .06), rgba(255, 90, 95, .17) 12%, rgba(255, 90, 95, .17) 88%, rgba(255, 90, 95, .06)); }
+html[data-thema="donker"] .plb-kop .plb-vakantie { background: rgba(255, 90, 95, .22); }
 .plb-soorten { display: flex; flex-wrap: wrap; gap: 6px; }
 .plb-soorten button { display: inline-flex; align-items: center; gap: 6px; border: 1px solid #c9d1d9; border-radius: 6px; background: none; color: inherit; padding: 3px 9px; font: inherit; font-size: 13px; cursor: pointer; }
 .plb-soorten button.gekozen { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); font-weight: 600; }

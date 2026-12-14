@@ -1,13 +1,24 @@
 @* Datumveld in Nederlandse notatie (dd-mm-jjjj), onafhankelijk van de browsertaal.
-   Typen mag kort: 1-2 · 1-2-26 · 01022026 *@
+   Typen mag kort: 1-2 · 1-2-26 · 01022026
+   Met een knopje voor de kalender van de browser (punt van Marc de Kock, 14-12-2026): het knopje opent een verborgen
+   datumveld (showPicker); wat daar gekozen wordt komt in het tekstveld. Typen blijft werken zoals het was. *@
 
-<input class="datumveld @Klasse" inputmode="numeric" maxlength="10" placeholder="dd-mm-jjjj"
-       value="@DatumHulp.Tekst(Waarde)" @onchange="Gewijzigd" title="dd-mm-jjjj" />
+<span class="datumwrap">
+    <input class="datumveld @Klasse" inputmode="numeric" maxlength="10" placeholder="dd-mm-jjjj"
+           value="@DatumHulp.Tekst(Waarde)" @onchange="Gewijzigd" title="dd-mm-jjjj" />
+    <input type="date" class="datumkiezer" tabindex="-1" aria-hidden="true" value="@(Waarde?.ToString("yyyy-MM-dd") ?? "")" @onchange="Gekozen" />
+    <button type="button" class="datumknop" tabindex="-1" title="Kalender openen" aria-label="Kalender openen"
+            onclick="var k = this.previousElementSibling; try { k.showPicker(); } catch (e) { k.focus(); k.click(); }">📅</button>
+</span>
 
 @code {
     [Parameter] public DateOnly? Waarde { get; set; }
     [Parameter] public EventCallback<DateOnly?> WaardeChanged { get; set; }
     [Parameter] public string? Klasse { get; set; }
+
+    /// <summary>Een dag gekozen in de kalender; leeggemaakt in de kalender = het veld leeg.</summary>
+    private async Task Gekozen(ChangeEventArgs e)
+        => await WaardeChanged.InvokeAsync(DateOnly.TryParseExact((string?)e.Value, "yyyy-MM-dd", out var d) ? d : null);
 
     private async Task Gewijzigd(ChangeEventArgs e)
     {

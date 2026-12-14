@@ -337,6 +337,7 @@ builder.Services.AddSingleton<ClaudeShares>();      // Tools ▸ Claude Shares: 
 builder.Services.AddSingleton<Wiki>();              // Wiki: ruimtes met artikelen in markdown, versies, bijlagen in de filestore
 builder.Services.AddSingleton<InventorSamenstellingen>();   // de artikeldatabase bijwerken met een export uit Inventor (30-11-2026)
 builder.Services.AddSingleton<InventorBoom>();      // Artikelen ▸ Inventor-boom: de export uit Inventor bekijken (InventorAssemblyTree)
+builder.Services.AddSingleton<Bedrijfsvakantie>();   // vakantieperiodes van het bedrijf: lichtrode band in de Planning (Beheer ▸ Bedrijfsvakantie)
 builder.Services.AddSingleton<Planbord>();          // Planning: groepen en activiteiten op een tijdbalk (uit Tom's Planner)
 builder.Services.AddSingleton<SeeElectricalLezer>();   // Tools > See Electrical: een .sep-bestand lezen (Access-driver nodig)
 builder.Services.AddSingleton<Kerstman>();    // de verstopte kerstman (1 december t/m 1 januari): wie hem vandaag gevonden heeft

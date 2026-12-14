@@ -3,6 +3,7 @@
 @using System.Globalization
 @implements IDisposable
 @inject Planbord Bord
+@inject Bedrijfsvakantie Vakantie
 @inject IProjectRepository Projecten
 @inject IRelatieRepository Relaties
 @inject IUrenRepository Uren
@@ -161,6 +162,7 @@
                     <div class="plb-naam">Activiteit</div>
                     <div class="plb-wie">Wie</div>
                     <div class="plb-tijd" title="Sleep naar links of rechts om door de tijd te schuiven; draai aan het muiswiel om meer of minder weken te zien">
+                        @foreach (var v in VakantieBanden()) { <i class="plb-vakantie" style="@v.Stijl" title="@v.Tip"></i> }
                         <div class="plb-maanden">
                             @foreach (var (naam, breedte) in Maanden()) { <span style="@($"width:{Pct(breedte, dagen)}")" title="@naam">@naam</span> }
                         </div>
@@ -193,6 +195,7 @@
                 {
                     <p class="uitleg plb-leeg">@(_wieFilter.Length > 0 && !Zoekt ? "Voor deze persoon staat er niets" : "Niets gevonden")@(_ookVoorbij ? "." : "; zet \"ook wat voorbij is\" aan om ook oude groepen te doorzoeken.")</p>
                 }
+                @{ var vakantieBanden = VakantieBanden(); }
                 @foreach (var (r, diepte) in zichtbaar)
                 {
                     var groep = _kinderen.ContainsKey(r.Id);
@@ -238,6 +241,8 @@
                             }
                         </div>
                         <div class="plb-tijd" @ondblclick="e => NieuwOpPlek(r, e)" title="@(MagPlannen ? "Dubbelklik voor een nieuwe balk; rechtermuisknop voor meer" : null)">
+                            @* de bedrijfsvakantie: een lichtrode band over alle rijen (punt van Freek 14-12-2026) *@
+                            @foreach (var v in vakantieBanden) { <i class="plb-vakantie" style="@v.Stijl"></i> }
                             @if (VandaagPct() is { } vp) { <i class="plb-vandaag" style="@($"left:{vp}")"></i> }
                             @if (groep && !open)
                             {
@@ -1254,6 +1259,34 @@
         return Kol((t.Date - _van).TotalDays + deel);
     }
 
+    // ---- bedrijfsvakantie (punt van Freek 14-12-2026; periodes per jaar bij Beheer ▸ Bedrijfsvakantie) ----
+    private List<Vakantieperiode> _vakanties = new();
+
+    private async Task LaadVakanties()
+    {
+        // ruim om vandaag heen, zodat schuiven door de tijd niets hoeft op te halen
+        try { _vakanties = await Vakantie.TussenAsync(DateTime.Today.AddYears(-15), DateTime.Today.AddYears(15)); }
+        catch { _vakanties = new(); }
+    }
+
+    private void BijVakantie() => _ = InvokeAsync(async () => { try { await LaadVakanties(); StateHasChanged(); } catch { } });
+
+    /// <summary>De vakantieperiodes die in het tijdvak vallen, als plek en breedte op de tijdbalk.</summary>
+    private List<(string Stijl, string Tip)> VakantieBanden()
+    {
+        var uit = new List<(string, string)>();
+        foreach (var v in _vakanties)
+        {
+            if (v.Tot < _van || v.Van >= Tot) continue;
+            var a = Kol(Math.Max(0, (v.Van - _van).TotalDays));
+            var b = Kol(Math.Min(_weken * 7, (v.Tot.AddDays(1) - _van).TotalDays));
+            if (b <= a) continue;                                  // valt helemaal in een verborgen weekend
+            uit.Add(($"left:{Pct(a, Kolommen)};width:{Pct(b - a, Kolommen)}",
+                     $"{(v.Naam.Length > 0 ? v.Naam : "Bedrijfsvakantie")}: {v.Van.ToString("d MMMM", Nl)} t/m {v.Tot.ToString("d MMMM yyyy", Nl)}"));
+        }
+        return uit;
+    }
+
     private string? VandaagPct()
     {
         var p = (DateTime.Today - _van).TotalDays + 0.5;
@@ -1576,6 +1609,9 @@
         if (eerste)
         {
             Bord.Gewijzigd += BijWijziging;
+            Vakantie.Gewijzigd += BijVakantie;
+            await LaadVakanties();
+            StateHasChanged();
             // het slepen van balken doet de browser (mdePlan in App.razor); hij meldt hier alleen de uitkomst
             try { _ref = DotNetObjectReference.Create(this); await JS.InvokeVoidAsync("mdePlan.koppel", _ref); } catch { }
             try { await JS.InvokeVoidAsync("mdeUndo.aan", _ref); } catch { }      // Ctrl+Z = OngedaanMaken
@@ -2176,6 +2212,7 @@
     public void Dispose()
     {
         Bord.Gewijzigd -= BijWijziging;
+        Vakantie.Gewijzigd -= BijVakantie;
         JS.Probeer("mdePlan.los");
         JS.Probeer("mdeUndo.uit");
         _ref?.Dispose();
