@@ -1,14 +1,14 @@
 @* Datumveld in Nederlandse notatie (dd-mm-jjjj), onafhankelijk van de browsertaal.
    Typen mag kort: 1-2 · 1-2-26 · 01022026
-   Met een knopje voor de kalender van de browser (punt van Marc de Kock, 14-12-2026): het knopje opent een verborgen
-   datumveld (showPicker); wat daar gekozen wordt komt in het tekstveld. Typen blijft werken zoals het was. *@
+   Met een knopje voor de kalender (punt van Marc de Kock, 14-12-2026): de eigen kalender van de app met weeknummers
+   (wwwroot/kalender.js). Wat daar gekozen wordt komt via een verborgen veld terug. Typen blijft werken zoals het was. *@
 
 <span class="datumwrap">
     <input class="datumveld @Klasse" inputmode="numeric" maxlength="10" placeholder="dd-mm-jjjj"
            value="@DatumHulp.Tekst(Waarde)" @onchange="Gewijzigd" title="dd-mm-jjjj" />
-    <input type="date" class="datumkiezer" tabindex="-1" aria-hidden="true" value="@(Waarde?.ToString("yyyy-MM-dd") ?? "")" @onchange="Gekozen" />
-    <button type="button" class="datumknop" tabindex="-1" title="Kalender openen" aria-label="Kalender openen"
-            onclick="var k = this.previousElementSibling; try { k.showPicker(); } catch (e) { k.focus(); k.click(); }">📅</button>
+    <input type="hidden" class="datumkiezer" value="@(Waarde?.ToString("yyyy-MM-dd") ?? "")" @onchange="Gekozen" />
+    <button type="button" class="datumknop" tabindex="-1" title="Kalender openen (met weeknummers)" aria-label="Kalender openen"
+            onclick="var k = this.previousElementSibling; mdeKalender.open(this, k.value, function (w) { k.value = w; k.dispatchEvent(new Event('change', { bubbles: true })); });">📅</button>
 </span>
 
 @code {

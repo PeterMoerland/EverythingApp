@@ -4769,6 +4769,32 @@ Commit `9fc03f1`. `Components/Pages/SeeElectrical.razor` (`/tools/see-electrical
   (geen keuze in het venster); de plek blijft geschreven als "=A1 +K1". Wie de kastdelen (wartels, eindsteunen) op de
   lijst wil, voegt ze met de hand toe. Getest in de browser met het proefbestand (upload gescript); niet door Menno.
 
+## Kalender met weeknummers voor alle datumvelden (14-12-2026, punt van Marc de Kock; weeknummers wens Peter)
+
+`wwwroot/kalender.js` (`window.mdeKalender`, scripttag in `App.razor`), opmaak `.mde-kalender` / `.mk-*` in app.css.
+De kalender van de browser kan geen weeknummers tonen, vandaar een eigen pop-up: maand met maandag als eerste dag,
+links de kolom **wk** (klik = de maandag van die week), vandaag met een rode rand, gekozen dag blauw, knoppen Vandaag
+en Leegmaken. Toetsen: pijltjes, PageUp/PageDown, Home/End, Enter, Esc. Sluit bij een klik ernaast, schuiven of
+een ander venster. Geen schaduw (huisstijl).
+- `Components/NlDatum.razor` (het gedeelde veld dd-mm-jjjj): knopje 📅 naast het veld roept `mdeKalender.open` aan; de
+  keuze komt via een verborgen veld (`.datumkiezer`, `@onchange="Gekozen"`) terug.
+- Gewone `<input type="date">` (30 stuks in 19 schermen, o.a. Activity board): **niet per scherm omgezet maar in één
+  keer**. app.css verbergt het kalenderteken van de browser en zet een eigen teken rechts in het veld; kalender.js
+  vangt een klik op de rechter 26 pixels en F4 / Alt+pijl-omlaag, en zet de keuze in het veld met een `input`- en
+  `change`-gebeurtenis (Blazor ziet hem). `min` en `max` worden gevolgd; `required` = geen Leegmaken. Een veld (of
+  iets erboven) met `data-geen-kalender` houdt de kalender van de browser.
+- Getest: Beheer ▸ Bedrijfsvakantie (echte klik op het teken, week 28 gekozen: veld 6-7-2026 en de regel rekent
+  mee; F4, pijltjes, PageDown, Esc; focus terug in het veld), Bestellingen ▸ Opties (alleen geopend, licht en donker).
+  ISO-weken nagerekend (2026 heeft week 53; 30-12-2024 = week 1). Niet bekeken: de andere schermen, in een pop-up
+  onderaan het scherm, en Firefox (daar blijft het teken van de browser staan).
+
+## Bestellingen: "Besteld door" onthouden (14-12-2026, wens Peter)
+
+Het filter wordt per browser onthouden (`mdeOpslag`, sleutel `best-besteld-door`) en teruggezet zodra de lijsten en de
+opslag er allebei zijn (`PasBesteldDoorToe`). Niet als het scherm op een bestelling opent (`?order=`, `?jlc=`). ✕ bij
+het zoekvak wist het filter en dus ook wat onthouden is. Getest lokaal (alleen lezen): Marc de Kock gekozen, scherm
+opnieuw geopend, filter staat er weer; op "iedereen" gezet is het vergeten.
+
 ## Planning: bedrijfsvakantie als lichtrode band (14-12-2026, punt van Freek; per jaar in beheer op wens van Peter)
 
 - `Services/Bedrijfsvakantie.cs` (singleton): `Standaard(jaar)` = week 30 t/m 33 (maandag t/m zondag, ISO-weken) en

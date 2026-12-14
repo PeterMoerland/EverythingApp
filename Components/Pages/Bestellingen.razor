@@ -1109,6 +1109,8 @@
             catch { }
 
             await Laad();
+            _lijstenKlaar = true;
+            await PasBesteldDoorToe();
             await TelBevestigingen();
             if (OrderParam is int teOpenen) await OpenOrder(teOpenen);
             else if (!string.IsNullOrWhiteSpace(JlcParam)) await OpenVoorJlc(JlcParam.Trim());
@@ -1136,6 +1138,36 @@
             if (await JS.InvokeAsync<string?>("mdeOpslag.lees", "best-klantproject") == "ja") { _toonKlantProject = true; StateHasChanged(); }
         }
         catch { }
+        // het filter "Besteld door" van de vorige keer (wens Peter 14-12-2026), onthouden per pc. Niet als het scherm
+        // op een bepaalde bestelling geopend wordt (link, melding): dan zou die in een gefilterde lijst kunnen ontbreken.
+        try
+        {
+            if (int.TryParse(await JS.InvokeAsync<string?>("mdeOpslag.lees", "best-besteld-door"), out var wie)) _onthoudenBesteldDoor = wie;
+        }
+        catch { }
+        _opslagGelezen = true;
+        await PasBesteldDoorToe();
+    }
+
+    // de browser (wat er onthouden is) en de lijsten (wie er te kiezen is) komen los van elkaar binnen: toepassen
+    // zodra beide er zijn, één keer
+    private bool _lijstenKlaar, _opslagGelezen, _besteldDoorToegepast;
+    private int? _onthoudenBesteldDoor;
+
+    private async Task PasBesteldDoorToe()
+    {
+        if (!_lijstenKlaar || !_opslagGelezen || _besteldDoorToegepast) return;
+        _besteldDoorToegepast = true;
+        if (OrderParam is not null || !string.IsNullOrWhiteSpace(JlcParam) || _besteldDoor is not null) return;
+        if (_onthoudenBesteldDoor is not int wie || !Lijst("Werknemer").Any(w => w.Id == wie)) return;
+        _besteldDoor = wie;
+        try { await Laad(); } catch { }
+        StateHasChanged();
+    }
+
+    private async Task OnthoudBesteldDoor()
+    {
+        try { await JS.InvokeVoidAsync("mdeOpslag.schrijf", "best-besteld-door", _besteldDoor?.ToString() ?? ""); } catch { }
     }
 
     private async Task GeannuleerdGewijzigd(ChangeEventArgs e)
@@ -1180,6 +1212,7 @@
         _zoek = "";
         _statusFilter = null;
         _besteldDoor = null;
+        await OnthoudBesteldDoor();
         Leegmaken();
         await Laad();
     }
@@ -1193,6 +1226,7 @@
     private async Task BesteldDoorGewijzigd(ChangeEventArgs e)
     {
         _besteldDoor = int.TryParse((string?)e.Value, out var v) ? v : null;
+        await OnthoudBesteldDoor();
         await Laad(kiesBijEen: true);
     }
 
@@ -1200,6 +1234,7 @@
     private async Task AlleenIk()
     {
         _besteldDoor = _besteldDoor == Ik.WerknemerId ? null : Ik.WerknemerId;
+        await OnthoudBesteldDoor();
         await Laad(kiesBijEen: true);
     }
 
