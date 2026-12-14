@@ -1990,6 +1990,8 @@ html[data-thema="donker"] .calc-import { background: #1b2a3f; border-color: #2b4
 .aw-persoon { padding: .35rem .8rem; }
 .aw-persoon + .aw-persoon { border-top: 1px solid #f0f2f5; }
 .aw-naam { font-weight: 600; }
+.aw-persoon.aw-recent { background: #e6f4ea; }
+html[data-thema="donker"] .aw-persoon.aw-recent { background: #1f3b2a; }
 .aw-soort { font-weight: 400; font-size: .72rem; background: #eef2f7; color: #556; border-radius: 4px; padding: 0 .35rem; margin-left: .35rem; }
 .aw-regel { display: flex; gap: .6rem; font-size: .85rem; color: #445; padding: .05rem 0; }
 .aw-pagina { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -4173,6 +4175,9 @@ html[data-thema="donker"] .ab-kopen:hover { background: rgba(255, 255, 255, .12)
 .ab-knr { margin-left: auto; align-self: flex-end; font-size: 10.5px; line-height: 1.2; color: var(--ab-muted); white-space: nowrap;
           font-variant-numeric: tabular-nums; user-select: none; }
 /* benodigde tijd per activiteit: chip op de kaart, som in kolom- en baankop, invoer in het detailpaneel, totaal onder de tabel */
+.ab-chip.ab-extern { background: transparent; border: 1px solid var(--ab-rand); white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.ab-externrij { display: flex; flex-wrap: wrap; gap: .35rem; align-items: center; }
+.ab-externrij input { flex: 1 1 10rem; min-width: 8rem; }
 .ab-chip.ab-tijd { background: transparent; border: 1px solid var(--ab-rand); color: var(--ab-muted); white-space: nowrap; }
 .ab-som { white-space: nowrap; margin-left: auto; }
 .ab-bk .ab-som { margin-left: 0; }
@@ -4820,6 +4825,12 @@ html[data-thema="donker"] .pmap-extra { color: #aab4c0; }
 .see-tabel th.num, .see-tabel td.num { text-align: right; white-space: nowrap; }
 .see-tabel td { vertical-align: top; overflow-wrap: anywhere; }
 .see-naam { white-space: nowrap; font-weight: 600; }
+.see-sorteer { cursor: pointer; user-select: none; white-space: nowrap; }
+.see-sorteer:hover { text-decoration: underline; }
+.bo-balk { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin-bottom: .4rem; }
+.bo-balk .see-codes, .bo-keuze { margin-bottom: 0; align-items: center; }
+.bo-keuze { margin-bottom: .35rem; }
+.see-kast { display: inline-flex; align-items: center; gap: .3rem; white-space: nowrap; cursor: pointer; }
 html[data-thema="donker"] .see-vlak { border-color: #3a4553; }
 html[data-thema="donker"] .see-vlak:hover { background: #232b36; }
 .pr-open { width: 100%; margin-top: .5rem; }

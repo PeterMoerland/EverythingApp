@@ -1,6 +1,7 @@
 @page "/tools/see-electrical"
 @inject SeeElectricalLezer Lezer
 @inject ILogger<SeeElectrical> Log
+@inject IJSRuntime JS
 
 @* Tools ▸ See Electrical (proef, wens Peter 3-12-2026): een projectbestand van SEE Electrical (.sep) kiezen of op het
    vlak slepen; de server leest het (Services/SeeElectricalLezer) en toont de componenten en de stuklijst. Het bestand
@@ -35,20 +36,25 @@
 
     @if (_o is not null)
     {
+        var typenAlle = Typen().ToList();
         <div class="see-kop">
             <b>@(_o.Projectnaam.Length > 0 ? _o.Projectnaam : _o.Bestand)</b>
             @if (_o.Klant.Length > 0) { <span>Klant: @_o.Klant</span> }
             @if (_o.Omschrijving.Length > 0) { <span>@_o.Omschrijving</span> }
-            <span>@_o.Bladen bladen</span>
-            <span>@_o.Componenten.Count componenten</span>
-            <span>@_o.Stuklijst.Count typen (@_o.Stuklijst.Sum(t => t.Aantal) stuks)</span>
+            <span>@_o.Bladen bladen (@_o.Kastbladen kastbladen)</span>
+            <span>@Componenten().Count() componenten</span>
+            <span>@typenAlle.Count typen (@typenAlle.Sum(t => t.Aantal) stuks)</span>
         </div>
 
         <div class="wn-tabs">
-            <button class="@(_tab == 0 ? "actief" : "")" @onclick="() => _tab = 0">Componenten (@_o.Componenten.Count)</button>
-            <button class="@(_tab == 1 ? "actief" : "")" @onclick="() => _tab = 1">Stuklijst (@_o.Stuklijst.Count)</button>
+            <button class="@(_tab == 0 ? "actief" : "")" @onclick="() => Tab(0)">Componenten (@Componenten().Count())</button>
+            <button class="@(_tab == 1 ? "actief" : "")" @onclick="() => Tab(1)">Stuklijst (@typenAlle.Count)</button>
             <span class="pr-knoppen">
+                <label class="see-kast" title="Uit: alleen wat op een schema staat. Aan: ook wat alleen op een kastblad (paneelbouw) staat; een onderdeel dat in de kast onder een andere naam of locatie getekend is, telt dan dubbel.">
+                    <input type="checkbox" checked="@_metKast" @onchange="e => _metKast = e.Value is true" /> Kastbladen meetellen
+                </label>
                 <input class="see-zoek" placeholder="Zoeken…" value="@_zoek" @oninput="e => _zoek = (string?)e.Value ?? string.Empty" />
+                <button class="klein" title="De lijst zoals hij nu staat (zoekwoord, volgorde) als CSV-bestand voor Excel" @onclick="NaarCsv">⭳ CSV</button>
             </span>
         </div>
 
@@ -56,17 +62,27 @@
         {
             <div class="see-codes">
                 <button class="@(_code is null ? "klein actief" : "klein")" @onclick="() => _code = null">Alles</button>
-                @foreach (var g in _o.Componenten.GroupBy(c => c.Code).OrderBy(g => g.Key))
+                @foreach (var g in Componenten().GroupBy(c => c.Code).OrderBy(g => g.Key))
                 {
                     var code = g.Key;
                     <button class="@(_code == code ? "klein actief" : "klein")" title="@CodeUitleg(code)" @onclick="() => _code = code">@(code.Length > 0 ? code : "—") (@g.Count())</button>
                 }
             </div>
             var lijst = Gefilterd().ToList();
-            <div class="uitleg">@lijst.Count van @_o.Componenten.Count componenten@(lijst.Count > MaxRijen ? $"; de eerste {MaxRijen} staan hieronder, zoek of kies een letter om minder te zien" : "").
-                Blad met een K = kastblad. Potentialen en signalen (@_o.Potentialen) staan er niet bij.</div>
+            <div class="uitleg">@lijst.Count van @Componenten().Count() componenten@(lijst.Count > MaxRijen ? $"; de eerste {MaxRijen} staan hieronder, zoek of kies een letter om minder te zien" : "").
+                @if (_metKast) { <text>Blad met een K = kastblad.</text> }
+                else { <text>Alleen wat op een schema staat; @_o.Componenten.Count(c => !c.OpSchema) componenten staan alleen op een kastblad en doen niet mee.</text> }
+                Potentialen en signalen (@_o.Potentialen) staan er niet bij. Klik op een kolomkop om te sorteren.</div>
             <table class="kiezer-tabel see-tabel">
-                <thead><tr><th>Naam</th><th>Locatie</th><th>Functie</th><th>Type</th><th>Kabel</th><th>Blad</th></tr></thead>
+                <thead><tr>
+                    @Kop("naam", "Naam")
+                    @Kop("waar", "Functie / locatie")
+                    @Kop("functie", "Omschrijving")
+                    @Kop("type", "Type")
+                    @Kop("leverancier", "Leverancier")
+                    @Kop("kabel", "Kabel")
+                    <th>Blad</th>
+                </tr></thead>
                 <tbody>
                     @foreach (var c in lijst.Take(MaxRijen))
                     {
@@ -75,6 +91,7 @@
                             <td>@c.Locatie</td>
                             <td>@c.Functie</td>
                             <td>@c.TypesTekst</td>
+                            <td>@c.Leverancier</td>
                             <td>@c.Kabel</td>
                             <td>@c.Bladen</td>
                         </tr>
@@ -84,18 +101,34 @@
         }
         else
         {
-            var typen = TypenGefilterd().ToList();
-            <div class="uitleg">@typen.Count van @_o.Stuklijst.Count typen, zoals SEE Electrical ze zelf telt. Achter de locatie staat het aantal daar.</div>
+            var regels = Stukregels().ToList();
+            <div class="see-codes">
+                <button class="@(!_perPlek ? "klein actief" : "klein")" @onclick="() => Indeling(false)">Per type</button>
+                <button class="@(_perPlek ? "klein actief" : "klein")" @onclick="() => Indeling(true)">Per functie / locatie</button>
+            </div>
+            <div class="uitleg">@regels.Count regels, @regels.Sum(r => r.Aantal) stuks.
+                @if (_metKast) { <text>Met de kastbladen erbij (@KastStuks stuks staan alleen op een kastblad), zoals SEE Electrical zelf telt.</text> }
+                else { <text>Alleen wat op een schema staat; @KastStuks stuks staan alleen op een kastblad en tellen niet mee.</text> }
+                Losse kabels staan er niet in. Klik op een kolomkop om te sorteren.</div>
             <table class="kiezer-tabel see-tabel">
-                <thead><tr><th>Type</th><th class="num">Aantal</th><th>Omschrijving</th><th>Waar</th></tr></thead>
+                <thead><tr>
+                    @if (_perPlek) { <text>@Kop("waar", "Functie / locatie")</text> }
+                    @Kop("type", "Type")
+                    @Kop("aantal", "Aantal", true)
+                    @Kop("omschrijving", "Omschrijving")
+                    @Kop("leverancier", "Leverancier")
+                    @if (!_perPlek) { <th>Waar</th> }
+                </tr></thead>
                 <tbody>
-                    @foreach (var t in typen.Take(MaxRijen))
+                    @foreach (var t in regels.Take(MaxRijen))
                     {
-                        <tr @key="t.Type">
+                        <tr @key="(t.Waar, t.Type)">
+                            @if (_perPlek) { <td>@t.Waar</td> }
                             <td class="see-naam">@t.Type</td>
                             <td class="num">@t.Aantal</td>
                             <td>@t.Omschrijving</td>
-                            <td>@t.Locaties</td>
+                            <td>@t.Leverancier</td>
+                            @if (!_perPlek) { <td>@t.Locaties</td> }
                         </tr>
                     }
                 </tbody>
@@ -115,6 +148,122 @@
     private int _ronde, _tab;
     private string _zoek = "";
     private string? _code;
+    private bool _metKast;                  // ook wat alleen op een kastblad (paneelbouw) staat (wens Menno 14-12-2026: standaard niet)
+    private bool _perPlek;                  // stuklijst per functie/locatie in plaats van per type
+    private string _sorteer = "";           // kolom waarop gesorteerd is; leeg = de volgorde van het bestand
+    private bool _aflopend;
+
+    /// <summary>Een regel van de stuklijst op het scherm: per type, of per type op een plek.</summary>
+    private record Stukregel(string Waar, string Type, int Aantal, string Omschrijving, string Leverancier, string Locaties);
+
+    private void Tab(int t) { _tab = t; _sorteer = ""; _aflopend = false; }
+    private void Indeling(bool perPlek) { _perPlek = perPlek; _sorteer = ""; _aflopend = false; }
+    private void Sorteer(string kolom) { if (_sorteer == kolom) _aflopend = !_aflopend; else { _sorteer = kolom; _aflopend = false; } }
+
+    private RenderFragment Kop(string kolom, string tekst, bool num = false) => b =>
+    {
+        b.OpenElement(0, "th");
+        b.AddAttribute(1, "class", "see-sorteer" + (num ? " num" : ""));
+        b.AddAttribute(2, "onclick", EventCallback.Factory.Create(this, () => Sorteer(kolom)));
+        b.AddContent(3, tekst + (_sorteer == kolom ? (_aflopend ? " ▼" : " ▲") : ""));
+        b.CloseElement();
+    };
+
+    private int KastStuks => _o!.Tellingen.Where(t => t.AlleenKast).Sum(t => t.Aantal);
+    private IEnumerable<SepComponent> Componenten() => _o!.Componenten.Where(c => _metKast || c.OpSchema);
+
+    /// <summary>De stuklijst per type uit de eigen telling, met of zonder wat alleen op een kastblad staat.</summary>
+    private IEnumerable<Stukregel> Typen()
+        => _o!.Tellingen.Where(t => _metKast || !t.AlleenKast)
+            .GroupBy(t => t.Type, StringComparer.OrdinalIgnoreCase)
+            .Select(g => new Stukregel("", g.First().Type, g.Sum(x => x.Aantal), _o.Omschrijvingen.GetValueOrDefault(g.Key, ""), _o.Leveranciers.GetValueOrDefault(g.Key, ""),
+                string.Join(", ", g.Where(x => x.Waar.Length > 0).GroupBy(x => x.Waar, StringComparer.OrdinalIgnoreCase).OrderBy(w => w.Key, Natuurlijk).Select(w => $"{w.Key} ({w.Sum(x => x.Aantal)})"))))
+            .OrderBy(r => r.Type, Natuurlijk);
+
+    private IEnumerable<Stukregel> PerPlek()
+        => _o!.Tellingen.Where(t => _metKast || !t.AlleenKast)
+            .GroupBy(t => (Waar: t.Waar.ToUpperInvariant(), Type: t.Type.ToUpperInvariant()))
+            .Select(g => new Stukregel(g.First().Waar, g.First().Type, g.Sum(x => x.Aantal), _o.Omschrijvingen.GetValueOrDefault(g.First().Type, ""), _o.Leveranciers.GetValueOrDefault(g.First().Type, ""), ""))
+            .OrderBy(r => r.Waar, Natuurlijk).ThenBy(r => r.Type, Natuurlijk);
+
+    /// <summary>De stuklijst zoals hij op het scherm staat: indeling, zoekwoord en volgorde.</summary>
+    private IEnumerable<Stukregel> Stukregels()
+    {
+        var r = (_perPlek ? PerPlek() : Typen()).Where(t => Past(t.Type, t.Omschrijving, t.Leverancier, t.Waar, t.Locaties));
+        return _sorteer switch
+        {
+            "aantal" => _aflopend ? r.OrderBy(x => x.Aantal).ThenBy(x => x.Type, Natuurlijk) : r.OrderByDescending(x => x.Aantal).ThenBy(x => x.Type, Natuurlijk),
+            "waar" => Op(r, x => x.Waar, x => x.Type),
+            "type" => Op(r, x => x.Type, x => x.Waar),
+            "omschrijving" => Op(r, x => x.Omschrijving, x => x.Type),
+            "leverancier" => Op(r, x => x.Leverancier, x => _perPlek ? x.Waar + "\u0001" + x.Type : x.Type),
+            _ => r
+        };
+    }
+
+    /// <summary>Sorteren op een tekstkolom (cijfers als getal; leeg achteraan), daarna op een tweede.</summary>
+    private IEnumerable<T> Op<T>(IEnumerable<T> r, Func<T, string> eerst, Func<T, string> dan)
+    {
+        var o = r.OrderBy(x => eerst(x).Length == 0);
+        return (_aflopend ? o.ThenByDescending(eerst, Natuurlijk) : o.ThenBy(eerst, Natuurlijk)).ThenBy(dan, Natuurlijk);
+    }
+
+    private static readonly IComparer<string> Natuurlijk = Comparer<string>.Create((a, b) =>
+    {
+        int i = 0, j = 0;
+        while (i < a.Length && j < b.Length)
+        {
+            if (char.IsDigit(a[i]) && char.IsDigit(b[j]))
+            {
+                int si = i, sj = j;
+                while (i < a.Length && char.IsDigit(a[i])) i++;
+                while (j < b.Length && char.IsDigit(b[j])) j++;
+                var x = a[si..i].TrimStart('0'); var y = b[sj..j].TrimStart('0');
+                var c = x.Length != y.Length ? x.Length.CompareTo(y.Length) : string.CompareOrdinal(x, y);
+                if (c != 0) return c;
+            }
+            else
+            {
+                var c = char.ToUpperInvariant(a[i]).CompareTo(char.ToUpperInvariant(b[j]));
+                if (c != 0) return c;
+                i++; j++;
+            }
+        }
+        return (a.Length - i).CompareTo(b.Length - j);
+    });
+
+    private static string CsvVeld(string v)
+        => v.IndexOfAny(new[] { '"', ';', '\r', '\n' }) >= 0 ? "\"" + v.Replace("\"", "\"\"") + "\"" : v;
+
+    /// <summary>De lijst van het open tabblad zoals hij nu staat (alle regels, niet alleen de eerste 1500) als CSV voor Excel.</summary>
+    private async Task NaarCsv()
+    {
+        if (_o is null) return;
+        var regels = new List<string>();
+        if (_tab == 0)
+        {
+            regels.Add("Naam;Functie / locatie;Omschrijving;Type;Leverancier;Kabel;Blad");
+            regels.AddRange(Gefilterd().Select(c => string.Join(";", new[] { c.Naam, c.Locatie, c.Functie, c.TypesTekst, c.Leverancier, c.Kabel, c.Bladen }.Select(CsvVeld))));
+        }
+        else if (_perPlek)
+        {
+            regels.Add("Functie / locatie;Type;Aantal;Omschrijving;Leverancier");
+            regels.AddRange(Stukregels().Select(t => string.Join(";", new[] { t.Waar, t.Type, t.Aantal.ToString(), t.Omschrijving, t.Leverancier }.Select(CsvVeld))));
+        }
+        else
+        {
+            regels.Add("Type;Aantal;Omschrijving;Leverancier;Waar");
+            regels.AddRange(Stukregels().Select(t => string.Join(";", new[] { t.Type, t.Aantal.ToString(), t.Omschrijving, t.Leverancier, t.Locaties }.Select(CsvVeld))));
+        }
+        var naam = System.Text.RegularExpressions.Regex.Replace(Path.GetFileNameWithoutExtension(_o.Bestand), @"[^\w-]+", "_").Trim('_');
+        var soort = _tab == 0 ? "componenten" : _perPlek ? "stuklijst_per_locatie" : "stuklijst";
+        try
+        {
+            await JS.InvokeVoidAsync("mdeBestand.download", $"{naam}_{soort}{(_metKast ? "_met_kast" : "")}.csv",
+                System.Text.Encoding.UTF8.GetBytes("\uFEFF" + string.Join("\r\n", regels)));
+        }
+        catch (Exception ex) { _fout = "Downloaden mislukt: " + ex.Message; }
+    }
 
     private async Task Gekozen(InputFileChangeEventArgs e)
     {
@@ -146,7 +295,7 @@
             }
             _stand = "Lezen…"; StateHasChanged();
             (_o, _fout) = await Lezer.LeesAsync(pad, f.Name);
-            _zoek = ""; _code = null; _tab = 0;
+            _zoek = ""; _code = null; _tab = 0; _sorteer = ""; _aflopend = false; _perPlek = false;
         }
         catch (Exception ex)
         {
@@ -166,11 +315,21 @@
         return woorden.All(w => velden.Any(v => v.Contains(w, StringComparison.OrdinalIgnoreCase)));
     }
 
+    /// <summary>De componenten zoals ze op het scherm staan: letter, zoekwoord en volgorde.</summary>
     private IEnumerable<SepComponent> Gefilterd()
-        => _o!.Componenten.Where(c => (_code is null || c.Code == _code) && Past(c.Naam, c.Locatie, c.Functie, c.TypesTekst, c.Kabel));
-
-    private IEnumerable<SepType> TypenGefilterd()
-        => _o!.Stuklijst.Where(t => Past(t.Type, t.Omschrijving, t.Locaties));
+    {
+        var r = Componenten().Where(c => (_code is null || c.Code == _code) && Past(c.Naam, c.Locatie, c.Functie, c.TypesTekst, c.Leverancier, c.Kabel));
+        return _sorteer switch
+        {
+            "naam" => Op(r, c => c.Naam, c => c.Locatie),
+            "waar" => Op(r, c => c.Locatie, c => c.Naam),
+            "functie" => Op(r, c => c.Functie, c => c.Naam),
+            "type" => Op(r, c => c.TypesTekst, c => c.Naam),
+            "leverancier" => Op(r, c => c.Leverancier, c => c.Locatie + "\u0001" + c.Naam),
+            "kabel" => Op(r, c => c.Kabel, c => c.Naam),
+            _ => r
+        };
+    }
 
     /// <summary>De gebruikelijke betekenis van de letter in een componentnaam (IEC 81346), als hulp in het wolkje.</summary>
     private static string CodeUitleg(string code) => code switch

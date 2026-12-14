@@ -1090,8 +1090,9 @@
             _lijsten["Taal"] = await Repo.GetTalenAsync();
             try
             {
-                var wn = await Uren.GetWerknemersAsync();
-                _lijsten["Werknemer"] = wn.Select(w => new Keuze(w.WerknemerId, w.Naam)).ToList();
+                // ook ingeleende mensen: die bestellen ook (Marc de Kock stond niet in "Besteld door", 14-12-2026)
+                var wn = await Uren.ZoekWerknemersAsync(inclusiefIngeleend: true, inclusiefUitDienst: false, alleenPersonen: true, zoek: null);
+                _lijsten["Werknemer"] = wn.OrderBy(w => w.Naam, StringComparer.CurrentCultureIgnoreCase).Select(w => new Keuze(w.WerknemerId, w.Naam)).ToList();
             }
             catch { _lijsten["Werknemer"] = new List<Keuze>(); }
             _lijsten["Contact"] = new List<Keuze>();

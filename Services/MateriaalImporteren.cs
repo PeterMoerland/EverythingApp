@@ -84,12 +84,16 @@ public static class MateriaalImporteren
 
     /// <summary>
     /// De stuklijst van SEE Electrical: per type en plek (functie en locatie, bijvoorbeeld "=A1 +K1") het aantal. Het
-    /// artikel wordt later gezocht op het type (alias, artikelcode of code van de fabrikant).
+    /// artikel wordt later gezocht op het type (alias, artikelcode of code van de fabrikant). Alleen wat op een schema
+    /// staat (wens Menno, 14-12-2026): wat alleen op een kastblad (paneelbouw) staat telde dubbel en doet niet mee.
     /// </summary>
     public static List<ImportBronRegel> UitSee(SepOverzicht o)
     {
-        var omschrijving = o.Stuklijst.GroupBy(t => t.Type, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First().Omschrijving, StringComparer.OrdinalIgnoreCase);
-        return o.Plekken.Where(p => p.Aantal > 0 && p.Type.Length > 0)
+        var omschrijving = o.Omschrijvingen;
+        // de plek zoals de import hem altijd schreef: "=A1 +K1" (functie, spatie, locatie)
+        static string Plek(string waar) { var i = waar.IndexOf('+', 1 < waar.Length ? 1 : 0); return i > 0 && waar[i - 1] != ' ' ? waar[..i] + " " + waar[i..] : waar; }
+        return o.Tellingen.Where(p => !p.AlleenKast && p.Aantal > 0 && p.Type.Length > 0)
+            .Select(p => (p.Type, Waar: Plek(p.Waar), p.Aantal))
             .GroupBy(p => (Type: p.Type.ToLowerInvariant(), Waar: p.Waar.ToLowerInvariant()))
             .Select(g => new ImportBronRegel(Kort(g.First().Type, 100), Kort(omschrijving.GetValueOrDefault(g.First().Type, ""), 200),
                                              g.Sum(x => x.Aantal), Kort(g.First().Waar, 200), null, null))

@@ -4751,6 +4751,58 @@ Commit `9fc03f1`. `Components/Pages/SeeElectrical.razor` (`/tools/see-electrical
 - **Getoetst** met een proefprogramma op één echt bestand (59 MB, 334 bladen: 0,6 s). **Niet getest:** het uploaden
   via de browser en het slepen. **Nog niet gebouwd:** koppeling met Artikelen (typen herkennen via de aliassen), en
   een bestand rechtstreeks uit de projectmap openen.
+- **14-12-2026 (wens Menno): alleen de schema's, sorteren, leverancier, CSV.** SEE telt in `AllTypes` ook wat alleen
+  op een kastblad (`Content.DrawingType` 1100) staat; een regelaar staat in het schema op `=PBS+Infeed` en in de kast op
+  `=CC`, dus twee componenten en dubbel geteld. `AllTypes` heeft geen bladverwijzing. De lezer telt daarom zelf
+  (`SepOverzicht.Tellingen`, `SepTelling(Type, Waar, Aantal, AlleenKast)`): per `Component.Counter` met een type
+  (160040..160048) die op een blad staat, behalve componenten met een `Connection.ObjectType` 19500 (de losse kabels,
+  zoals M12-kabels; die slaat SEE ook over, kabels met ObjectType 11500 telt hij wel). Getoetst op het proefbestand:
+  eigen telling alle bladen 3.743 stuks tegen 3.737 van SEE, 176 van de 179 typen en 651 van de 654 plekken gelijk
+  (afwijkend: NX-SID800, NX-SOD400, PTCB E1 24DC/1-8A NO; reden niet gevonden). Alleen schema: 3.166 stuks, 577 alleen
+  op een kastblad (waarvan ook echte kastdelen: wartels, kabeldoorvoeren, eindsteunen).
+  Scherm: vinkje **Kastbladen meetellen** (standaard uit, geldt voor beide tabbladen; `SepComponent.OpSchema`),
+  kolomkoppen sorteren (`Kop`, `Sorteer`, `Op`; cijfers als getal, leeg achteraan), kolom Leverancier
+  (`_Types.Supplier` naar `_Supplier.Name`; `SepOverzicht.Leveranciers`), stuklijst **Per type / Per functie / locatie**,
+  knop **CSV** (`mdeBestand.download`; alle regels van het open tabblad met zoekwoord en volgorde, puntkomma, BOM).
+  De kolom "Functie / locatie" is `FullDevLoc`; de functietekst (160030) heet nu Omschrijving.
+  De import in de materiaallijst (`MateriaalImporteren.UitSee`) gebruikt nu ook `Tellingen` zonder `AlleenKast`
+  (geen keuze in het venster); de plek blijft geschreven als "=A1 +K1". Wie de kastdelen (wartels, eindsteunen) op de
+  lijst wil, voegt ze met de hand toe. Getest in de browser met het proefbestand (upload gescript); niet door Menno.
+
+## Activity board: extern toewijzen (14-12-2026, wens Leon; keuze Peter: klant + vrije naam)
+
+Een activiteit kan naast de toegewezen werknemers ook **extern** toegewezen worden (de klant pakt het punt op).
+- Database: `ActivityBoard_Extern_MariaDB.sql` (kolom `ActivityBoardActiviteiten.Extern` VARCHAR(100), NULL = niemand).
+  **Nog niet gedraaid.** Zonder de kolom werkt het board gewoon; bij Extern staat dan de naam van het script
+  (`ExternAanwezigAsync`, zelfde opzet als Benodigde tijd).
+- `Activiteit.Extern` (vrije tekst), bewaard met `ZetVeldAsync(id, "Extern", ...)`; `ActBoard.KlantNaam` = de relatie
+  van het board, anders de klant van het project (van de werkorder), gevuld in `LaadAsync` van de MySQL-repository
+  (in geheugenmodus leeg: de knop vult dan het woord "Klant" in).
+- Scherm: in het paneel de regel **Extern** onder Toegewezen aan (tekstvak, knop "+ Klant: <naam>" of "× Leegmaken"),
+  label 🏢 op het kaartje en in de tabel, filter "Extern (klant e.d.)" bij Toegewezen aan ("Niemand" = geen persoon en
+  niet extern), kolom Extern in Naar Excel. De API geeft `extern` mee bij lezen; schrijven via de API kan nog niet.
+- Geen melding of mail naar de externe partij; "Mijn activiteiten" verandert niet.
+- Getest in geheugenmodus (kaart gemaakt, klant gezet, label, filter). Niet tegen de echte database (kolom bestaat nog
+  niet), dus de klantnaam uit het project en het bewaren in MariaDB zijn niet gezien.
+
+## Bestellingen ▸ Besteld / openstaand (14-12-2026, wens Leon; apart scherm op verzoek van Peter)
+
+`Components/Pages/BesteldeOnderdelen.razor` (`/bestellingen/onderdelen`, menu Bestellingen ▸ Rapporten; `?project=<id>`
+opent meteen op dat project). Nagebouwd naar de Access-schermen `OrdersBesteldeOnderdelen` en
+`OrdersOpenstaandeOnderdelen` (`VBA_Source/Form_Orders*Onderdelen.bas`): links klant/project zoeken (eerste 200), rechts
+de bestelregels van het project met de keuze **Besteld / Openstaand**, werkorders en leveranciers als knoppen (meer
+tegelijk), zoeken en CSV. Alleen lezen.
+- `IOntvangstRepository.BesteldVoorProjectAsync`: bestellingen in status 1 t/m 6 (zoals Access; niet Aanmaken, niet
+  geannuleerd), zonder toeslag- en correctieregels, ook wat al geleverd is; `ProjectOpenRegel.Status` = omschrijving
+  uit `OrderState`. Deelt de query met `OpenVoorProjectAsync` (`ProjectRegelsAsync(projectId, alles)`).
+- **Openstaand** = de bestaande regel van Ontvangst en Projecten ▸ Open bestellingen (status 4 of 5, besteld meer dan
+  geleverd). Access nam hier status 1 t/m 5: een bestelling die nog op goedkeuring wacht, staat bij ons dus alleen
+  onder Besteld. De koppeling tussen de twee lijsten gaat op PO + artikel + omschrijving (het record heeft geen
+  regel-id).
+- Niet nagebouwd: de aftekenlijst en de nacalculatierapporten die in Access op hetzelfde scherm stonden; meer projecten
+  tegelijk kiezen. Het tabblad Open bestellingen bij Projecten is ongewijzigd.
+- Getest lokaal tegen de echte database (alleen lezen) op project 224042: 3.456 regels besteld, 63 openstaand,
+  werkorder- en leverancierkeuze, CSV (download gestubd). Niet door Leon bekeken.
 
 ## Verborgen: nieuwjaar (3-12-2026)
 

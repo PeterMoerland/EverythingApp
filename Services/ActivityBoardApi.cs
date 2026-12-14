@@ -969,6 +969,7 @@ public static class ActivityBoardApi
             ["afgeleidVan"] = a.AfgeleidePrioriteit is not null ? a.AfgeleidVan : null,
             ["vervaldatum"] = a.Vervaldatum?.ToString("yyyy-MM-dd"),
             ["benodigdeUren"] = a.BenodigdeUren,
+            ["extern"] = a.Extern.Length > 0 ? a.Extern : null,
             ["onderwerpen"] = d.Problemen.Where(x => a.Problemen.Contains(x.Id)).Select(x => new { id = x.Id, naam = x.Naam }).ToList(),
             ["types"] = d.Types.Where(x => a.Types.Contains(x.Id)).Select(x => new { id = x.Id, naam = x.Naam }).ToList(),
             ["personen"] = a.Personen.Select(x => new { id = x, naam = v.Naam(x) }).ToList(),

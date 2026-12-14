@@ -65,6 +65,8 @@ public interface IActivityBoardRepository
     Task<List<ActPersoon>> GetPersonenAsync();
     /// <summary>Kan een activiteit een benodigde tijd hebben? (ActivityBoard_Tijd_MariaDB.sql uitgevoerd)</summary>
     Task<bool> TijdAanwezigAsync();
+    /// <summary>Kolom Extern aanwezig (ActivityBoard_Extern_MariaDB.sql)? Dan kan een activiteit extern toegewezen worden.</summary>
+    Task<bool> ExternAanwezigAsync();
 
     Task<int> VoegProbleemToeAsync(int boardId, string naam, string kleur);
     Task HernoemProbleemAsync(int probleemId, string naam);
@@ -78,7 +80,7 @@ public interface IActivityBoardRepository
 
     /// <summary>Nieuwe activiteit met koppelingen; geeft het id. De initiator is <c>a.GemaaktDoor</c>, anders <paramref name="door"/>.</summary>
     Task<int> NieuweActiviteitAsync(int boardId, Activiteit a, int? door);
-    /// <summary>Eén veld: Titel, Prioriteit, Vervaldatum, BenodigdeUren of een van de tekstvelden.</summary>
+    /// <summary>Eén veld: Titel, Prioriteit, Vervaldatum, BenodigdeUren, Extern of een van de tekstvelden.</summary>
     Task ZetVeldAsync(int activiteitId, string kolom, object? waarde, int? door);
     Task ZetStatusAsync(int activiteitId, string status, DateTime? geslotenOp, int? door);
     /// <summary>Koppelingen vervangen; soort = "problemen", "types" of "personen".</summary>
@@ -152,6 +154,7 @@ public class GeenActivityBoardRepository : IActivityBoardRepository
     public Task<int?> BoardVanActiviteitAsync(int activiteitId) => Task.FromResult<int?>(null);
     public Task<List<ActPersoon>> GetPersonenAsync() => Task.FromResult(new List<ActPersoon>());
     public Task<bool> TijdAanwezigAsync() => Task.FromResult(false);
+    public Task<bool> ExternAanwezigAsync() => Task.FromResult(false);
     public Task<int> VoegProbleemToeAsync(int boardId, string naam, string kleur) => Task.FromResult(0);
     public Task HernoemProbleemAsync(int probleemId, string naam) => Task.CompletedTask;
     public Task ZetProbleemVolgordeAsync(int boardId, IReadOnlyList<int> probleemIds) => Task.CompletedTask;
@@ -249,6 +252,23 @@ public class MySqlActivityBoardRepository : IActivityBoardRepository
         }
         catch { }
         return _metWerkorder;
+    }
+
+    // Kolom Extern aanwezig? Alleen 'ja' onthouden (ActivityBoard_Extern_MariaDB.sql).
+    private bool _metExtern;
+    public async Task<bool> ExternAanwezigAsync()
+    {
+        if (_metExtern) return true;
+        try
+        {
+            await using var cn = await OpenAsync();
+            await using var cmd = new MySqlCommand(
+                "SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() " +
+                "   AND TABLE_NAME = 'ActivityBoardActiviteiten' AND COLUMN_NAME = 'Extern'", cn);
+            _metExtern = Convert.ToInt32(await cmd.ExecuteScalarAsync()) > 0;
+        }
+        catch { }
+        return _metExtern;
     }
 
     // Kolom BenodigdeUren aanwezig? Alleen 'ja' onthouden (ActivityBoard_Tijd_MariaDB.sql).
@@ -490,6 +510,22 @@ public class MySqlActivityBoardRepository : IActivityBoardRepository
             data.Board = new ActBoard(r.GetInt32(0), I(r, 1), I(r, 2), S(r, 3), S(r, 4), I(r, 5), S(r, 6), I(r, 7), S(r, 8), S(r, 9))
             { AangemaaktDoor = I(r, 10) };
         }
+        // de klant van het board, voor de knop "Klant" bij Extern: de relatie zelf, anders de klant van het project
+        // (van de werkorder). Lukt het niet, dan zonder naam.
+        if (data.Board.RelatieNaam.Length > 0) data.Board = data.Board with { KlantNaam = data.Board.RelatieNaam };
+        else if (data.Board.ProjectId is not null || data.Board.WerkorderId is not null)
+        {
+            try
+            {
+                await using var cmd = new MySqlCommand(data.Board.ProjectId is not null
+                    ? "SELECT COALESCE(r.`name`, '') FROM `Projects` p JOIN `Relations` r ON r.`id_supplier` = p.`Customer-id` WHERE p.`Project-Id` = @id"
+                    : "SELECT COALESCE(r.`name`, '') FROM `Workorders` w JOIN `Projects` p ON p.`Project-Id` = w.`Project-id` " +
+                      "  JOIN `Relations` r ON r.`id_supplier` = p.`Customer-id` WHERE w.`Werkbon-id` = @id", cn);
+                cmd.Parameters.AddWithValue("@id", data.Board.ProjectId ?? data.Board.WerkorderId);
+                if (await cmd.ExecuteScalarAsync() is string klant && klant.Trim().Length > 0) data.Board = data.Board with { KlantNaam = klant.Trim() };
+            }
+            catch { }
+        }
 
         await using (var cmd = new MySqlCommand(
             "SELECT `ProbleemID`, `Naam`, `Kleur`, `Positie` FROM `ActivityBoardProblemen` WHERE `BoardID` = @b " +
@@ -513,10 +549,11 @@ public class MySqlActivityBoardRepository : IActivityBoardRepository
         var perId = new Dictionary<int, Activiteit>();
         var metTijd = await TijdAanwezigAsync();
         var metOpmaak = await OpmaakAanwezigAsync();
+        var metExtern = await ExternAanwezigAsync();
         await using (var cmd = new MySqlCommand(
             "SELECT `ActiviteitID`, `Titel`, `Status`, `Prioriteit`, `Vervaldatum`, `GemaaktOp`, `GeslotenOp`, `Volgorde`, " +
             "       `Samenvatting`, `Details`, `Impact`, `GenomenStappen`, `VolgendeStappen`, `Opmerkingen`, " +
-            (metTijd ? "`BenodigdeUren`" : "NULL") + ", `GemaaktDoor`, " + (metOpmaak ? "`Opmaak`" : "0") + ", `last_updated`, `GewijzigdDoor`" +
+            (metTijd ? "`BenodigdeUren`" : "NULL") + ", `GemaaktDoor`, " + (metOpmaak ? "`Opmaak`" : "0") + ", `last_updated`, `GewijzigdDoor`, " + (metExtern ? "COALESCE(`Extern`, '')" : "''") +
             "  FROM `ActivityBoardActiviteiten` WHERE `BoardID` = @b", cn))
         {
             cmd.Parameters.AddWithValue("@b", boardId);
@@ -538,6 +575,7 @@ public class MySqlActivityBoardRepository : IActivityBoardRepository
                     GemaaktDoor = I(r, 15),
                     Opmaak = Convert.ToInt32(r.GetValue(16)) != 0,
                     GewijzigdOp = D(r, 17), GewijzigdDoor = I(r, 18),
+                    Extern = S(r, 19).Trim(),
                 };
                 for (var i = 0; i < ActTekst.Velden.Length; i++)
                     if (S(r, 8 + i) is { Length: > 0 } tekst) a.Tekst[ActTekst.Velden[i].Kolom] = tekst;
@@ -690,17 +728,19 @@ public class MySqlActivityBoardRepository : IActivityBoardRepository
         var metTijd = await TijdAanwezigAsync();
         var metLijst = a.Checklist.Count > 0 && await ChecklistAanwezigAsync();
         var metOpmaak = await OpmaakAanwezigAsync();
+        var metExtern = a.Extern.Trim().Length > 0 && await ExternAanwezigAsync();
         await using var cn = await OpenAsync();
         await using var tx = await cn.BeginTransactionAsync();
         int id;
         await using (var cmd = new MySqlCommand(
             "INSERT INTO `ActivityBoardActiviteiten` (`BoardID`, `Titel`, `Status`, `Prioriteit`, `Vervaldatum`, `GemaaktOp`, " +
-            "   `GeslotenOp`, `Volgorde`, `GemaaktDoor`, `GewijzigdDoor`, " + (metTijd ? "`BenodigdeUren`, " : "") + (metOpmaak ? "`Opmaak`, " : "") +
+            "   `GeslotenOp`, `Volgorde`, `GemaaktDoor`, `GewijzigdDoor`, " + (metTijd ? "`BenodigdeUren`, " : "") + (metOpmaak ? "`Opmaak`, " : "") + (metExtern ? "`Extern`, " : "") +
             string.Join(", ", ActTekst.Velden.Select(v => $"`{v.Kolom}`")) + ") " +
-            "VALUES (@b, @t, @s, @p, @v, @gm, @gs, @vo, @maker, @door, " + (metTijd ? "@uren, " : "") + (metOpmaak ? "@opmaak, " : "") +
+            "VALUES (@b, @t, @s, @p, @v, @gm, @gs, @vo, @maker, @door, " + (metTijd ? "@uren, " : "") + (metOpmaak ? "@opmaak, " : "") + (metExtern ? "@extern, " : "") +
             string.Join(", ", ActTekst.Velden.Select(v => "@x" + v.Kolom)) + "); SELECT LAST_INSERT_ID();", cn, tx))
         {
             if (metOpmaak) cmd.Parameters.AddWithValue("@opmaak", a.Opmaak ? 1 : 0);
+            if (metExtern) cmd.Parameters.AddWithValue("@extern", Kort(a.Extern.Trim(), 100));
             if (metTijd) cmd.Parameters.AddWithValue("@uren", (object?)a.BenodigdeUren ?? DBNull.Value);
             // de initiator: wie hem nu aanmaakt, of (terugzetten na verwijderen) wie hem oorspronkelijk aanmaakte
             cmd.Parameters.AddWithValue("@maker", (object?)(a.GemaaktDoor ?? door) ?? DBNull.Value);
@@ -730,9 +770,10 @@ public class MySqlActivityBoardRepository : IActivityBoardRepository
     public Task ZetVeldAsync(int activiteitId, string kolom, object? waarde, int? door)
     {
         // alleen deze kolommen; de naam komt nooit van buiten in de query
-        if (kolom is not ("Titel" or "Prioriteit" or "Vervaldatum" or "BenodigdeUren") && !ActTekst.IsKolom(kolom))
+        if (kolom is not ("Titel" or "Prioriteit" or "Vervaldatum" or "BenodigdeUren" or "Extern") && !ActTekst.IsKolom(kolom))
             throw new ArgumentException($"Onbekend veld {kolom}");
         if (kolom == "Titel" && waarde is string t) waarde = Kort(t.Trim(), 300);
+        if (kolom == "Extern" && waarde is string ex) waarde = Kort(ex.Trim(), 100);
         if (waarde is string s && string.IsNullOrEmpty(s) && kolom != "Titel") waarde = null;
         return UitvoerenAsync($"UPDATE `ActivityBoardActiviteiten` SET `{kolom}` = @w, `GewijzigdDoor` = @door WHERE `ActiviteitID` = @id",
                               ("@w", waarde ?? DBNull.Value), ("@door", (object?)door ?? DBNull.Value), ("@id", activiteitId));

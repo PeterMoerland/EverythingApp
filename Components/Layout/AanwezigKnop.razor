@@ -23,7 +23,8 @@
                 <div class="aw-lijst">
                     @foreach (var groep in lijst.GroupBy(s => s.Naam))
                     {
-                        <div class="aw-persoon" @key="groep.Key">
+                        @* wie de laatste vijf minuten nog naar een pagina ging, staat gemarkeerd (wens Peter 14-12-2026) *@
+                        <div class="aw-persoon @(groep.Any(s => (nu - s.Laatst).TotalMinutes < 5) ? "aw-recent" : "")" @key="groep.Key">
                             <div class="aw-naam">@groep.Key @if (groep.First().Werkplek) { <span class="aw-soort">werkplek</span> }</div>
                             @foreach (var s in groep.OrderByDescending(s => s.Laatst))
                             {
@@ -36,7 +37,7 @@
                     }
                     @if (lijst.Count == 0) { <div class="aw-leeg">Niemand.</div> }
                 </div>
-                <div class="aw-voet">De tijd is hoe lang iemand al op die pagina staat. Wie zijn browser sluit, staat er nog een paar minuten bij.</div>
+                <div class="aw-voet">De tijd is hoe lang iemand al op die pagina staat; gekleurd = korter dan 5 minuten. Wie zijn browser sluit, staat er nog een paar minuten bij.</div>
             </div>
         }
     </div>

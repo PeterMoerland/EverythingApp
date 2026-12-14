@@ -80,7 +80,7 @@
                 }
                 else if (_c is null && _importId is null && Bron == "SEE")
                 {
-                    <p class="uitleg">Kies het projectbestand van SEE Electrical (<code>.sep</code>). De stuklijst wordt per type en plek ingelezen; het artikel wordt gezocht op het type (alias, artikelcode of code van de fabrikant). Het bestand zelf wordt niet bewaard.</p>
+                    <p class="uitleg">Kies het projectbestand van SEE Electrical (<code>.sep</code>). De stuklijst wordt per type en plek ingelezen, alleen uit de schema's (kastbladen tellen niet mee); het artikel wordt gezocht op het type (alias, artikelcode of code van de fabrikant). Het bestand zelf wordt niet bewaard.</p>
                     @if (!Lezer.Ingesteld)
                     {
                         <p class="kiezer-info">Het wachtwoord van SEE Electrical is nog niet ingesteld (appsettings.json, SeeElectrical:Wachtwoord).</p>

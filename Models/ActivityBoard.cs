@@ -29,6 +29,9 @@ public record ActBoard(int Id, int? ProjectId, int? ProjectNummer, string Projec
     /// </summary>
     public int? AangemaaktDoor { get; init; }
 
+    /// <summary>De klant van het board: de relatie zelf, of de klant van het project (van de werkorder). Leeg = onbekend.</summary>
+    public string KlantNaam { get; init; } = "";
+
     /// <summary>Persoonlijk board: alleen deze werknemer ziet het (ActivityBoards.PersoonlijkVan); null = voor iedereen.
     /// Gezet door <c>ActToegang</c>, niet door de repository zelf.</summary>
     public int? PersoonlijkVan { get; init; }
@@ -96,6 +99,11 @@ public class Activiteit
     public DateTime? Vervaldatum { get; set; }
     /// <summary>Hoeveel werk de activiteit is, in uren (schatting); null = niet ingevuld. Zie <see cref="ActTijd"/>.</summary>
     public decimal? BenodigdeUren { get; set; }
+    /// <summary>
+    /// Extern toegewezen (punt van Leon, 14-12-2026): wie buiten MDE dit punt oppakt, als vrije tekst (de klant, een
+    /// leverancier, een contactpersoon); leeg = niemand. Naast, niet in plaats van, de toegewezen werknemers.
+    /// </summary>
+    public string Extern { get; set; } = "";
     public DateTime GemaaktOp { get; set; }
     /// <summary>
     /// De initiator: wie de activiteit aanmaakte (Werknemers.Werknemer-id, kolom GemaaktDoor); null = onbekend (gedeelde
@@ -141,7 +149,7 @@ public class Activiteit
 
     public Activiteit Kopie() => new()
     {
-        Id = Id, Titel = Titel, Status = Status, Prioriteit = Prioriteit, Vervaldatum = Vervaldatum, BenodigdeUren = BenodigdeUren, GemaaktDoor = GemaaktDoor,
+        Id = Id, Titel = Titel, Status = Status, Prioriteit = Prioriteit, Vervaldatum = Vervaldatum, BenodigdeUren = BenodigdeUren, GemaaktDoor = GemaaktDoor, Extern = Extern,
         GemaaktOp = GemaaktOp, GeslotenOp = GeslotenOp, Volgorde = Volgorde, Opmaak = Opmaak, GewijzigdOp = GewijzigdOp, GewijzigdDoor = GewijzigdDoor,
         AfgeleidePrioriteit = AfgeleidePrioriteit, AfgeleidVan = AfgeleidVan,
         Problemen = new(Problemen), Types = new(Types), Personen = new(Personen), Tekst = new(Tekst),

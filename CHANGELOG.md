@@ -7,6 +7,14 @@ Opbouw van een regel: `- **Onderdeel** — Nieuw/Verbeterd/Opgelost: wat er vera
 
 ## 14-12-2026
 
+- **See Electrical** — Verbeterd: het overzicht van de componenten en de stuklijst komt nu alleen uit de schema's; wat alleen op een kastblad (paneelbouw) staat telt niet meer mee, zodat onderdelen niet dubbel geteld worden. Met het vinkje "Kastbladen meetellen" komen ze er weer bij (verzoek van Menno).
+- **Activity board** — Nieuw: een activiteit kan ook extern toegewezen worden, bijvoorbeeld aan de klant die het punt oppakt. Bij Extern vul je met één klik de klant van het board in, of typ je zelf een naam (leverancier, contactpersoon). Het staat als label op het kaartje, je kunt erop filteren en het gaat mee naar Excel (verzoek van Leon).
+- **Berichten** — Verbeterd: de knop "Alles gelezen" staat nu bovenaan in het berichtenvenster, met het aantal ongelezen erbij (verzoek van Edwin).
+- **Bestellingen** — Opgelost: ingeleende collega's stonden niet in de keuzelijst "Besteld door" en konden zichzelf dus niet kiezen; ze staan er nu bij (melding van Marc de Kock).
+- **Bestellingen** — Nieuw: scherm Besteld / openstaand (menu Bestellingen ▸ Rapporten), zoals in Access: kies een project en zie alles wat besteld is of alleen wat nog geleverd moet worden, te beperken tot werkorders en leveranciers, met zoeken en een CSV voor Excel (verzoek van Leon).
+- **Materiaallijst** — Verbeterd: vullen uit SEE Electrical neemt alleen nog wat op een schema staat; wat alleen op een kastblad staat komt niet meer dubbel op de lijst (verzoek van Menno).
+- **See Electrical** — Nieuw: sorteren door op een kolomkop te klikken (onder meer op functie / locatie en leverancier), een kolom Leverancier, de stuklijst ook per functie / locatie, en de knop CSV om de lijst zoals hij op het scherm staat naar Excel te halen (verzoek van Menno).
+- **Wie heeft de app open** — Verbeterd: wie korter dan 5 minuten geleden nog naar een pagina ging, staat met een groene achtergrond (verzoek van Peter).
 - **3D printen ▸ JLC3DP** — Opgelost: onderdelen die bij JLC gereed zijn stonden als "Status 6"; nu "Productie gereed" (melding van Peter).
 - **Planning** — Nieuw: knop Printen. Vink de groepen aan die je wilt printen; de afdruk is liggend (A4 of A3), helemaal uitgeklapt en loopt standaard van deze week tot de laatste balk (alles, of het tijdvak in beeld, kan ook). In het printvenster kies je de printer of Opslaan als PDF (verzoek van Freek).
 - **Planning** — Nieuw: een rij een niveau dieper of hoger zetten met Ctrl+→ en Ctrl+← tijdens het typen van de naam; ook als Inspringen en Uitspringen in het rechtermuismenu van de rij. Wat onder de rij hangt gaat mee (verzoek van Freek).

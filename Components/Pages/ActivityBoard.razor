@@ -335,6 +335,7 @@ else
                     <option value="@m.Id">@m.Naam</option>
                 }
                 <option value="niemand">Niemand</option>
+                @if (_metExtern) { <option value="extern">Extern (klant e.d.)</option> }
             </select>
             <button type="button" class="ab-vtab ab-markeer @(_markeer ? "actief" : "")" aria-pressed="@_markeer" @onclick="WisselMarkeer"
                     title="Niet filteren maar markeren: de kaarten van de gekozen persoon lichten op, de andere blijven zichtbaar">Markeren</button>
@@ -446,6 +447,7 @@ else
                                            van de activiteit: dat is ook het nummer waarmee de API een kaart aanwijst. Het staat ín de rij
                                            chips: past het niet meer op de laatste regel, dan komt het eronder, zonder de chips smaller te maken. *@
                                         <div class="ab-kmeta">
+                                            @if (a.Extern.Length > 0) { <span class="ab-chip ab-extern" title="@("Extern toegewezen: " + a.Extern + " pakt dit op")">🏢 @a.Extern</span> }
                                             @if (a.BenodigdeUren is decimal bu) { <span class="ab-chip ab-tijd" title="Benodigde tijd">⏱ @ActTijd.Tekst(bu)</span> }
                                             @if (a.Geblokkeerd) { <span class="ab-chip ab-wacht" title="@WachtTip(a)">⛔ wacht</span> }
                                             @if (_afb.TryGetValue(a.Id, out var afl) && afl.Count > 0) { <span class="ab-chip ab-tijd" title="@(afl.Count == 1 ? "1 afbeelding" : afl.Count + " afbeeldingen")">🖼 @afl.Count</span> }
@@ -564,6 +566,30 @@ else
                         }
                     </select>
                 </div>
+
+                @* Extern toegewezen (punt van Leon, 14-12-2026): de klant of iemand anders buiten MDE pakt het punt op.
+                   Vrije tekst, met een knop voor de klant van het board. Staat naast de toegewezen collega's. *@
+                <div class="ab-lab" title="Wie buiten MDE dit punt oppakt: de klant, een leverancier of een contactpersoon">Extern</div>
+                @if (_metExtern)
+                {
+                    <div class="ab-externrij">
+                        <input type="text" maxlength="100" autocomplete="off" @key="ExternSleutel" value="@o.Extern" placeholder="Niemand buiten MDE"
+                               aria-label="Extern toegewezen aan" @onchange="e => ZetExtern((string?)e.Value)" />
+                        @if (o.Extern.Length == 0)
+                        {
+                            var klant = _data?.Board.KlantNaam is { Length: > 0 } kn ? kn : "Klant";
+                            <button type="button" class="ab-kies" title="@("De klant pakt dit punt op: vult " + klant + " in")" @onclick="() => ZetExtern(klant)">+ @(klant == "Klant" ? "Klant" : "Klant: " + klant)</button>
+                        }
+                        else
+                        {
+                            <button type="button" class="ab-kies" title="Niet meer extern toegewezen" @onclick="() => ZetExtern(string.Empty)">× Leegmaken</button>
+                        }
+                    </div>
+                }
+                else
+                {
+                    <div class="ab-ro ab-muted">Kan na het uitvoeren van <code>ActivityBoard_Extern_MariaDB.sql</code>.</div>
+                }
 
                 @* Aangemaakt: wie (de initiator, punt van Gerard 19-11-2026: daar kan de uitvoerder met vragen terecht) en wanneer,
                    achter elkaar; en Aangepast op dezelfde manier (wens gebruiker 23-11-2026, eerder twee losse regels) *@
@@ -1024,6 +1050,7 @@ else
     private List<ActBoardRegel>? _boards;
     private bool _soorten;                                  // ActivityBoard_Soorten_MariaDB.sql uitgevoerd
     private bool _metWerkorder;                             // ActivityBoard_Werkorder_Bijlagen_MariaDB.sql uitgevoerd
+    private bool _metExtern;                                // ActivityBoard_Extern_MariaDB.sql uitgevoerd (extern toewijzen, punt van Leon)
     private bool _metTijd;                                  // ActivityBoard_Tijd_MariaDB.sql uitgevoerd (benodigde tijd per activiteit)
     private bool _metChecklist;                             // ActivityBoard_Checklist_MariaDB.sql uitgevoerd (afvinklijst per activiteit)
     private bool _metOpmaak;                                // ActivityBoard_Opmaak_MariaDB.sql uitgevoerd (Markdown in de tekstvelden)
@@ -1087,6 +1114,7 @@ else
         _soorten = await Repo.SoortenAanwezigAsync();
         _metWerkorder = _soorten && await Repo.WerkorderAanwezigAsync();
         _metTijd = await Repo.TijdAanwezigAsync();
+        _metExtern = await Repo.ExternAanwezigAsync();
         _metChecklist = await Repo.ChecklistAanwezigAsync();
         _metOpmaak = await Repo.OpmaakAanwezigAsync();
         _metKoppelingen = await Repo.KoppelingenAanwezigAsync();
@@ -1979,6 +2007,7 @@ else
                 {
                     o.Status = a.Status; o.Prioriteit = a.Prioriteit; o.Vervaldatum = a.Vervaldatum; o.GeslotenOp = a.GeslotenOp;
                     o.BenodigdeUren = a.BenodigdeUren;
+                    if (o.Extern != a.Extern) { o.Extern = a.Extern; _externVersie++; }
                     o.Problemen = new(a.Problemen); o.Types = new(a.Types); o.Personen = new(a.Personen);
                     o.Checklist = a.Checklist.Select(p => p.Kopie()).ToList();
                     o.Opmaak = a.Opmaak;
@@ -2102,7 +2131,9 @@ else
 
     /// <summary>Hoort de activiteit bij de persoon uit "Toegewezen aan" (of bij niemand, als dat gekozen is)?</summary>
     private bool VanPersoon(Activiteit a)
-        => _fWie == "niemand" ? a.Personen.Count == 0 : a.Personen.Any(p => p.ToString() == _fWie);
+        => _fWie == "niemand" ? a.Personen.Count == 0 && a.Extern.Length == 0
+           : _fWie == "extern" ? a.Extern.Length > 0
+           : a.Personen.Any(p => p.ToString() == _fWie);
 
     /// <summary>
     /// Klassen van een kaart of tabelregel: open in het paneel (of het menu), van mijzelf (eigen: ik ben eraan toegewezen;
@@ -2360,7 +2391,7 @@ else
             switch (c)
             {
                 case "titel": <td class="ab-t">@a.Titel</td> break;
-                case "wie": <td><div class="ab-wie ab-wie-tabel">@foreach (var pid in a.Personen) { @PersoonHtml(pid) }</div></td> break;
+                case "wie": <td><div class="ab-wie ab-wie-tabel">@foreach (var pid in a.Personen) { @PersoonHtml(pid) }@if (a.Extern.Length > 0) { <span class="ab-chip ab-extern" title="Extern toegewezen">🏢 @a.Extern</span> }</div></td> break;
                 case "init": <td><div class="ab-wie ab-wie-tabel">@if (a.GemaaktDoor is int gd) { @PersoonHtml(gd) }</div></td> break;
                 case "status": <td>@StatusPill(a.Status)</td> break;
                 case "type": <td><div class="ab-chips">@foreach (var tid in a.Types) { @TypeChip(tid) }</div></td> break;
@@ -2869,6 +2900,21 @@ else
     }
 
     private int _tijdVersie;
+    private int _externVersie;
+    private string ExternSleutel => $"extern-{_externVersie}-{_open?.Id}";
+
+    /// <summary>Extern toegewezen: de klant of iemand anders buiten MDE pakt het punt op (vrije tekst, leeg = niemand).</summary>
+    private async Task ZetExtern(string? tekst)
+    {
+        if (_open is not { } o) return;
+        var nieuw = (tekst ?? "").Trim();
+        if (nieuw.Length > 100) nieuw = nieuw[..100];
+        _externVersie++;
+        if (nieuw == o.Extern) return;
+        o.Extern = nieuw;
+        if (o.Id == 0) return;
+        if (await Bewaar(() => Repo.ZetVeldAsync(o.Id, "Extern", nieuw, Ik.WerknemerId))) SchrijfTerug(o);
+    }
     // zonder het id: een nieuwe activiteit krijgt zijn id zodra de titel bewaard is, en dan mag dit vak de focus niet verliezen
     private string TijdSleutel => $"tijd-{_tijdVersie}";
 
@@ -3145,7 +3191,7 @@ else
         if (_data is null) return;
         var idx = ProbIndex();
         var kop = new[] { "Board", "Activiteit", "Status", "Prioriteit", "Type", "Onderwerpen (op prioriteit)", "Baan op bord",
-                          "Toegewezen aan", "Vervaldatum", "Gemaakt op", "Dagen open", "Benodigde tijd (uur)", "Initiator" };
+                          "Toegewezen aan", "Extern", "Vervaldatum", "Gemaakt op", "Dagen open", "Benodigde tijd (uur)", "Initiator" };
         var regels = new List<string> { string.Join(";", kop.Select(CsvVeld)) };
         foreach (var a in _data.Activiteiten.OrderByDescending(x => x.GemaaktOp))
         {
@@ -3156,7 +3202,7 @@ else
                 string.Join(", ", a.Types.Select(t => _data.Types.FirstOrDefault(x => x.Id == t)?.Naam).Where(n => n is not null)),
                 string.Join(", ", ProblemenGesorteerd(a, idx).Select(id => $"{idx[id] + 1}. {ProbNaam(id)}")),
                 lane == "geen" ? "Geen onderwerp" : ProbNaam(int.Parse(lane)),
-                string.Join(", ", a.Personen.Where(_persoonOpId.ContainsKey).Select(p => _persoonOpId[p].Naam)),
+                string.Join(", ", a.Personen.Where(_persoonOpId.ContainsKey).Select(p => _persoonOpId[p].Naam)), a.Extern,
                 a.Vervaldatum?.ToString("dd-MM-yyyy") ?? "", a.GemaaktOp.ToString("dd-MM-yyyy"), a.DagenOpen?.ToString() ?? "",
                 ActTijd.Invoer(a.BenodigdeUren),
                 a.GemaaktDoor is int maker && _persoonOpId.TryGetValue(maker, out var mp) ? mp.Naam : "",

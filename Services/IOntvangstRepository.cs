@@ -37,6 +37,8 @@ public interface IOntvangstRepository
     Task<List<OntvangstOrder>> TeOntvangenAsync(string? zoek);
     /// <summary>De bestelregels van een project die nog (deels) geleverd moeten worden (Projecten, tab Open bestellingen).</summary>
     Task<List<ProjectOpenRegel>> OpenVoorProjectAsync(int projectId);
+    /// <summary>Alle bestelregels van een project, ook wat al geleverd is (Access: Bestelde onderdelen; wens Leon 14-12-2026).</summary>
+    Task<List<ProjectOpenRegel>> BesteldVoorProjectAsync(int projectId);
     Task<List<OntvangstRegel>> RegelsAsync(int orderId);
     Task<List<OntvangstLevering>> LeveringenAsync(int orderId);
     Task<OntvangstUitkomst> AftekenenAsync(int orderId, string pakbon, string opmerking, int door, IReadOnlyList<(int RegelId, double Aantal)> regels);
@@ -66,6 +68,8 @@ public record ProjectOpenRegel(int OrderId, string Leverancier, string Werkorder
 {
     public double Open => Math.Max(0, Besteld - Geleverd);
     public bool TeLaat => Leverdatum is DateTime d && d.Date < DateTime.Today;
+    /// <summary>De status van de bestelling in woorden; alleen gevuld in de lijst met alles wat besteld is.</summary>
+    public string Status { get; init; } = "";
 }
 
 public class GeenOntvangstRepository : IOntvangstRepository
@@ -73,6 +77,7 @@ public class GeenOntvangstRepository : IOntvangstRepository
     public bool Beschikbaar => false;
     public Task<List<OntvangstOrder>> TeOntvangenAsync(string? zoek) => Task.FromResult(new List<OntvangstOrder>());
     public Task<List<ProjectOpenRegel>> OpenVoorProjectAsync(int projectId) => Task.FromResult(new List<ProjectOpenRegel>());
+    public Task<List<ProjectOpenRegel>> BesteldVoorProjectAsync(int projectId) => Task.FromResult(new List<ProjectOpenRegel>());
     public Task<List<OntvangstRegel>> RegelsAsync(int orderId) => Task.FromResult(new List<OntvangstRegel>());
     public Task<List<OntvangstLevering>> LeveringenAsync(int orderId) => Task.FromResult(new List<OntvangstLevering>());
     public Task<OntvangstUitkomst> AftekenenAsync(int orderId, string pakbon, string opmerking, int door, IReadOnlyList<(int RegelId, double Aantal)> regels)
@@ -107,7 +112,16 @@ public class MySqlOntvangstRepository : IOntvangstRepository
     /// in status 4 of 5, geen toeslag of correctie, besteld meer dan geleverd). Een regel hoort bij het project via zijn
     /// eigen werkorder, anders via die van de bestelling. Alleen lezen.
     /// </summary>
-    public async Task<List<ProjectOpenRegel>> OpenVoorProjectAsync(int projectId)
+    public Task<List<ProjectOpenRegel>> OpenVoorProjectAsync(int projectId) => ProjectRegelsAsync(projectId, alles: false);
+
+    /// <summary>
+    /// Alles wat voor dit project besteld is, ook wat al binnen is: zoals het Access-scherm Bestelde onderdelen de
+    /// bestellingen in status 1 t/m 6 (dus niet meer op Aanmaken en niet geannuleerd), zonder toeslag- en correctieregels.
+    /// Alleen lezen.
+    /// </summary>
+    public Task<List<ProjectOpenRegel>> BesteldVoorProjectAsync(int projectId) => ProjectRegelsAsync(projectId, alles: true);
+
+    private async Task<List<ProjectOpenRegel>> ProjectRegelsAsync(int projectId, bool alles)
     {
         var lijst = new List<ProjectOpenRegel>();
         await using var cn = await OpenAsync();
@@ -116,16 +130,17 @@ public class MySqlOntvangstRepository : IOntvangstRepository
             "       COALESCE(CONCAT(p.`Projectnumber`, '-', RIGHT(CONCAT('00', w.`Werkbonnummer`), 2)), ''), " +
             "       COALESCE(i.`Partnumber`, ''), COALESCE(i.`Description`, ''), COALESCE(i.`Quantity ordered`, 0), " +
             "       COALESCE((SELECT SUM(d.`Quantity delivered`) FROM `OrderItemsDelivered` d WHERE d.`OrderItem-id` = i.`Orderitem-id`), 0) AS geleverd, " +
-            "       i.`Agreed date of delivery`, COALESCE(i.`ASAP`, 0), o.`Ordered date`, i.`MDE_ID` " +
+            "       i.`Agreed date of delivery`, COALESCE(i.`ASAP`, 0), o.`Ordered date`, i.`MDE_ID`, " +
+            "       COALESCE((SELECT s.`Omschrijving` FROM `OrderState` s WHERE s.`Id` = o.`Status`), '') " +
             "  FROM `Orderitems` i " +
             "  JOIN `Orders` o ON o.`Order-id` = i.`Order-id` " +
             "  JOIN `Workorders` w ON w.`Werkbon-id` = COALESCE(NULLIF(i.`Workorder-ID`, 0), o.`Workorder-id`) " +
             "  JOIN `Projects` p ON p.`Project-Id` = w.`Project-id` " +
             "  LEFT JOIN `Relations` r ON r.`id_supplier` = o.`Supplier` " +
-            " WHERE p.`Project-Id` = @p AND " + OpenStatus + " AND " + TeLeveren +
+            " WHERE p.`Project-Id` = @p AND " + (alles ? "o.`Status` BETWEEN 1 AND 6" : OpenStatus) + " AND " + TeLeveren +
             "   AND (i.`ToBeDeleted` = 0 OR i.`ToBeDeleted` IS NULL) " +
-            "   AND COALESCE(i.`Quantity ordered`, 0) > COALESCE((SELECT SUM(d2.`Quantity delivered`) FROM `OrderItemsDelivered` d2 WHERE d2.`OrderItem-id` = i.`Orderitem-id`), 0) " +
-            " ORDER BY (i.`Agreed date of delivery` IS NULL), i.`Agreed date of delivery`, o.`Order-id`, i.`Orderitem-id` LIMIT 2000", cn);
+            (alles ? "" : "   AND COALESCE(i.`Quantity ordered`, 0) > COALESCE((SELECT SUM(d2.`Quantity delivered`) FROM `OrderItemsDelivered` d2 WHERE d2.`OrderItem-id` = i.`Orderitem-id`), 0) ") +
+            " ORDER BY (i.`Agreed date of delivery` IS NULL), i.`Agreed date of delivery`, o.`Order-id`, i.`Orderitem-id` LIMIT " + (alles ? "10000" : "2000"), cn);
         cmd.Parameters.AddWithValue("@p", projectId);
         await using var r = await cmd.ExecuteReaderAsync();
         while (await r.ReadAsync())
@@ -134,7 +149,8 @@ public class MySqlOntvangstRepository : IOntvangstRepository
                 r.IsDBNull(7) ? null : Convert.ToDateTime(r.GetValue(7)),
                 !r.IsDBNull(8) && Convert.ToInt64(r.GetValue(8)) != 0,
                 r.IsDBNull(9) ? null : Convert.ToDateTime(r.GetValue(9)),
-                r.IsDBNull(10) || Convert.ToInt64(r.GetValue(10)) <= 0 ? null : Convert.ToInt32(r.GetValue(10))));
+                r.IsDBNull(10) || Convert.ToInt64(r.GetValue(10)) <= 0 ? null : Convert.ToInt32(r.GetValue(10)))
+                { Status = S(r, 11) });
         return lijst;
     }
 

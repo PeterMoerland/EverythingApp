@@ -157,7 +157,8 @@ public static class Menu
             new MenuGroep("Verzenden",
                 new MenuItem("Pakbonnen", "/bestellingen/pakbonnen", Icoon: "truck")),
             new MenuGroep("Rapporten",
-                new MenuItem("Openstaande bestellingen", Icoon: "clipboard-list"))),
+                // per project wat besteld is en wat nog open staat, zoals in Access (wens Leon 14-12-2026)
+                new MenuItem("Besteld / openstaand", "/bestellingen/onderdelen", Icoon: "clipboard-list"))),
 
         new("producten", "Producten", "box",
             new MenuGroep("Onderhoud",

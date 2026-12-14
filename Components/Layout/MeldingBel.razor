@@ -41,6 +41,11 @@
             <div class="kiezer-kop">
                 <b>🔔 Berichten</b>
                 <span style="flex:1"></span>
+                @* bovenaan, altijd in beeld (wens Edwin 14-12-2026; stond lager naast het filter, onder de bestellingen om goed te keuren) *@
+                @if (Ongelezen > 0)
+                {
+                    <button class="klein" title="Alle ongelezen berichten in één keer op gelezen zetten; ze blijven in de lijst staan" @onclick="AllesGelezen">✓ Alles gelezen (@Ongelezen)</button>
+                }
                 <button class="klein" title="@(_geluid ? "Geluid bij een nieuw bericht staat aan; klik om uit te zetten" : "Geluid bij een nieuw bericht staat uit; klik om aan te zetten")"
                         @onclick="WisselGeluid">@(_geluid ? "🔊 Geluid aan" : "🔇 Geluid uit")</button>
                 <button class="klein @(_bellen ? "actief" : "")" title="Videobellen met een collega (binnen het eigen netwerk)" @onclick="WisselBellen">📹 Bellen</button>
@@ -139,7 +144,6 @@
                         <option value="ongelezen">Ongelezen</option>
                         @if (_berichtenMogelijk) { <option value="verzonden">Verzonden</option> }
                     </select>
-                    @if (Ongelezen > 0 && !_verzondenTonen) { <button class="klein" @onclick="AllesGelezen">Alles gelezen</button> }
                 </h4>
                 @if (_verzondenTonen)
                 {

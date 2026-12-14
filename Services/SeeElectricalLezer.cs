@@ -8,10 +8,21 @@ public record SepComponent(int Id, string Naam, string Code, string Locatie, str
                            string Bladen, string Kabel)
 {
     public string TypesTekst => string.Join(" · ", Types);
+    /// <summary>Staat op minstens één blad dat geen kastblad (paneelbouw) is.</summary>
+    public bool OpSchema { get; init; } = true;
+    /// <summary>De leverancier(s) van de typen, uit de typedatabase van SEE.</summary>
+    public string Leverancier { get; init; } = "";
 }
 
 /// <summary>Een regel van de stuklijst zoals SEE Electrical hem zelf telt (tabel AllTypes), opgeteld per type.</summary>
 public record SepType(string Type, int Aantal, string Omschrijving, string Locaties);
+
+/// <summary>
+/// De eigen telling (wens Menno, 14-12-2026): zoveel van dit type op deze functie en locatie, apart voor wat op een
+/// schema staat en wat alleen op een kastblad (paneelbouw) staat. Geteld zoals SEE zelf doet (AllTypes): per component met
+/// een type; wat SEE overslaat (ObjectType 19500, de losse kabels) telt ook hier niet mee.
+/// </summary>
+public record SepTelling(string Type, string Waar, int Aantal, bool AlleenKast);
 
 /// <summary>Een regel van de stuklijst van SEE per plek: zoveel van dit type op deze functie en locatie (voor de materiaallijst).</summary>
 public record SepPlek(string Type, string Waar, int Aantal);
@@ -22,6 +33,14 @@ public record SepOverzicht(string Bestand, string Projectnaam, string Klant, str
 {
     /// <summary>De stuklijst niet opgeteld: per type en plek (AllTypes).</summary>
     public List<SepPlek> Plekken { get; init; } = new();
+    /// <summary>De eigen telling per type en plek, met het onderscheid schema / alleen kastblad.</summary>
+    public List<SepTelling> Tellingen { get; init; } = new();
+    /// <summary>Omschrijving per type (_Types).</summary>
+    public Dictionary<string, string> Omschrijvingen { get; init; } = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>Leverancier per type (_Types met _Supplier); alleen typen die er een hebben.</summary>
+    public Dictionary<string, string> Leveranciers { get; init; } = new(StringComparer.OrdinalIgnoreCase);
+    public int Schemabladen { get; init; }
+    public int Kastbladen { get; init; }
 }
 
 /// <summary>
@@ -116,11 +135,14 @@ public class SeeElectricalLezer(IConfiguration config, ILogger<SeeElectricalLeze
 
             // op welke bladen een component staat; Page telt per tekeningsoort, dus kastbladen krijgen een K ervoor
             var bladen = new Dictionary<int, SortedSet<(int Soort, int Blad)>>();
-            foreach (var r in Rijen(cn, "SELECT DISTINCT n.CompCounter, p.DrawingType, p.Page FROM [Connection] AS n " +
+            // ObjectType 19500 = wat SEE niet in zijn stuklijst telt (de losse kabels met een type, zoals M12-kabels)
+            var nietInStuklijst = new HashSet<int>();
+            foreach (var r in Rijen(cn, "SELECT DISTINCT n.CompCounter, p.DrawingType, p.Page, n.ObjectType FROM [Connection] AS n " +
                                         "INNER JOIN Content AS p ON p.Counter = n.PageCounter"))
             {
                 if (r[0] is DBNull) continue;
                 var id = Convert.ToInt32(r[0]);
+                if (r[3] is not DBNull && Convert.ToInt32(r[3]) == 19500) nietInStuklijst.Add(id);
                 if (!bladen.TryGetValue(id, out var set)) bladen[id] = set = new();
                 set.Add((r[1] is DBNull ? 0 : Convert.ToInt32(r[1]), r[2] is DBNull ? 0 : Convert.ToInt32(r[2])));
             }
@@ -130,12 +152,24 @@ public class SeeElectricalLezer(IConfiguration config, ILogger<SeeElectricalLeze
             var samen = new Dictionary<(string, string), (int Id, string Code, string Functie, List<string> Types, SortedSet<(int Soort, int Blad)> Bladen, string Kabel)>();
             var potentialen = 0;
             var namen = new Dictionary<(string, string), (string Naam, string Locatie)>();
+            // de eigen telling voor de stuklijst: per component (Counter) met een type, zoals SEE zelf telt, maar met
+            // het onderscheid of hij op een schema staat of alleen op een kastblad (DrawingType 1100)
+            var telling = new Dictionary<(string Type, string Waar, bool AlleenKast), int>();
             foreach (var r in Rijen(cn, "SELECT c.Counter, c.Name, c.ComponentCode, d.FullDevLoc FROM Component AS c " +
                                         "LEFT JOIN DeviceLocation AS d ON d.Counter = c.DeviceLocationCounter"))
             {
                 var id = Convert.ToInt32(r[0]);
                 if (!bladen.TryGetValue(id, out var op)) continue;
                 var cnaam = Tekst(r[1]); var code = Tekst(r[2]);
+                if (types.TryGetValue(id, out var voorTelling) && !nietInStuklijst.Contains(id))
+                {
+                    var alleenKast = op.All(b => b.Soort == 1100);
+                    foreach (var t in voorTelling.Values)
+                    {
+                        var k = (t, Tekst(r[3]), alleenKast);
+                        telling[k] = telling.GetValueOrDefault(k) + 1;
+                    }
+                }
                 // zonder code en zonder "-" vooraan: een potentiaal of signaal (L1, PE, 24VDC), geen onderdeel
                 if (code.Length == 0 && !cnaam.StartsWith('-')) { potentialen++; continue; }
                 var kabel = string.Join(" · ", new[]
@@ -160,7 +194,8 @@ public class SeeElectricalLezer(IConfiguration config, ILogger<SeeElectricalLeze
             }
             var componenten = samen.Select(kv => new SepComponent(kv.Value.Id, namen[kv.Key].Naam, kv.Value.Code, namen[kv.Key].Locatie,
                     kv.Value.Functie, kv.Value.Types,
-                    string.Join(", ", kv.Value.Bladen.Select(b => (b.Soort == 1100 ? "K" : b.Soort == 1000 ? "" : "·") + b.Blad)), kv.Value.Kabel))
+                    string.Join(", ", kv.Value.Bladen.Select(b => (b.Soort == 1100 ? "K" : b.Soort == 1000 ? "" : "·") + b.Blad)), kv.Value.Kabel)
+                    { OpSchema = kv.Value.Bladen.Any(b => b.Soort != 1100) })
                 .OrderBy(c => c.Locatie, StringComparer.OrdinalIgnoreCase)
                 .ThenBy(c => c.Naam, new NatuurlijkeVolgorde()).ToList();
 
@@ -171,6 +206,21 @@ public class SeeElectricalLezer(IConfiguration config, ILogger<SeeElectricalLeze
                 var t = Tekst(r[0]); var o = Tekst(r[1]);
                 if (t.Length > 0 && o.Length > 0) omschrijving[t] = o;
             }
+            // de leverancier per type; ontbreekt de tabel of de kolom in een ouder bestand, dan zonder
+            var leverancier = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            try
+            {
+                foreach (var r in Rijen(cn, "SELECT t.[Type], s.Name FROM _Types AS t INNER JOIN _Supplier AS s ON s.Counter = t.Supplier"))
+                {
+                    var t = Tekst(r[0]); var l = Tekst(r[1]);
+                    if (t.Length > 0 && l.Length > 0) leverancier[t] = l;
+                }
+            }
+            catch (Exception ex) { log.LogInformation(ex, "SEE Electrical: leveranciers lezen lukte niet in {Naam}", naam); }
+            componenten = componenten.Select(c => c with
+            {
+                Leverancier = string.Join(" · ", c.Types.Select(t => leverancier.GetValueOrDefault(t, "")).Where(l => l.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase))
+            }).ToList();
             var plekken = Rijen(cn, "SELECT [Type], Device, Location, [Count] FROM AllTypes")
                 .Select(r => (Type: Tekst(r[0]), Waar: (Tekst(r[1]) + " " + Tekst(r[2])).Trim(), Aantal: r[3] is DBNull ? 0 : Convert.ToInt32(r[3])))
                 .Where(x => x.Type.Length > 0).ToList();
@@ -181,9 +231,16 @@ public class SeeElectricalLezer(IConfiguration config, ILogger<SeeElectricalLeze
                 .OrderBy(t => t.Type, StringComparer.OrdinalIgnoreCase).ToList();
 
             var aantalBladen = Convert.ToInt32(Rijen(cn, "SELECT COUNT(*) FROM Content").First()[0]);
+            var kastbladen = Convert.ToInt32(Rijen(cn, "SELECT COUNT(*) FROM Content WHERE DrawingType = 1100").First()[0]);
             return (new SepOverzicht(naam, project.GetValueOrDefault(100010, ""), project.GetValueOrDefault(100020, ""),
                 Regel(project.GetValueOrDefault(100200, "") + " " + project.GetValueOrDefault(100610, "")),
-                componenten, stuklijst, aantalBladen, potentialen) { Plekken = plekken.Select(p => new SepPlek(p.Type, p.Waar, p.Aantal)).ToList() }, null);
+                componenten, stuklijst, aantalBladen, potentialen)
+                {
+                    Plekken = plekken.Select(p => new SepPlek(p.Type, p.Waar, p.Aantal)).ToList(),
+                    Tellingen = telling.Select(kv => new SepTelling(kv.Key.Type, kv.Key.Waar, kv.Value, kv.Key.AlleenKast)).ToList(),
+                    Omschrijvingen = omschrijving, Leveranciers = leverancier,
+                    Schemabladen = aantalBladen - kastbladen, Kastbladen = kastbladen
+                }, null);
         }
     }
 

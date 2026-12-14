@@ -1,0 +1,247 @@
+@page "/bestellingen/onderdelen"
+@inject IProjectRepository Projecten
+@inject IOntvangstRepository Repo
+@inject IJSRuntime JS
+
+@* Bestellingen ▸ Besteld / openstaand (wens Leon 14-12-2026, apart scherm op verzoek van Peter): zoals de Access-schermen
+   "Bestelde onderdelen" en "Openstaande onderdelen". Links een project zoeken en kiezen; rechts de bestelregels van dat
+   project, alles wat besteld is of alleen wat nog geleverd moet worden, te beperken tot werkorders en leveranciers.
+   Alleen lezen (IOntvangstRepository.BesteldVoorProjectAsync / OpenVoorProjectAsync). Met ?project=<id> opent het
+   scherm meteen op dat project. *@
+
+<PageTitle>Besteld / openstaand — MDE</PageTitle>
+
+<div class="page">
+    <header class="topbar">
+        <h1>📋 Besteld / openstaand</h1>
+        @if (_gekozen is not null) { <span class="weeklabel">@_gekozen.Nummer @_gekozen.Omschrijving</span> }
+    </header>
+
+    @if (!Repo.Beschikbaar || !Projecten.Beschikbaar)
+    {
+        <section class="module-placeholder"><p>Dit scherm werkt alleen met de live database.</p></section>
+    }
+    else
+    {
+        <div class="wn-scherm">
+            <aside class="wn-lijst project-lijst">
+                <div class="wn-filters">
+                    <div class="zoekregel">
+                        <input data-zoeklijst placeholder="Klant…" value="@_klant" @onchange="e => Zoek((string?)e.Value, _project)" />
+                        <button class="klein" title="Zoekvelden wissen" disabled="@(_klant.Length == 0 && _project.Length == 0)" @onclick="@(() => Zoek("", ""))">✕</button>
+                    </div>
+                    <div class="zoekregel">
+                        <input data-zoeklijst placeholder="Project of nummer…" value="@_project" @onchange="e => Zoek(_klant, (string?)e.Value)" />
+                    </div>
+                </div>
+                <div class="wn-namen">
+                    @if (_zoekFout is not null) { <div class="kiezer-info fout-tekst">@_zoekFout</div> }
+                    else if (_projecten.Count == 0) { <div class="kiezer-info">Niets gevonden.</div> }
+                    @foreach (var p in _projecten)
+                    {
+                        <button class="wn-naam hangend @(p.Id == _gekozen?.Id ? "actief" : "")" @key="p.Id" @onclick="() => Kies(p)">
+                            <span class="nummer">@p.Nummer</span>@p.Omschrijving
+                        </button>
+                    }
+                    @if (_projecten.Count >= MaxProjecten) { <div class="kiezer-info">De eerste @MaxProjecten; zoek om minder te zien.</div> }
+                </div>
+            </aside>
+
+            <section class="wn-detail">
+                @if (_gekozen is null)
+                {
+                    <div class="kiezer-info">Kies links een project. Je ziet dan wat er voor dat project besteld is en wat nog geleverd moet worden, per werkorder en leverancier.</div>
+                }
+                else if (_bezig) { <div class="kiezer-info">Laden…</div> }
+                else if (_fout is not null) { <div class="kiezer-info fout-tekst">@_fout</div> }
+                else
+                {
+                    var lijst = Gefilterd().ToList();
+                    <div class="bo-balk">
+                        <span class="see-codes">
+                            <button class="@(!_alleenOpen ? "klein actief" : "klein")" title="Alles wat besteld is, ook wat al binnen is" @onclick="() => _alleenOpen = false">Besteld (@_regels.Count)</button>
+                            <button class="@(_alleenOpen ? "klein actief" : "klein")" title="Alleen wat nog (deels) geleverd moet worden, van bestellingen die bij de leverancier liggen" @onclick="() => _alleenOpen = true">Openstaand (@_regels.Count(IsOpen))</button>
+                        </span>
+                        <input class="see-zoek" placeholder="Zoeken in artikel, omschrijving, PO…" value="@_zoek" @oninput="e => _zoek = (string?)e.Value ?? string.Empty" />
+                        <button class="klein" title="De lijst zoals hij nu staat als CSV-bestand voor Excel" disabled="@(lijst.Count == 0)" @onclick="NaarCsv">⭳ CSV</button>
+                    </div>
+                    @if (Werkorders().Count > 1)
+                    {
+                        <div class="see-codes bo-keuze">
+                            <span class="uitleg">Werkorder:</span>
+                            <button class="@(_werkorders.Count == 0 ? "klein actief" : "klein")" @onclick="() => _werkorders.Clear()">Alle</button>
+                            @foreach (var w in Werkorders())
+                            {
+                                var naam = w.Naam;
+                                <button class="@(_werkorders.Contains(naam) ? "klein actief" : "klein")" @onclick="() => Wissel(_werkorders, naam)">@naam (@w.Aantal)</button>
+                            }
+                        </div>
+                    }
+                    @if (Leveranciers().Count > 1)
+                    {
+                        <div class="see-codes bo-keuze">
+                            <span class="uitleg">Leverancier:</span>
+                            <button class="@(_leveranciers.Count == 0 ? "klein actief" : "klein")" @onclick="() => _leveranciers.Clear()">Alle</button>
+                            @foreach (var l in Leveranciers())
+                            {
+                                var naam = l.Naam;
+                                <button class="@(_leveranciers.Contains(naam) ? "klein actief" : "klein")" @onclick="() => Wissel(_leveranciers, naam)">@(naam.Length > 0 ? naam : "—") (@l.Aantal)</button>
+                            }
+                        </div>
+                    }
+                    <div class="uitleg">
+                        @lijst.Count regel@(lijst.Count == 1 ? "" : "s") in @lijst.Select(x => x.OrderId).Distinct().Count() bestelling(en)@(lijst.Count(x => IsOpen(x) && x.TeLaat) is > 0 and var laat ? $", waarvan {laat} over de afgesproken datum" : "").
+                        @if (_alleenOpen) { <text>Alleen bestellingen die bij de leverancier liggen (wacht op levering of op de factuur).</text> }
+                        else { <text>Bestellingen die nog op Aanmaken staan of geannuleerd zijn, staan er niet bij.</text> }
+                        Klik op een PO om de bestelling te openen.
+                    </div>
+                    @if (lijst.Count == 0)
+                    {
+                        <div class="kiezer-info">@(_regels.Count == 0 ? "Voor dit project is niets besteld." : _alleenOpen && _zoek.Length == 0 ? "Er staat niets meer open voor levering." : "Niets gevonden met deze keuze.")</div>
+                    }
+                    else
+                    {
+                        <table class="kiezer-tabel pr-open">
+                            <thead>
+                                <tr><th>PO</th><th>Status</th><th>Leverancier</th><th>Werkorder</th><th>Artikel</th><th>Omschrijving</th>
+                                    <th class="num">Besteld</th><th class="num">Geleverd</th><th class="num">Open</th><th>Leverdatum</th></tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var o in lijst.Take(MaxRegels))
+                                {
+                                    <tr>
+                                        <td><a href="@($"bestellingen?order={o.OrderId}")" title="@(o.Besteldatum is DateTime bd ? $"Besteld op {bd:dd-MM-yyyy}" : "Bestelling openen")">PO-@o.OrderId</a></td>
+                                        <td>@o.Status</td>
+                                        <td>@o.Leverancier</td>
+                                        <td>@o.Werkorder</td>
+                                        <td>@o.Partnummer</td>
+                                        <td>@o.Omschrijving</td>
+                                        <td class="num">@o.Besteld.ToString("0.##")</td>
+                                        <td class="num">@o.Geleverd.ToString("0.##")</td>
+                                        <td class="num">@if (o.Open > 0) { <b>@o.Open.ToString("0.##")</b> }</td>
+                                        <td class="@(IsOpen(o) && o.TeLaat ? "fout-tekst" : "")" title="@(IsOpen(o) && o.TeLaat ? "De afgesproken datum is voorbij" : "")">
+                                            @(o.Leverdatum is DateTime ld ? ld.ToString("dd-MM-yyyy") : o.Asap ? "zo snel mogelijk" : "")
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                        @if (lijst.Count > MaxRegels) { <div class="uitleg">De eerste @MaxRegels regels; de CSV bevat ze allemaal.</div> }
+                    }
+                }
+            </section>
+        </div>
+    }
+</div>
+
+@code {
+    private const int MaxProjecten = 200, MaxRegels = 1500;
+
+    [SupplyParameterFromQuery(Name = "project")] public int? ProjectParam { get; set; }
+
+    private string _klant = "", _project = "", _zoek = "";
+    private List<ProjectRegel> _projecten = new();
+    private ProjectRegel? _gekozen;
+    private List<ProjectOpenRegel> _regels = new();          // alles wat voor het project besteld is
+    private HashSet<(int, string, string)> _open = new();     // wat daarvan nog geleverd moet worden (zelfde regel als Projecten ▸ Open bestellingen)
+    private bool _alleenOpen, _bezig;
+    private string? _fout, _zoekFout;
+    private readonly HashSet<string> _werkorders = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> _leveranciers = new(StringComparer.OrdinalIgnoreCase);
+    private int? _paramGedaan;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!Repo.Beschikbaar || !Projecten.Beschikbaar) return;
+        await Zoek("", "");
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (ProjectParam is not int id || _paramGedaan == id || !Repo.Beschikbaar || !Projecten.Beschikbaar) return;
+        _paramGedaan = id;
+        var p = _projecten.FirstOrDefault(x => x.Id == id);
+        if (p is null)
+        {
+            try
+            {
+                var v = await Projecten.GetProjectVeldenAsync(id);
+                p = new ProjectRegel(id, v.TryGetValue("Projectnumber", out var n) && n is not null and not DBNull ? Convert.ToInt32(n) : null,
+                                     v.TryGetValue("Projectdescription", out var o) ? o?.ToString() ?? "" : "");
+            }
+            catch { p = new ProjectRegel(id, null, ""); }
+        }
+        await Kies(p);
+    }
+
+    private async Task Zoek(string? klant, string? project)
+    {
+        _klant = (klant ?? "").Trim(); _project = (project ?? "").Trim(); _zoekFout = null;
+        try { _projecten = await Projecten.ZoekProjectenAsync(_klant, _project, null, 0, MaxProjecten); }
+        catch (Exception ex) { _projecten = new(); _zoekFout = "Zoeken lukte niet: " + ex.Message; }
+    }
+
+    private async Task Kies(ProjectRegel p)
+    {
+        _gekozen = p; _regels = new(); _open = new(); _fout = null; _zoek = "";
+        _werkorders.Clear(); _leveranciers.Clear();
+        _bezig = true; StateHasChanged();
+        try
+        {
+            _regels = await Repo.BesteldVoorProjectAsync(p.Id);
+            // openstaand = dezelfde regel als Ontvangst en Projecten ▸ Open bestellingen: de bestelling ligt bij de leverancier
+            _open = (await Repo.OpenVoorProjectAsync(p.Id)).Select(Sleutel).ToHashSet();
+        }
+        catch (Exception ex) { _fout = "De bestellingen ophalen lukte niet: " + ex.Message; }
+        finally { _bezig = false; }
+    }
+
+    private static (int, string, string) Sleutel(ProjectOpenRegel r) => (r.OrderId, r.Partnummer, r.Omschrijving);
+    private bool IsOpen(ProjectOpenRegel r) => r.Open > 0 && _open.Contains(Sleutel(r));
+
+    private static void Wissel(HashSet<string> set, string naam) { if (!set.Remove(naam)) set.Add(naam); }
+
+    /// <summary>De regels van de gekozen soort (besteld of openstaand), nog zonder de keuze van werkorder en leverancier.</summary>
+    private IEnumerable<ProjectOpenRegel> Soort() => _alleenOpen ? _regels.Where(IsOpen) : _regels;
+
+    private List<(string Naam, int Aantal)> Werkorders()
+        => Soort().GroupBy(r => r.Werkorder, StringComparer.OrdinalIgnoreCase).OrderBy(g => g.Key, StringComparer.OrdinalIgnoreCase).Select(g => (g.Key, g.Count())).ToList();
+
+    private List<(string Naam, int Aantal)> Leveranciers()
+        => Soort().Where(r => _werkorders.Count == 0 || _werkorders.Contains(r.Werkorder))
+            .GroupBy(r => r.Leverancier, StringComparer.OrdinalIgnoreCase).OrderBy(g => g.Key, StringComparer.OrdinalIgnoreCase).Select(g => (g.Key, g.Count())).ToList();
+
+    private IEnumerable<ProjectOpenRegel> Gefilterd()
+    {
+        var woorden = _zoek.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        return Soort().Where(r => (_werkorders.Count == 0 || _werkorders.Contains(r.Werkorder))
+                                  && (_leveranciers.Count == 0 || _leveranciers.Contains(r.Leverancier))
+                                  && woorden.All(w => r.Partnummer.Contains(w, StringComparison.OrdinalIgnoreCase)
+                                                      || r.Omschrijving.Contains(w, StringComparison.OrdinalIgnoreCase)
+                                                      || r.Leverancier.Contains(w, StringComparison.OrdinalIgnoreCase)
+                                                      || ("PO-" + r.OrderId).Contains(w, StringComparison.OrdinalIgnoreCase)));
+    }
+
+    private static string CsvVeld(string v)
+        => v.IndexOfAny(new[] { '"', ';', '\r', '\n' }) >= 0 ? "\"" + v.Replace("\"", "\"\"") + "\"" : v;
+
+    private async Task NaarCsv()
+    {
+        if (_gekozen is null) return;
+        var nl = System.Globalization.CultureInfo.GetCultureInfo("nl-NL");
+        var regels = new List<string> { "PO;Status;Leverancier;Werkorder;Artikel;Omschrijving;Besteld;Geleverd;Open;Leverdatum;Besteld op" };
+        regels.AddRange(Gefilterd().Select(o => string.Join(";", new[]
+        {
+            "PO-" + o.OrderId, o.Status, o.Leverancier, o.Werkorder, o.Partnummer, o.Omschrijving,
+            o.Besteld.ToString("0.##", nl), o.Geleverd.ToString("0.##", nl), o.Open.ToString("0.##", nl),
+            o.Leverdatum is DateTime ld ? ld.ToString("dd-MM-yyyy") : o.Asap ? "zo snel mogelijk" : "",
+            o.Besteldatum?.ToString("dd-MM-yyyy") ?? ""
+        }.Select(CsvVeld))));
+        try
+        {
+            await JS.InvokeVoidAsync("mdeBestand.download", $"{(_alleenOpen ? "Openstaand" : "Besteld")}_{_gekozen.Nummer}_{DateTime.Today:yyyy-MM-dd}.csv",
+                System.Text.Encoding.UTF8.GetBytes("\uFEFF" + string.Join("\r\n", regels)));
+        }
+        catch (Exception ex) { _fout = "Downloaden mislukt: " + ex.Message; }
+    }
+}
