@@ -108,7 +108,7 @@
                                     else
                                     {
                                     <td>
-                                        @if (groep.Select(BatchTekst).Distinct().Count() == 1 || groep.All(o => o.Status == 4 && o.Stappen > 0)) { <span class="j3-status j3-s@(StatusKleur(laagste)) @BalkKlasse(groep.Average(o => o.Voortgang))" style="@Balk(groep.Average(o => o.Voortgang))">@laagste.StatusTekst@Procent(groep.Average(o => o.Voortgang))</span> }
+                                        @if (groep.Select(BatchTekst).Distinct().Count() == 1 || groep.All(o => o.Status == 4 && o.Stappen > 0)) { <span class="j3-status j3-s@(StatusKleur(laagste)) @BalkKlasse(groep.Average(Vg))" style="@Balk(groep.Average(Vg))">@laagste.StatusTekst@Procent(groep.Average(Vg))</span> }
                                         else { <span class="j3-status j3-s@(StatusKleur(laagste))" title="Niet alles staat even ver; dit is de opdracht die het minst ver is">@laagste.StatusTekst …</span> }
                                     </td>
                                     <td class="r j3-ruim" title="Productkosten van de opdrachten samen (zonder verzending)"><b>@groep.Sum(o => o.Product).ToString("$ #,##0.00", Nl)</b></td>
@@ -337,7 +337,7 @@
     }
 
     /// <summary>Hoe ver een status is, om per batch de opdracht te tonen die het minst ver is.</summary>
-    private static int Volgorde(int status) => status switch { 0 => 0, 1 => 1, 31 => 2, 2 => 3, 3 => 3, 30 => 3, 4 => 4, 5 => 5, 10 => 6, _ => 1 };
+    private static int Volgorde(int status) => status switch { 0 => 0, 1 => 1, 31 => 2, 2 => 3, 3 => 3, 30 => 3, 4 => 4, 6 => 5, 5 => 6, 10 => 7, _ => 1 };
     private Jlc3dpVerzending? _verzending;
 
     // pas laden als de pagina in de browser staat (niet ook al bij het voorladen: dat deed het werk dubbel)
@@ -416,9 +416,11 @@
     private static string? Balk(decimal voortgang) => voortgang > 0 && voortgang < 100 ? "--j3-p:" + voortgang.ToString("0", System.Globalization.CultureInfo.InvariantCulture) + "%" : null;
     // voor de regel van de batch telt "Productie gereed" als in productie: de batch is pas klaar als alles klaar is
     private static string BatchTekst(Jlc3dpOpdracht o) => o.ProductieGereed ? "In productie" : o.StatusTekst;
+    /// <summary>Voortgang voor het gemiddelde van een bestelling: wat bij JLC gereed is (status 6) telt als 100 %.</summary>
+    private static decimal Vg(Jlc3dpOpdracht o) => o.Status == 6 ? 100 : o.Voortgang;
     private static string StatusTip(Jlc3dpOpdracht o) => $"JLC-status {o.Status}" + (o.Status == 4 ? $", {o.Stappen} productiestappen" : "");
     private static string StatusKleur(Jlc3dpOpdracht o) => o.Status switch
     {
-        0 => "fout", 5 or 10 => "klaar", 4 => o.ProductieGereed ? "klaar" : "bezig", _ => o.Annulering.Length > 0 ? "fout" : "wacht",
+        0 => "fout", 5 or 6 or 10 => "klaar", 4 => o.ProductieGereed ? "klaar" : "bezig", _ => o.Annulering.Length > 0 ? "fout" : "wacht",
     };
 }
