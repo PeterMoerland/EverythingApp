@@ -5,6 +5,14 @@ app staat hij meestal dezelfde of de volgende werkdag. Ideeën of fouten? Gebrui
 
 Opbouw van een regel: `- **Onderdeel** — Nieuw/Verbeterd/Opgelost: wat er veranderd is (verzoek van …)`.
 
+## 14-12-2026
+
+- **Planning** — Nieuw: knop Printen. Vink de groepen aan die je wilt printen; de afdruk is liggend (A4 of A3), helemaal uitgeklapt en loopt standaard van deze week tot de laatste balk (alles, of het tijdvak in beeld, kan ook). In het printvenster kies je de printer of Opslaan als PDF (verzoek van Freek).
+- **Planning** — Nieuw: een rij een niveau dieper of hoger zetten met Ctrl+→ en Ctrl+← tijdens het typen van de naam; ook als Inspringen en Uitspringen in het rechtermuismenu van de rij. Wat onder de rij hangt gaat mee (verzoek van Freek).
+- **Bestellingen** — Opgelost: wie de bestelling van een collega op Besteld zet, krijgt niet meer zelf de mail bij levering; de vraag gaat nu over de besteller en de mail gaat naar hem (melding van Michiel).
+- **3D printen ▸ JLC3DP** — Nieuw: zoekvak boven de lijst. Zoekt in ordernummer, bestand, materiaal, W-nummer en PO; het nummer uit een mail van JLC kun je er in zijn geheel in plakken (verzoek van Tim).
+- **Alle schermen** — Opgelost: bij typen op een trage verbinding vielen er letters weg ("deuren open" werd "dee pn"), het duidelijkst bij een nieuwe activiteit op het Activity board. Het antwoord van de server zet de tekst niet meer terug naar een oudere stand (melding van Gerard).
+
 ## 11-12-2026
 
 - **Artikelvenster** — Verbeterd: kom je terug uit "Openen in Artikelen" (het andere tabblad), dan haalt het venster de gegevens van het artikel opnieuw op (verzoek van Peter).

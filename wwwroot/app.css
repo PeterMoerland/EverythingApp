@@ -5270,6 +5270,7 @@ html[data-thema="donker"] .j3-po-let { color: #f0b45a; }
 .j3-status { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: .85em; border: 1px solid currentColor; white-space: nowrap; }
 .j3-swacht { color: #b35c00; }
 /* voortgang als balk: het statusvakje is van links gevuld tot het percentage (11-12-2026) */
+.j3-zoek { width: 260px; max-width: 40vw; }
 .j3-balk { min-width: 9.5rem; text-align: center; background: linear-gradient(to right, #b9e3c0 var(--j3-p), transparent var(--j3-p)); }
 html[data-thema="donker"] .j3-balk { background: linear-gradient(to right, #2f6b3a var(--j3-p), transparent var(--j3-p)); }
 .j3-sbezig { color: #1a5fb4; }
@@ -5428,6 +5429,21 @@ html[data-thema="donker"] .pp-tabel .pp-gauw { color: #f0b34a; }
 /* stap 4: wie = werknemers kiezen in het rijvenster, en het venster Namen koppelen */
 .plb-wiekeuze { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .plb-wiekeuze select { width: auto; min-width: 150px; flex: 0 0 auto; }
+/* Planning afdrukken (punt van Freek 14-12-2026): .plb-afdruk staat op de pagina zolang de afdruk klaarstaat */
+.plb-afdrukkop { display: flex; align-items: baseline; gap: 14px; margin: 0 0 6px; font-size: 13px; }
+.plb-afdrukkop span { color: var(--plb-zacht); font-size: 11px; }
+.plb-printlijst label { grid-template-columns: minmax(0, 1.6fr) 0 minmax(0, 1fr); cursor: pointer; }
+@media print {
+    .plb-pagina .topbar, .plb-pagina .plb-balk, .plb-pagina .plb-schuif, .plb-pagina .plb-afhkies, .plb-pagina .plb-import,
+    .plb-pagina .plb-lineaal, .plb-pagina .plb-lijnen, .plb-pagina .plb-vandaag, .plb-pagina .plb-afhgreep, .plb-pagina .plb-tussen { display: none !important; }
+    .plb-pagina, .plb-pagina * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .plb-pagina > .plb-bord { overflow: visible !important; max-height: none !important; height: auto !important; border: 1px solid #999; font-size: 8.5pt; }
+    .plb-pagina .plb-rij { break-inside: avoid; min-height: 17px; grid-template-columns: minmax(120px, 23%) 9% minmax(0, 1fr); }
+    .plb-pagina .plb-rij:not(.plb-kop) > .plb-tijd { background-image: linear-gradient(to right, #b9c1cc 1px, transparent 1px); background-size: calc(100% / var(--plb-weken)) 100%; }
+    .plb-pagina .plb-kop { position: static !important; }
+    .plb-pagina .plb-balkje { font-size: 7pt; line-height: 11px; top: 2px; bottom: 2px; }
+    .plb-pagina .plb-legenda { margin-top: 6px; font-size: 8pt; }
+}
 .plb-wielapje { display: inline-flex; align-items: center; gap: 4px; padding: 2px 4px 2px 9px; border: 1px solid var(--plb-lijn, var(--rand)); border-radius: 12px; font-size: 13px; }
 .plb-wielapje button { border: none; background: none; padding: 0 4px; font: inherit; line-height: 1; color: inherit; opacity: .6; cursor: pointer; }
 .plb-wielapje button:hover { opacity: 1; }

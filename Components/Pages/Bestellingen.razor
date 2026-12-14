@@ -1713,8 +1713,17 @@
                         Toon($"Bij '{zonder.Artikelcode}, {zonder.Omschrijving}' staat geen stuksprijs of schatting. Order niet door te zetten.", true);
                         return;
                     }
-                    if (!info.MeldingBijLevering && await Bevestig("Wil je een e-mail ontvangen als de order gereed is?"))
-                        await Repo.ZetMeldingBijLeveringAsync(id, ik.Id);
+                    // De mail bij levering is voor de besteller (Created by), niet voor wie de status toevallig doorzet
+                    // (melding Michiel 14-12-2026: hij zette bestellingen van collega's door en kreeg hun mails).
+                    // Een ander kiezen kan in het veld "Mail naar" van de bestelling.
+                    if (!info.MeldingBijLevering)
+                    {
+                        var besteller = info.BesteldDoor is int b && b != ik.Id ? b : ik.Id;
+                        var vraag = besteller == ik.Id
+                            ? "Wil je een e-mail ontvangen als de order gereed is?"
+                            : $"Moet {WerknemerNaam(besteller)} (de besteller) een e-mail krijgen als de order gereed is?";
+                        if (await Bevestig(vraag)) await Repo.ZetMeldingBijLeveringAsync(id, besteller);
+                    }
                     await Repo.ZetStatusAsync(id, BestelFlow.InBestelling, BestelFlow.WachtOpLevering, ik.Id);
                     if (info.DirectGeleverd)      // leverancier levert meteen (DirectGeleverdBijBestellen): meteen gereed
                         await Repo.ZetStatusAsync(id, BestelFlow.WachtOpLevering, BestelFlow.Gereed, ik.Id);

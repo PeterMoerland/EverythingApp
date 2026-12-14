@@ -462,9 +462,12 @@ else
                                 }
                                 @if (_snel is { } sn && sn.Status == stc && sn.Lane == l)
                                 {
-                                    <div class="ab-snel">
+                                    @* Het veld krijgt zijn tekst niet van de server terug (geen value): bij snel typen of een trage
+                                       verbinding zette het antwoord op een eerdere toets de tekst terug en vielen er letters weg
+                                       (melding Gerard 14-12-2026). @key: een volgend kaartje (Ctrl+Enter) begint met een leeg veld. *@
+                                    <div class="ab-snel" @key="sn">
                                         <input class="ab-sn-titel @(sn.Fout ? "fout" : "")" id="ab-snel" placeholder="Titel nieuwe activiteit"
-                                               aria-label="Titel" autocomplete="off" value="@sn.Titel"
+                                               aria-label="Titel" autocomplete="off"
                                                @oninput="e => sn.Titel = (string?)e.Value ?? string.Empty"
                                                @onkeydown="SnelToets" @onblur="SnelBlur" />
                                         <div class="ab-sn-voet"><span title="Enter: bewaren en de eigenschappen openen. Ctrl+Enter: bewaren en meteen het volgende kaartje typen.">Enter klaar · Ctrl+Enter volgende · Esc annuleren</span>

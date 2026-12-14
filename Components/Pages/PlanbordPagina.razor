@@ -20,11 +20,19 @@
 
 <PageTitle>Planning — MDE</PageTitle>
 
-<div class="page plb-pagina">
+<div class="page plb-pagina @(_print is not null ? "plb-afdruk" : "")">
     <header class="topbar">
         <h1>Planning</h1>
         <span class="weeklabel">@(_rijen.Count == 0 ? "projecten en activiteiten op een tijdbalk" : $"{_top.Count} groepen · {_rijen.Count} rijen")</span>
     </header>
+    @if (_print is not null)
+    {
+        @* de kop van de afdruk (punt van Freek 14-12-2026); op het scherm staat hij er alleen heel even *@
+        <div class="plb-afdrukkop">
+            <b>Planning — @string.Join(" · ", _top.Where(t => _print.Contains(t.Id)).Select(t => t.Naam))</b>
+            <span>@_van.ToString("d MMM yyyy", Nl) – @Tot.AddDays(-1).ToString("d MMM yyyy", Nl) · afgedrukt @DateTime.Now.ToString("d-M-yyyy HH:mm")</span>
+        </div>
+    }
 
     @if (_melding is not null)
     {
@@ -75,6 +83,7 @@
             <label class="vink" title="Ook de zaterdag en zondag in de tijdbalk tonen. Uit: een week is maandag tot en met vrijdag; een balk die over het weekend loopt gaat op maandag verder."><input type="checkbox" checked="@_weekend" @onchange="e => _weekend = e.Value is true" /> weekenden</label>
             <button type="button" class="klein" title="Alle groepen en alles eronder openklappen" @onclick="AllesOpen">Alles open</button>
             <button type="button" class="klein" @onclick="AllesDicht">Alles dicht</button>
+            <button type="button" class="klein" disabled="@(_top.Count == 0)" title="Een of meer groepen afdrukken of als PDF bewaren: helemaal uitgeklapt, liggend, de periode past vanzelf" @onclick="BeginPrint">🖨 Printen…</button>
             <button type="button" class="klein @(_lineaal is not null ? "actief" : "")" title="Een verticale lijn die je naar een dag kunt slepen, om balken langs te leggen" @onclick="WisselLineaal">📏 Lineaal</button>
             @if (MagPlannen)
             {
@@ -210,7 +219,7 @@
                             {
                                 <input class="plb-inline" @ref="_inlineVeld" value="@il.Naam" maxlength="200" aria-label="Naam van de rij"
                                        @oninput="e => il.Naam = (string?)e.Value ?? string.Empty" @onkeydown="InlineToets" @onblur="() => VerlaatNaam(il)" placeholder="@(il.Nieuw ? "Nieuwe activiteit…" : null)"
-                                       title="Enter = bewaren · Ctrl+Enter = volgende regel · Tab = naar Wie · Esc = annuleren"
+                                       title="Enter = bewaren · Ctrl+Enter = volgende regel · Ctrl+→ / Ctrl+← = inspringen / uitspringen · Tab = naar Wie · Esc = annuleren"
                                        @onclick:stopPropagation="true" @ondblclick:stopPropagation="true" />
                             }
                             else { <span class="plb-tekst">@r.Naam</span> }
@@ -355,6 +364,9 @@
         }
         <button type="button" role="menuitem" @onclick="() => { _menu = null; BeginRij(null, mn.Rij.Id, null); }">+ Rij eronder (in @mn.Rij.Naam)</button>
         <button type="button" role="menuitem" @onclick="() => { _menu = null; BeginRij(null, mn.Rij.OuderId, mn.Rij.Id); }">+ Rij erna</button>
+        @* een niveau dieper of hoger (puntje Freek 14-12-2026); tijdens het typen van de naam: Ctrl+→ en Ctrl+← *@
+        <button type="button" role="menuitem" disabled="@(InspringOuder(mn.Rij) is null)" title="Onder de rij erboven hangen. Tijdens het typen van de naam: Ctrl+→" @onclick="() => { var m = mn; _menu = null; return Spring(m.Rij, true); }">⇥ Inspringen</button>
+        <button type="button" role="menuitem" disabled="@(mn.Rij.OuderId is null)" title="Een niveau hoger zetten. Tijdens het typen van de naam: Ctrl+←" @onclick="() => { var m = mn; _menu = null; return Spring(m.Rij, false); }">⇤ Uitspringen</button>
         <div class="wk-menustreep" role="separator"></div>
         <button type="button" role="menuitem" @onclick="() => { _menu = null; BeginRij(mn.Rij, null, null); }">Wijzigen…</button>
         @if (_metKleur && (mn.Rij.OuderId is null || mn.Rij.Kleur.Length > 0))
@@ -422,6 +434,49 @@
             <button type="button" class="primair" @onclick="BewaarInline">OK</button>
             <button type="button" class="klein" @onclick="() => _inline = null">Annuleren</button>
             <span class="plb-wiepop-tip">Ctrl+Enter = volgende regel</span>
+        </div>
+    </div>
+}
+
+@* ----- afdrukken: welke groepen (punt van Freek 14-12-2026) ----- *@
+@if (_printKeuze is { } pk)
+{
+    <div class="cmdk-overlay midden niet-afdrukken">
+        <div class="factuurvenster cs-venster">
+            <header class="bijlagekop"><h2>Planning printen</h2></header>
+            <div class="factuurvenster-inhoud" @onkeydown='e => { if (e.Key == "Escape") _printKeuze = null; }'>
+                <p class="uitleg">Vink aan wat je wilt printen. De afdruk is liggend en helemaal uitgeklapt; de tijdbalk past vanzelf op de breedte
+                   van het papier. In het printvenster van de browser kies je de printer of "Opslaan als PDF".</p>
+                <div class="cs-knoppen">
+                    <button type="button" class="klein" @onclick="() => { foreach (var t in _top) pk.Add(t.Id); }">Alles</button>
+                    <button type="button" class="klein" @onclick="() => pk.Clear()">Niets</button>
+                    <select value="@_printPapier" @onchange='e => _printPapier = (string?)e.Value ?? "A4"' aria-label="Papier" title="Papierformaat (liggend)">
+                        <option value="A4">A4 liggend</option>
+                        <option value="A3">A3 liggend</option>
+                    </select>
+                    <select value="@_printPeriode" @onchange='e => _printPeriode = (string?)e.Value ?? "nu"' aria-label="Periode" title="Welke periode op de afdruk komt">
+                        <option value="nu">Vanaf deze week tot de laatste balk</option>
+                        <option value="alles">Alles: eerste tot laatste balk</option>
+                        <option value="beeld">Het tijdvak dat nu in beeld staat</option>
+                    </select>
+                </div>
+                <div class="plb-namen plb-printlijst">
+                    @foreach (var t in _top)
+                    {
+                        var g = t;
+                        var laatste = _laatste.GetValueOrDefault(g.Id);
+                        <label>
+                            <span><input type="checkbox" checked="@pk.Contains(g.Id)" @onchange="e => { if (e.Value is true) pk.Add(g.Id); else pk.Remove(g.Id); }" /> @g.Naam</span>
+                            <span></span>
+                            <span class="uitleg">@(laatste == DateTime.MinValue ? "geen balken" : "tot " + laatste.ToString("d MMM yyyy", Nl))</span>
+                        </label>
+                    }
+                </div>
+                <div class="cs-knoppen">
+                    <button type="button" class="primair" disabled="@(pk.Count == 0)" @onclick="Print">Printen (@pk.Count)</button>
+                    <button type="button" class="klein" @onclick="() => _printKeuze = null">Annuleren</button>
+                </div>
+            </div>
         </div>
     </div>
 }
@@ -933,6 +988,13 @@
             foreach (var r in _rijen.Where(Treft))
                 for (var x = r; x is not null && raak.Add(x.Id); x = x.OuderId is int o && _opId.TryGetValue(o, out var ouder) ? ouder : null) { }
         }
+        if (_print is not null)
+        {
+            // de afdruk: alleen de gekozen groepen, helemaal uitgeklapt, zonder filters
+            foreach (var r in _top.Where(t => _print.Contains(t.Id)))
+                foreach (var x in Tak(r, 1, new HashSet<int>(), onderTreffer: true)) yield return x;
+            yield break;
+        }
         foreach (var r in _top)
         {
             if (_groepFilter is int alleen && r.Id != alleen) continue;
@@ -958,6 +1020,43 @@
     }
 
     private void Wissel(int id) { if (!_open.Remove(id)) _open.Add(id); }
+
+    // ---- afdrukken (punt van Freek 14-12-2026): groepen aanvinken, daarna het printvenster van de browser (printer of PDF) ----
+    private HashSet<int>? _printKeuze, _print;
+    private bool _printNu;
+    private string _printPapier = "A4", _printPeriode = "nu";
+    private (DateTime Van, int Weken) _printTerug;
+
+    /// <summary>Het keuzevenster; aangevinkt staat wat nu in beeld is (de gekozen groep, of alles wat niet voorbij is).</summary>
+    private void BeginPrint()
+    {
+        var voor = _print;
+        _print = null;
+        _printKeuze = Zichtbaar().Where(x => x.Diepte == 1).Select(x => x.R.Id).ToHashSet();
+        _print = voor;
+    }
+
+    /// <summary>De afdruk klaarzetten. De periode: vanaf deze week (of alles: vanaf de eerste balk) tot de laatste balk of het
+    /// laatste symbool van de gekozen groepen, in hele weken; zonder balken, of op verzoek, het tijdvak dat in beeld staat.</summary>
+    private void Print()
+    {
+        if (_printKeuze is not { Count: > 0 } keuze) return;
+        _printKeuze = null;
+        var ids = new HashSet<int>();
+        foreach (var g in keuze) { ids.Add(g); foreach (var r in Onder(g)) ids.Add(r.Id); }
+        var items = ids.SelectMany(id => _items.TryGetValue(id, out var l) ? l : Enumerable.Empty<PlanItem>()).ToList();
+        _printTerug = (_van, _weken);
+        if (items.Count > 0 && _printPeriode != "beeld")
+        {
+            var eerste = Maandag(items.Min(i => i.Start));
+            var laatste = items.Max(i => i.Einde ?? i.Start);
+            // vanaf deze week: wat voorbij is hoeft niet op papier (de Verlof-groep begint in 2024)
+            if (_printPeriode == "nu" && laatste >= DateTime.Today) eerste = eerste > Maandag(DateTime.Today) ? eerste : Maandag(DateTime.Today);
+            _van = eerste;
+            _weken = Math.Clamp((int)Math.Ceiling((laatste.Date.AddDays(1) - eerste).TotalDays / 7.0), 1, 156);
+        }
+        _print = keuze; _printNu = true;
+    }
 
     /// <summary>Het rechtermuismenu: deze rij en alles wat eronder hangt open- of dichtvouwen.</summary>
     private void Vouw(PlanRij rij, bool open)
@@ -1487,7 +1586,7 @@
             _voorkeurGelezen = true;
             if (await LeesVoorkeur()) StateHasChanged();
         }
-        else if (_voorkeurGelezen && RijQuery is null && Voorkeur != _voorkeurBewaard)
+        else if (_voorkeurGelezen && RijQuery is null && _print is null && Voorkeur != _voorkeurBewaard)
         {
             _voorkeurBewaard = Voorkeur;
             try { await JS.InvokeVoidAsync("mdeOpslag.schrijf", VoorkeurSleutel, _voorkeurBewaard); } catch { }
@@ -1510,6 +1609,15 @@
         if (_geladen && _metAfh)
         {
             try { await JS.InvokeVoidAsync("mdePlan.lijnen", (object)_afh.Select(x => new[] { x.Van, x.Naar }).ToArray()); } catch { }
+        }
+        if (_printNu && _print is not null)
+        {
+            // de afdruk staat in beeld: het printvenster van de browser openen, en daarna alles terug zoals het stond
+            _printNu = false;
+            try { await JS.InvokeVoidAsync("mdePlan.print", _printPapier); } catch { }
+            (_van, _weken) = _printTerug;
+            _print = null;
+            StateHasChanged();
         }
         if (_focusInline && _inline is not null)
         {
@@ -1599,6 +1707,60 @@
         else if (e.Key == "Enter" && (e.CtrlKey || e.MetaKey)) await VolgendeRegel(il);
         else if (e.Key == "Enter") await BewaarInline();
         else if (e.Key == "Tab" && !_inlineWie && !e.ShiftKey) await NaarWie(il);
+        // Ctrl+→ / Ctrl+← in de naam = inspringen / uitspringen (puntje Freek 14-12-2026). De browser springt er normaal
+        // een woord mee; dat houdt het script in App.razor tegen (keydown op .plb-inline).
+        else if (e.Key is "ArrowRight" or "ArrowLeft" && (e.CtrlKey || e.MetaKey) && !e.ShiftKey && !e.AltKey && !_inlineWie)
+            await SpringInline(il, e.Key == "ArrowRight");
+    }
+
+    /// <summary>De rij waar deze rij bij inspringen onder komt: de rij direct erboven op hetzelfde niveau; null = kan niet.</summary>
+    private PlanRij? InspringOuder(PlanRij r)
+    {
+        var buren = r.OuderId is int o && _kinderen.TryGetValue(o, out var kk) ? kk : _top;
+        var plek = buren.FindIndex(x => x.Id == r.Id);
+        return plek > 0 ? buren[plek - 1] : null;
+    }
+
+    /// <summary>Inspringen: achteraan onder de rij erboven. Uitspringen: een niveau hoger, direct na de rij waar hij onder hing.
+    /// Alles wat onder de rij hangt gaat mee. False = niets veranderd.</summary>
+    private async Task<bool> Spring(PlanRij rij, bool dieper)
+    {
+        if (_bezig) return false;
+        var oudOuder = rij.OuderId;
+        var buren = oudOuder is int oo && _kinderen.TryGetValue(oo, out var kk) ? kk : _top;
+        var plek = buren.FindIndex(x => x.Id == rij.Id);
+        int? oudVoor = plek >= 0 && plek + 1 < buren.Count ? buren[plek + 1].Id : null;
+        int? nwOuder, nwVoor = null;
+        if (dieper)
+        {
+            if (InspringOuder(rij) is not { } boven) { Meld("Inspringen kan niet: er staat geen rij boven op hetzelfde niveau."); return false; }
+            nwOuder = boven.Id;
+        }
+        else
+        {
+            if (oudOuder is not int op || !_opId.TryGetValue(op, out var ouder)) { Meld("Deze rij staat al op het hoogste niveau."); return false; }
+            nwOuder = ouder.OuderId;
+            var ooms = ouder.OuderId is int g && _kinderen.TryGetValue(g, out var gk) ? gk : _top;
+            var op2 = ooms.FindIndex(x => x.Id == ouder.Id);
+            nwVoor = op2 >= 0 && op2 + 1 < ooms.Count ? ooms[op2 + 1].Id : null;
+        }
+        var id = rij.Id;
+        if (!await Doe(() => Bord.VerplaatsRijAsync(id, nwOuder, nwVoor))) return false;
+        if (nwOuder is int open) _open.Add(open);
+        Onthoud($"{(dieper ? "inspringen" : "uitspringen")} van {rij.Naam}", () => Bord.VerplaatsRijAsync(id, oudOuder, oudVoor),
+                () => Bord.VerplaatsRijAsync(id, nwOuder, nwVoor));
+        return true;
+    }
+
+    /// <summary>In- of uitspringen tijdens het typen: het vak blijft open met wat er getypt is, en krijgt de cursor terug.</summary>
+    private async Task SpringInline(RijInvoer il, bool dieper)
+    {
+        if (_bezig || _opId.GetValueOrDefault(il.Id) is not { } r) return;
+        _inline = null;                                   // de rij verhuist en het vak verliest even de focus: dat is geen "bewaren"
+        await Spring(r, dieper);
+        if (_inline is not null) return;
+        if (_opId.GetValueOrDefault(il.Id) is { } nu) il.OuderId = nu.OuderId;
+        _inline = il; _inlineWie = false; _focusInline = true;
     }
 
     /// <summary>Het vak van de naam verlaten = bewaren; alleen als dit vak nog het vak is waarin gewerkt wordt (na Tab of Ctrl+Enter niet meer).</summary>

@@ -17,6 +17,10 @@
         <span class="groei"></span>
         @if (Jlc.Beschikbaar)
         {
+            @* zoeken (wens Tim 14-12-2026): JLC mailt over "order 11113346A-D2026…"; dat hele nummer plakken vindt de opdracht *@
+            <input type="search" class="j3-zoek" placeholder="Zoek order, bestand, W-nummer of PO…" autocomplete="off"
+                   title="Zoekt in het ordernummer (D…), het bestand, het materiaal, het W-nummer en de gekoppelde PO. Het nummer uit een mail van JLC kun je er in zijn geheel in plakken."
+                   @oninput="e => _zoek = (e.Value?.ToString() ?? string.Empty).Trim()" />
             <select value="@_periode" @onchange="PeriodeGekozen" title="Hoe ver terug">
                 <option value="1">Laatste 30 dagen</option>
                 <option value="2">Laatste 6 maanden</option>
@@ -47,12 +51,12 @@
         @if (_laden) { <p class="uitleg">Opdrachten ophalen bij JLC3DP…</p> }
         else
         {
-            var lijst = _opdrachten.Where(InLijst).ToList();
+            var lijst = _opdrachten.Where(InLijst).Where(Past).ToList();
             var aantalBatches = lijst.Select(o => o.BatchNum).Distinct().Count();
-            <p class="uitleg">@lijst.Count opdracht@(lijst.Count == 1 ? "" : "en") in @aantalBatches bestelling@(aantalBatches == 1 ? "" : "en") · bedragen in USD, zoals JLC ze rekent · opgehaald om @_opgehaald?.ToString("HH:mm")@(_verzendingLaden ? " · track & trace ophalen…" : "")</p>
+            <p class="uitleg">@lijst.Count opdracht@(lijst.Count == 1 ? "" : "en") in @aantalBatches bestelling@(aantalBatches == 1 ? "" : "en") · bedragen in USD, zoals JLC ze rekent · opgehaald om @_opgehaald?.ToString("HH:mm")@(_zoek.Length > 0 ? " · gezocht op '" + _zoek + "'" : "")@(_verzendingLaden ? " · track & trace ophalen…" : "")</p>
             @if (lijst.Count == 0)
             {
-                <p class="kiezer-info">Geen opdrachten in deze periode.</p>
+                <p class="kiezer-info">@(_zoek.Length > 0 ? $"Niets gevonden met '{_zoek}' in deze periode. Kies rechtsboven een langere periode als de opdracht ouder is." : "Geen opdrachten in deze periode.")</p>
             }
             else
             {
@@ -73,7 +77,7 @@
                                 var batch = groep.Key;
                                 // verzonden begint ingeklapt (het gaat om de track & trace), lopend uitgeklapt
                                 var klaar = groep.All(o => o.Verzonden);
-                                var dicht = klaar != _dicht.Contains(batch);
+                                var dicht = _zoek.Length == 0 && klaar != _dicht.Contains(batch);   // bij zoeken staat alles open
                                 var vz = _verzendingen.GetValueOrDefault(batch);
                                 var laagste = groep.OrderBy(o => Volgorde(o.Status)).ThenBy(o => o.Voortgang).First();
                                 <tr class="j3-groep" @key="@("g" + batch)" @onclick="() => { if (!_dicht.Remove(batch)) _dicht.Add(batch); }">
@@ -285,6 +289,21 @@
         await LaadPo();
     }
     private List<Jlc3dpOpdracht> _opdrachten = new();
+    private string _zoek = "";
+
+    /// <summary>Past de opdracht bij de zoektekst? Elk woord moet voorkomen in het ordernummer, het bestand, het
+    /// materiaal, het W-nummer of een gekoppelde PO. Een nummer uit een mail van JLC ("11113346A-D2026…", met het
+    /// klantnummer ervoor) past ook: dan zit het ordernummer in het woord.</summary>
+    private bool Past(Jlc3dpOpdracht o)
+    {
+        if (_zoek.Length == 0) return true;
+        var po = _po.GetValueOrDefault(o.BatchNum);
+        var tekst = string.Join(' ', new[] { o.OrderNo, o.Bestand, o.Materiaal, o.Proces, o.BatchNum }
+            .Concat(po?.Gekoppeld.Select(m => "PO-" + m.OrderId) ?? Enumerable.Empty<string>()));
+        return _zoek.Split(' ', StringSplitOptions.RemoveEmptyEntries).All(w =>
+            tekst.Contains(w, StringComparison.OrdinalIgnoreCase)
+            || (o.OrderNo.Length >= 6 && w.Contains(o.OrderNo, StringComparison.OrdinalIgnoreCase)));
+    }
     /// <summary>"gereed" = de tegel Gereed (verzonden, met track &amp; trace); leeg = Lopende Orders.</summary>
     [Parameter] public string? Soort { get; set; }
     private const string Titel = "JLC3DP orders";

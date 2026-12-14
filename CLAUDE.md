@@ -44,6 +44,11 @@ naar externe tools verwijzen (MotionLab-registernamen, EtherCAT-begrippen).
   `href="relaties?id=1"`, `Nav.NavigateTo("financien/...")` (melding gebruiker 10-11-2026; 10 plekken hersteld).
 - JS-interop en SignalR: lange taken niet synchroon; `MaximumReceiveMessageSize` is 8 MB; interop met
   CancellationToken.
+- **Typen op een trage verbinding (14-12-2026, melding Gerard).** Een veld met `value="@x"` en `@oninput` krijgt van de
+  server de tekst terug zoals die hem toen kende; op een trage verbinding zette dat de tekst terug en vielen er letters weg
+  (nagespeeld op het Activity board). `wwwroot/typwacht.js` houdt zo'n oud antwoord tegen: een tekst die precies
+  een eerdere typstand van het veld met de cursor is. Naspelen: in de browser `WebSocket.prototype.send` 400 ms vertragen.
+  Of `@bind` met `@bind:event="oninput"` er zonder die hulp tegen kan, is niet getoetst.
 
 ## Werkplek-agent (MdeAgent/)
 - Python 3.12, PyInstaller + Inno Setup. Bouwen: `MdeAgent\bouw.bat` (kopieert bron naar `D:\MdeAgent`,
