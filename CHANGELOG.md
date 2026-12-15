@@ -7,6 +7,8 @@ Opbouw van een regel: `- **Onderdeel** — Nieuw/Verbeterd/Opgelost: wat er vera
 
 ## 15-12-2026
 
+- **Activity board (API en skill voor Claude)** — Nieuw: via de API en de skill kun je een kaartje nu ook extern toewijzen (`extern`) en aan exemplaren koppelen (`producten`). Haal de nieuwe skill op bij Tools ▸ Activity board API (verzoek van Peter, voor Gerard).
+- **Projecten** — Verbeterd: in de lijst met werkorders loopt een lange omschrijving nu door onder de tekst in plaats van onder het nummer, zodat alles netjes onder elkaar staat (verzoek van Gerard).
 - **Offertes** — Verbeterd: "Per project" en "Zoeken" zijn één lijst geworden met één zoekvak. Je zoekt op projectnummer, omschrijving, klant, de omschrijving van een offerte of het offertenummer; Q224040-03 opent meteen die offerte. De filters op maker en status staan eronder (verzoek van Freek).
 - **Bestellingen** — Verbeterd: Enter in een regel van een bestelling gaat naar hetzelfde veld op de volgende regel (Shift+Enter een regel omhoog), zodat je artikelen achter elkaar kunt invoeren; Tab gaat zoals altijd naar het volgende veld, bijvoorbeeld de prijs (verzoek van Leon).
 - **Activity board en Producten** — Nieuw: een kaartje koppelen aan een of meer exemplaren (een robot, een print). Op het kaartje staat de regel Producten; bij het exemplaar staat het kaartje bovenaan het tabblad Todo en telt het mee als open punt zolang het niet klaar is. Vanaf het exemplaar maak je met "+ Kaartje" direct een gekoppeld kaartje op een board naar keuze, of koppel je een bestaand kaartje. Is het kaartje klaar, dan komt dat vanzelf in de historie van het exemplaar (verzoek van Kees).

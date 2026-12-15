@@ -218,12 +218,13 @@
                     {
                         @foreach (var tak in _boom)
                         {
-                            <button class="wn-naam @(tak.W.Id == _werkbonId ? "actief" : "") @(tak.W.Gesloten ? "vervallen" : "")"
+                            @* hangend: een lange omschrijving loopt door onder de tekst, niet onder het nummer (punt van Gerard 15-12-2026) *@
+                            <button class="wn-naam hangend @(tak.W.Id == _werkbonId ? "actief" : "") @(tak.W.Gesloten ? "vervallen" : "")"
                                     style="@TakInsprong(tak.Diepte)"
                                     data-tak="@tak.W.Id"
                                     title="@(tak.W.Nummer + " " + tak.W.Omschrijving + " — sleep op een andere werkorder om te verhangen")"
                                     @key="tak.W.Id" @onclick="() => KiesWerkorder(tak.W)">
-                                @(tak.Diepte > 0 ? "└ " : "")<span class="nummer">@tak.W.Nummer</span> @tak.W.Omschrijving
+                                @if (tak.Diepte > 0) { <span class="tak-hoek">└</span> }<span class="nummer">@tak.W.Nummer</span>@tak.W.Omschrijving
                             </button>
                         }
                     }
@@ -1362,7 +1363,9 @@
         => w.Ouder is int o && _werkorders.Any(x => x.Id == o) ? o : null;
 
     private static string TakInsprong(int diepte)
-        => diepte == 0 ? "" : FormattableString.Invariant($"padding-left: {0.5 + diepte * 1.0:0.0}rem");
+        // de eerste regel begint bij de insprong van het niveau; de vervolgregels onder de omschrijving
+        // (5.7rem = het nummer, 0.9rem = het hoekje van een onderliggende werkorder; zie .wn-naam.hangend in app.css)
+        => diepte == 0 ? "" : FormattableString.Invariant($"padding-left: {0.5 + diepte * 1.0 + 5.7 + 0.9:0.0}rem; text-indent: -{5.7 + 0.9:0.0}rem");
 
     /// <summary>Vanuit de browser: werkorder losgelaten op een andere (of op de wortel).</summary>
     [JSInvokable]

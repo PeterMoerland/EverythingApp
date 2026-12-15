@@ -4799,7 +4799,8 @@ Keuzes van Peter: het gekoppelde kaartje telt bij het exemplaar als **open TODO*
 kaartje klaar is**, en vanaf het exemplaar kun je een **nieuw kaartje maken met boardkeuze**. Het kaartje blijft de
 enige plek waar het punt wordt bijgehouden; er wordt geen `ProductTodo` aangemaakt.
 - Database: `ActivityBoard_Producten_MariaDB.sql`, tabel `ActivityBoardActProducten` (ActiviteitID, ProductID,
-  GekoppeldDoor, GekoppeldOp, GemeldStatus; FK op de activiteit met ON DELETE CASCADE). **Nog niet gedraaid.** Zonder
+  GekoppeldDoor, GekoppeldOp, GemeldStatus; FK op de activiteit met ON DELETE CASCADE). Gedraaid door Peter op 15-12-2026
+  (nagekeken: de tabel staat er, nog leeg). Zonder
   de tabel werkt alles door; op het kaartje en bij het exemplaar staat dan de naam van het script.
 - `Services/ActProducten.cs` (singleton, eigen dienst naast `IActivityBoardRepository`): `PerBoardAsync`,
   `VanProductAsync`, `OpenPerExemplaarAsync` (kaartjes die niet in een Klaar-status staan), `ZoekAsync` (PN-code,
@@ -4818,8 +4819,14 @@ enige plek waar het punt wordt bijgehouden; er wordt geen `ProductTodo` aangemaa
   het laatst gekozen board in `mdeOpslag` `prod-kaart-board`; het kaartje komt in Voorstel) en **Bestaand koppelen…**
   (`ZoekActiviteitenAsync`). Alleen kaartjes op boards die de gebruiker mag zien (`ActToegang`). `Producten.razor`
   telt de open kaartjes op bij `_todoOpen` (stipje in de lijst en "Todo (n)").
-- Niet gedaan: kaartjes van onderdelen meetonen bij het product waar ze in zitten (de gewone TODO's doen dat wel), het
-  Todo-overzicht over alle producten, en koppelen via de API.
+- Niet gedaan: kaartjes van onderdelen meetonen bij het product waar ze in zitten (de gewone TODO's doen dat wel) en
+  het Todo-overzicht over alle producten.
+- **API en skill (15-12-2026, vraag Peter "is de skill voor Gerard ook aangepast?"):** `ActivityBoardApi.cs` kent de
+  velden `extern` (tekst, null = weg) en `producten` (lijst met "PN000988" of "MPR-1 93"; vervangt de lijst) bij POST
+  en PATCH, buiten `Lees` om (`LeesExtern`, `LeesProducten`, `ZetProducten`; `extern` is een C#-woord, vandaar
+  `externTekst`). Lezen: `Activiteit.Producten`, gevuld in `LaadAsync` van de MySQL-repository. `ActivityBoard-API.md`
+  en `Skills/mde-activity-board/SKILL.md` bijgewerkt; collega's halen de nieuwe skill op via de download in de app.
+  Alleen gebouwd: de API is niet aangeroepen (lokaal is er geen sleutel).
 - Met `ActivityBoard:Geheugen` staan de koppelingen in het geheugen en komt er **geen** historie (de kaartjes bestaan
   dan niet in de database). Getest in die modus: kaartje gemaakt vanaf exemplaar 93 van MPR-1-Firstbatch, "Todo (1)",
   label en regel Producten op het kaartje, tweede exemplaar erbij gezocht, status Opgelost: bij het exemplaar 0 open,
@@ -4858,7 +4865,7 @@ opnieuw geopend, filter staat er weer; op "iedereen" gezet is het vergeten.
   `TussenAsync(van, tot)` voor de Planning; `BewaarAsync(jaar, lijst)` vervangt het jaar (lege lijst = terug naar de
   standaard). Een periode hoort bij het jaar waarin hij begint. De hele tabel wordt in één keer gelezen en onthouden
   tot er iets bewaard wordt. Met `Planbord:Geheugen` blijft alles in het geheugen.
-- Tabel `Bedrijfsvakanties` (`Bedrijfsvakantie_MariaDB.sql`, **nog niet gedraaid**). Zonder de tabel geldt overal de
+- Tabel `Bedrijfsvakanties` (`Bedrijfsvakantie_MariaDB.sql`, gedraaid op 15-12-2026; nog leeg, dus overal de standaard). Zonder de tabel geldt overal de
   standaard en staat het beheerscherm op alleen-lezen met de naam van het script.
 - `Components/Pages/BedrijfsvakantieBeheer.razor` (`/beheer/bedrijfsvakantie`, Beheer ▸ Instellingen): jaar kiezen,
   periodes (naam, eerste en laatste dag), + Periode, Standaard terugzetten, Opslaan. Geen recht nodig (zoals de andere
@@ -4874,7 +4881,7 @@ opnieuw geopend, filter staat er weer; op "iedereen" gezet is het vergeten.
 
 Een activiteit kan naast de toegewezen werknemers ook **extern** toegewezen worden (de klant pakt het punt op).
 - Database: `ActivityBoard_Extern_MariaDB.sql` (kolom `ActivityBoardActiviteiten.Extern` VARCHAR(100), NULL = niemand).
-  **Nog niet gedraaid.** Zonder de kolom werkt het board gewoon; bij Extern staat dan de naam van het script
+  Gedraaid op 15-12-2026. Zonder de kolom werkt het board gewoon; bij Extern staat dan de naam van het script
   (`ExternAanwezigAsync`, zelfde opzet als Benodigde tijd).
 - `Activiteit.Extern` (vrije tekst), bewaard met `ZetVeldAsync(id, "Extern", ...)`; `ActBoard.KlantNaam` = de relatie
   van het board, anders de klant van het project (van de werkorder), gevuld in `LaadAsync` van de MySQL-repository

@@ -254,6 +254,22 @@ public class MySqlActivityBoardRepository : IActivityBoardRepository
         return _metWerkorder;
     }
 
+    // Tabel ActivityBoardActProducten aanwezig? Alleen 'ja' onthouden (ActivityBoard_Producten_MariaDB.sql).
+    private bool _metProducten;
+    private async Task<bool> ProductenAanwezigAsync()
+    {
+        if (_metProducten) return true;
+        try
+        {
+            await using var cn = await OpenAsync();
+            await using var cmd = new MySqlCommand(
+                "SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'ActivityBoardActProducten'", cn);
+            _metProducten = Convert.ToInt32(await cmd.ExecuteScalarAsync()) > 0;
+        }
+        catch { }
+        return _metProducten;
+    }
+
     // Kolom Extern aanwezig? Alleen 'ja' onthouden (ActivityBoard_Extern_MariaDB.sql).
     private bool _metExtern;
     public async Task<bool> ExternAanwezigAsync()
@@ -597,6 +613,25 @@ public class MySqlActivityBoardRepository : IActivityBoardRepository
         await Koppel("ActivityBoardActProblemen", "ProbleemID", a => a.Problemen);
         await Koppel("ActivityBoardActTypes", "TypeID", a => a.Types);
         await Koppel("ActivityBoardActPersonen", "WerknemerID", a => a.Personen);
+
+        // de gekoppelde exemplaren (punt van Kees 15-12-2026), voor de API; ontbreekt de tabel, dan zonder
+        if (await ProductenAanwezigAsync())
+        {
+            try
+            {
+                await using var cmd = new MySqlCommand(
+                    "SELECT k.`ActiviteitID`, p.`ProductenID`, COALESCE(p.`ProductNameID`, 0), COALESCE(n.`ProductName`, ''), COALESCE(CAST(p.`SerieNummer` AS CHAR), '') " +
+                    "  FROM `ActivityBoardActProducten` k JOIN `ActivityBoardActiviteiten` a ON a.`ActiviteitID` = k.`ActiviteitID` " +
+                    "  JOIN `Producten` p ON p.`ProductenID` = k.`ProductID` LEFT JOIN `ProductNames` n ON n.`ProductNameID` = p.`ProductNameID` " +
+                    " WHERE a.`BoardID` = @b ORDER BY n.`ProductName`, p.`SerieNummer`", cn);
+                cmd.Parameters.AddWithValue("@b", boardId);
+                await using var r = await cmd.ExecuteReaderAsync();
+                while (await r.ReadAsync())
+                    if (perId.TryGetValue(r.GetInt32(0), out var a))
+                        a.Producten.Add(new ActProduct(r.GetInt32(1), Convert.ToInt32(r.GetValue(2)), S(r, 3), S(r, 4)));
+            }
+            catch { }
+        }
 
         if (await ChecklistAanwezigAsync())
         {

@@ -101,6 +101,8 @@ volgorde binnen een vak en de volgorde van een afvinklijst. Dat doe je in de app
 | `onderwerpen` | lijst van namen of ids van onderwerpen **van dit board** |
 | `types` | lijst van namen of ids van types **van dit board** |
 | `personen` | lijst van namen of ids; `"ik"` ben jezelf. Een deel van de naam mag als het er maar één oplevert (`"Gerard"`) |
+| `extern` | wie buiten MDE het punt oppakt (de klant, een leverancier, een contactpersoon), vrije tekst van hoogstens 100 tekens; `null` haalt hem weg. Staat naast `personen` |
+| `producten` | lijst van exemplaren waar het kaartje over gaat: de code van het label (`"PN000988"`) of het type met serienummer (`"MPR-1 93"`); elke regel moet precies één exemplaar opleveren. De lijst vervangt de bestaande; een lege lijst haalt ze weg. Bij het exemplaar staat het kaartje tussen de TODO's; is het kaartje klaar, dan komt dat in de historie van het exemplaar. In een antwoord: `code`, `type`, `serienummer`, `link` |
 | `samenvatting`, `details`, `impact`, `genomenStappen`, `volgendeStappen`, `opmerkingen` | de zes tekstvelden; een lege tekst maakt het veld leeg |
 | `checklist` | alleen bij aanmaken: de afvinklijst, zie [Afvinklijst](#afvinklijst) |
 | `opmaak` | `true` of `false`: tonen de tekstvelden Markdown? Zie [Opmaak](#opmaak-in-de-tekstvelden) |

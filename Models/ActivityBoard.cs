@@ -104,6 +104,11 @@ public class Activiteit
     /// leverancier, een contactpersoon); leeg = niemand. Naast, niet in plaats van, de toegewezen werknemers.
     /// </summary>
     public string Extern { get; set; } = "";
+    /// <summary>
+    /// De exemplaren (een robot, een print) waar het kaartje aan hangt (punt van Kees, 15-12-2026; tabel
+    /// ActivityBoardActProducten). Gevuld bij het laden van het board, voor de API; het scherm leest ze via ActProducten.
+    /// </summary>
+    public List<EverythingApp.Services.ActProduct> Producten { get; set; } = new();
     public DateTime GemaaktOp { get; set; }
     /// <summary>
     /// De initiator: wie de activiteit aanmaakte (Werknemers.Werknemer-id, kolom GemaaktDoor); null = onbekend (gedeelde
@@ -149,7 +154,7 @@ public class Activiteit
 
     public Activiteit Kopie() => new()
     {
-        Id = Id, Titel = Titel, Status = Status, Prioriteit = Prioriteit, Vervaldatum = Vervaldatum, BenodigdeUren = BenodigdeUren, GemaaktDoor = GemaaktDoor, Extern = Extern,
+        Id = Id, Titel = Titel, Status = Status, Prioriteit = Prioriteit, Vervaldatum = Vervaldatum, BenodigdeUren = BenodigdeUren, GemaaktDoor = GemaaktDoor, Extern = Extern, Producten = new(Producten),
         GemaaktOp = GemaaktOp, GeslotenOp = GeslotenOp, Volgorde = Volgorde, Opmaak = Opmaak, GewijzigdOp = GewijzigdOp, GewijzigdDoor = GewijzigdDoor,
         AfgeleidePrioriteit = AfgeleidePrioriteit, AfgeleidVan = AfgeleidVan,
         Problemen = new(Problemen), Types = new(Types), Personen = new(Personen), Tekst = new(Tekst),

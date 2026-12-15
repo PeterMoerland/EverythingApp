@@ -41,7 +41,7 @@ public static class ActivityBoardApi
     };
 
     private static readonly string[] Velden =
-        new[] { "titel", "status", "prioriteit", "vervaldatum", "benodigdeTijd", "onderwerpen", "types", "personen", "checklist", "opmaak" }
+        new[] { "titel", "status", "prioriteit", "vervaldatum", "benodigdeTijd", "onderwerpen", "types", "personen", "extern", "producten", "checklist", "opmaak" }
             .Concat(ActTekst.Velden.Select(v => Klein(v.Kolom))).ToArray();
     private static readonly HashSet<string> Bekend =
         new(Velden.Concat(new[] { "benodigdeUren", "tekst" }), StringComparer.OrdinalIgnoreCase);
@@ -441,11 +441,19 @@ public static class ActivityBoardApi
 
             // eerst alles nalopen, dan pas schrijven: een fout in nummer 7 laat geen zes losse kaartjes achter
             var klaar = new List<Wijziging>();
+            var externPer = new List<string>(); var productenPer = new List<List<ActProduct>?>();
             for (var i = 0; i < items.Count; i++)
             {
                 var fout = Lees(items[i], d, v, null, metTijd, out var w);
+                var (externFout, _, externTekst) = LeesExtern(items[i]);
+                fout ??= externFout;
+                if (fout is null && externTekst.Length > 0 && !await v.Repo.ExternAanwezigAsync())
+                    fout = "Extern toewijzen kan in deze app nog niet (het script ActivityBoard_Extern_MariaDB.sql is nog niet gedraaid).";
+                List<ActProduct>? producten = null;
+                if (fout is null) (fout, producten) = await LeesProducten(items[i], v);
                 if (fout is not null) return Fout(400, items.Count > 1 ? $"Activiteit {i + 1}: {fout}" : fout);
                 klaar.Add(w);
+                externPer.Add(externTekst); productenPer.Add(producten);
             }
             var metOpmaak = await v.Repo.OpmaakAanwezigAsync();
             if (klaar.Any(w => w.Opmaak == true) && !metOpmaak)
@@ -471,7 +479,9 @@ public static class ActivityBoardApi
                 var baan = Baan(a, idx);
                 a.Volgorde = d.Activiteiten.Where(x => x.Status == a.Status && Baan(x, idx) == baan)
                                            .Select(x => x.Volgorde).DefaultIfEmpty(-1).Max() + 1;      // onderaan het vak
+                a.Extern = externPer[klaar.IndexOf(w)];
                 a.Id = await v.Repo.NieuweActiviteitAsync(boardId, a, v.Wie.Id);
+                if (productenPer[klaar.IndexOf(w)] is { Count: > 0 } teKoppelen) await ZetProducten(v, a, teKoppelen, v.Wie.Id);
                 d.Activiteiten.Add(a);
                 gemaakt.Add(a);
             }
@@ -534,6 +544,22 @@ public static class ActivityBoardApi
             {
                 erbij = personen.Except(a.Personen).ToList();
                 await v.Repo.ZetKoppelingenAsync(id, "personen", personen, door); a.Personen = personen; gewijzigd.Add("personen");
+            }
+
+            // extern toegewezen en de gekoppelde exemplaren (14 en 15-12-2026); buiten Lees om, want exemplaren zoeken vraagt de database
+            var (externFout, heeftExtern, externTekst) = LeesExtern(json);
+            if (externFout is not null) return Fout(400, externFout);
+            if (heeftExtern && externTekst != a.Extern)
+            {
+                if (!await v.Repo.ExternAanwezigAsync()) return Fout(400, "Extern toewijzen kan in deze app nog niet (het script ActivityBoard_Extern_MariaDB.sql is nog niet gedraaid).");
+                await v.Repo.ZetVeldAsync(id, "Extern", externTekst, door); a.Extern = externTekst; gewijzigd.Add("extern");
+            }
+            var (productFout, producten) = await LeesProducten(json, v);
+            if (productFout is not null) return Fout(400, productFout);
+            if (producten is not null && !producten.Select(p => p.ProductId).ToHashSet().SetEquals(a.Producten.Select(p => p.ProductId)))
+            {
+                await ZetProducten(v, a, producten, door);
+                gewijzigd.Add("producten");
             }
 
             if (gewijzigd.Count > 0)
@@ -881,6 +907,57 @@ public static class ActivityBoardApi
         catch { return null; }
     }
 
+    /// <summary>Het veld extern: een tekst van hoogstens 100 tekens; null of leeg haalt hem weg.</summary>
+    private static (string? Fout, bool Heeft, string Waarde) LeesExtern(JsonElement o)
+    {
+        if (o.ValueKind != JsonValueKind.Object || !Heeft(o, "extern", out var e)) return (null, false, "");
+        if (e.ValueKind == JsonValueKind.Null) return (null, true, "");
+        if (e.ValueKind != JsonValueKind.String) return ("extern is een tekst (de klant, een leverancier of een contactpersoon); null haalt hem weg.", false, "");
+        var tekst = e.GetString()!.Trim();
+        return tekst.Length > 100 ? ("extern is hoogstens 100 tekens.", false, "") : (null, true, tekst);
+    }
+
+    /// <summary>
+    /// Het veld producten: een lijst met de code van het label ("PN000988") of het type met serienummer ("MPR-1 93").
+    /// Elke regel moet precies één exemplaar opleveren. Null = het veld is niet genoemd; een lege lijst haalt alles weg.
+    /// </summary>
+    private static async Task<(string? Fout, List<ActProduct>? Producten)> LeesProducten(JsonElement o, Verzoek v)
+    {
+        if (o.ValueKind != JsonValueKind.Object || !Heeft(o, "producten", out var lijst)) return (null, null);
+        if (lijst.ValueKind == JsonValueKind.Null) return (null, new());
+        if (lijst.ValueKind != JsonValueKind.Array) return ("producten is een lijst, bv. [\"PN000988\", \"MPR-1 93\"]; een lege lijst haalt ze weg.", null);
+        var prod = v.Http.RequestServices.GetService<ActProducten>();
+        if (prod is null || !await prod.AanwezigAsync())
+            return ("Producten koppelen kan in deze app nog niet (het script ActivityBoard_Producten_MariaDB.sql is nog niet gedraaid).", null);
+        var uit = new List<ActProduct>();
+        foreach (var item in lijst.EnumerateArray())
+        {
+            var tekst = item.ValueKind == JsonValueKind.String ? item.GetString()!.Trim() : "";
+            if (tekst.Length == 0) return ("Elk product is een tekst: de code van het label (\"PN000988\") of het type met serienummer (\"MPR-1 93\").", null);
+            var treffers = await prod.ZoekAsync(tekst, 6);
+            // de code of het hele type met serienummer precies: die ene; anders moet de zoektekst zelf maar één exemplaar geven
+            var precies = treffers.Where(p => p.Code.Equals(tekst, Los) || p.Tekst.Equals(tekst, Los)).ToList();
+            if (precies.Count == 1) treffers = precies;
+            if (treffers.Count == 0) return ($"Geen exemplaar gevonden voor '{tekst}'. Gebruik de code van het label (PN000988) of het type met serienummer (MPR-1 93).", null);
+            if (treffers.Count > 1)
+                return ($"'{tekst}' is niet eenduidig: {string.Join(", ", treffers.Take(5).Select(p => $"{p.Tekst} ({p.Code})"))}. Gebruik de code van het label.", null);
+            if (uit.All(p => p.ProductId != treffers[0].ProductId)) uit.Add(treffers[0]);
+        }
+        return (null, uit);
+    }
+
+    /// <summary>De gekoppelde exemplaren van een kaartje vervangen door deze lijst; is het kaartje al klaar, dan komt dat in hun historie.</summary>
+    private static async Task ZetProducten(Verzoek v, Activiteit a, List<ActProduct> nieuw, int? door)
+    {
+        var prod = v.Http.RequestServices.GetRequiredService<ActProducten>();
+        foreach (var weg in a.Producten.Where(p => nieuw.All(n => n.ProductId != p.ProductId)).ToList())
+            await prod.OntkoppelAsync(a.Id, weg.ProductId);
+        foreach (var erbij in nieuw.Where(n => a.Producten.All(p => p.ProductId != n.ProductId)))
+            await prod.KoppelAsync(a.Id, erbij.ProductId, door, a.Titel, a.Status);
+        a.Producten = nieuw;
+        try { await prod.BijStatusAsync(a.Id, a.Titel, a.Status, door); } catch { }
+    }
+
     private static bool Heeft(JsonElement o, string naam, out JsonElement waarde)
     {
         foreach (var p in o.EnumerateObject())
@@ -972,6 +1049,7 @@ public static class ActivityBoardApi
             ["vervaldatum"] = a.Vervaldatum?.ToString("yyyy-MM-dd"),
             ["benodigdeUren"] = a.BenodigdeUren,
             ["extern"] = a.Extern.Length > 0 ? a.Extern : null,
+            ["producten"] = a.Producten.Count > 0 ? a.Producten.Select(p => new { code = p.Code, type = p.Type, serienummer = p.Serienummer, link = $"{v.Http.Request.Scheme}://{v.Http.Request.Host}{v.Http.Request.PathBase}/{p.Adres}" }).ToList() : null,
             ["onderwerpen"] = d.Problemen.Where(x => a.Problemen.Contains(x.Id)).Select(x => new { id = x.Id, naam = x.Naam }).ToList(),
             ["types"] = d.Types.Where(x => a.Types.Contains(x.Id)).Select(x => new { id = x.Id, naam = x.Naam }).ToList(),
             ["personen"] = a.Personen.Select(x => new { id = x, naam = v.Naam(x) }).ToList(),

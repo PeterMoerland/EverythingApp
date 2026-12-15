@@ -70,6 +70,14 @@ Een lijst van één element maak je met `ConvertTo-Json @( @{…} )`, niet via d
 - `benodigdeTijd`: uren als getal, of `"45m"`, `"1:30"`, `"2u"`, `"2d"` (een dag is 8 uur)
 - `onderwerpen`, `types`: namen of ids **van dat board**
 - `personen`: namen of ids; `"ik"` is de gebruiker zelf; een voornaam mag als die maar één persoon oplevert
+- `extern`: wie buiten MDE het punt oppakt, als vrije tekst (de naam van de klant, een leverancier of een
+  contactpersoon), hoogstens 100 tekens; `null` haalt hem weg. Dit staat naast `personen`, niet in plaats ervan.
+  Gebruik het als de gebruiker zegt dat de klant (of een andere partij) iets moet doen; de klant krijgt geen melding.
+- `producten`: de exemplaren (een robot, een print) waar het kaartje over gaat, als lijst met de code van het label
+  (`"PN000988"`) of het type met serienummer (`"MPR-1 93"`). Elke regel moet precies één exemplaar opleveren; bij twijfel
+  geeft de API de mogelijke exemplaren terug en gebruik je de code. Bij het exemplaar staat het kaartje dan tussen de
+  TODO's, en als het kaartje klaar is komt dat vanzelf in de historie van het exemplaar. In een antwoord staat per
+  product `code`, `type`, `serienummer` en een `link` naar het exemplaar.
 - tekstvelden: `samenvatting`, `details`, `impact`, `genomenStappen`, `volgendeStappen`, `opmerkingen`
 - `opmaak`: `true` = de tekstvelden tonen Markdown. Een kaartje dat je aanmaakt krijgt `true`; oudere kaartjes staan op
   `false` (platte tekst) tot je `{ "opmaak": true }` stuurt. Zet het bij een bestaand kaartje alleen aan als de
@@ -163,7 +171,7 @@ Links alleen naar http, https of mailto. Bij een kaartje met `opmaak: false` sch
 3. **Meer dan één kaartje aanmaken: laat eerst de lijst zien** (titel, personen, onderwerp, prioriteit) en wacht op
    akkoord. Stuur ze daarna in één aanroep als lijst: klopt er één niet, dan wordt er geen enkele aangemaakt en zegt de
    fout welke.
-4. **Lijsten vervangen.** `personen`, `onderwerpen` en `types` in een PATCH vervangen de bestaande lijst. Iemand
+4. **Lijsten vervangen.** `personen`, `onderwerpen`, `types` en `producten` in een PATCH vervangen de bestaande lijst. Iemand
    toevoegen = eerst de kaart lezen, dan de hele lijst terugsturen met de nieuwe naam erbij.
 5. **Toewijzen geeft een melding** aan die collega in de app. Wijs dus niet "voor de zekerheid" mensen toe.
 6. **Fouten** komen terug als `{ "fout": "…" }` en zeggen wat er mis is en wat wel kan. Lees de tekst en herstel de
