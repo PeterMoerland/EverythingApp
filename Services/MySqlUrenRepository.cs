@@ -415,8 +415,17 @@ public class MySqlUrenRepository : IUrenRepository
         return (sel, from, status, id, zoekExpr);
     }
 
+    /// <summary>
+    /// Voorwaarde "niet gewist" voor lijsten waaruit je een werkorder kiest (melding Gerard 15-12-2026: een gewiste
+    /// werkorder was bij uren invullen nog te kiezen). Wissen bij Projecten is zacht (Workorders.Deleted). Opzoeken op
+    /// id laat dit weg: uren die al op een gewiste werkorder staan moeten hun werkorder blijven tonen.
+    /// </summary>
+    private string WerkorderNietGewist()
+        => Col(Tbl("Workorders", "workorders", "Werkorders", "werkorders"), "Deleted", "deleted") is { } kolom
+            ? $"(w.`{kolom}` = 0 OR w.`{kolom}` IS NULL)" : "1 = 1";
+
     /// <summary>Haalt werkorders op bij een lijst id's (volgorde blijft die van de lijst).</summary>
-    private async Task<List<Workorder>> WerkordersBijIdsAsync(List<int> ids)
+    private async Task<List<Workorder>> WerkordersBijIdsAsync(List<int> ids, bool zonderGewiste = false)
     {
         var resultaat = new List<Workorder>();
         if (ids.Count == 0) return resultaat;
@@ -427,7 +436,7 @@ public class MySqlUrenRepository : IUrenRepository
         await using var cn = new MySqlConnection(_cs);
         await cn.OpenAsync();
         await using var cmd = new MySqlCommand(
-            $"SELECT {q.sel} FROM {q.from} WHERE w.`{q.idCol}` IN ({pars})", cn);
+            $"SELECT {q.sel} FROM {q.from} WHERE w.`{q.idCol}` IN ({pars})" + (zonderGewiste ? " AND " + WerkorderNietGewist() : ""), cn);
         for (var i = 0; i < ids.Count; i++) cmd.Parameters.AddWithValue($"@i{i}", ids[i]);
 
         var gevonden = new Dictionary<int, Workorder>();
@@ -446,7 +455,7 @@ public class MySqlUrenRepository : IUrenRepository
     public async Task<List<Workorder>> ZoekWerkordersAsync(string zoek, bool alleenOpen, int max)
     {
         var q = WorkorderQuery();
-        var voorwaarden = new List<string>();
+        var voorwaarden = new List<string> { WerkorderNietGewist() };
         if (alleenOpen && q.statusCol != null) voorwaarden.Add($"w.`{q.statusCol}` <> 0");
         // alle woorden moeten voorkomen (bv. "tembo robot"), in willekeurige volgorde
         var woorden = (zoek ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(6).ToArray();
@@ -470,7 +479,7 @@ public class MySqlUrenRepository : IUrenRepository
         var q = WorkorderQuery();
         var list = new List<Workorder>();
         if (!q.from.Contains(" p ON ")) return list;          // geen projecttabel: klant onbekend
-        var where = "WHERE p.`Customer-id` = @k" + (alleenOpen && q.statusCol != null ? $" AND w.`{q.statusCol}` <> 0" : "");
+        var where = "WHERE p.`Customer-id` = @k AND " + WerkorderNietGewist() + (alleenOpen && q.statusCol != null ? $" AND w.`{q.statusCol}` <> 0" : "");
         await using var cn = new MySqlConnection(_cs);
         await cn.OpenAsync();
         await using var cmd = new MySqlCommand(
@@ -505,7 +514,7 @@ public class MySqlUrenRepository : IUrenRepository
         }
         catch { return new List<Workorder>(); }
 
-        return await WerkordersBijIdsAsync(ids);
+        return await WerkordersBijIdsAsync(ids, zonderGewiste: true);      // recent en persoonlijk: een gewiste werkorder kies je niet meer
     }
 
     public async Task<List<Workorder>> PersoonlijkeWerkordersAsync(int werknemerId)
@@ -528,7 +537,7 @@ public class MySqlUrenRepository : IUrenRepository
         }
         catch { return new List<Workorder>(); }
 
-        return await WerkordersBijIdsAsync(ids);
+        return await WerkordersBijIdsAsync(ids, zonderGewiste: true);      // recent en persoonlijk: een gewiste werkorder kies je niet meer
     }
 
     public async Task ZetPersoonlijkeWerkorderAsync(int werknemerId, int werkbonId, bool toevoegen)
@@ -579,7 +588,7 @@ public class MySqlUrenRepository : IUrenRepository
     public async Task<List<Workorder>> GetOpenWorkordersAsync()
     {
         var q = WorkorderQuery();
-        var where = q.statusCol != null ? $"WHERE w.`{q.statusCol}` <> 0" : "";
+        var where = "WHERE " + WerkorderNietGewist() + (q.statusCol != null ? $" AND w.`{q.statusCol}` <> 0" : "");
         var order = $"ORDER BY nummer";
 
         var list = new List<Workorder>();

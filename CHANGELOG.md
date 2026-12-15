@@ -7,6 +7,7 @@ Opbouw van een regel: `- **Onderdeel** — Nieuw/Verbeterd/Opgelost: wat er vera
 
 ## 15-12-2026
 
+- **Uren** — Opgelost: een werkorder die bij Projecten gewist is, stond nog in het zoekvenster voor werkorders (ook bij Recent en Persoonlijk) en was nog te kiezen. Gewiste werkorders staan er niet meer in; uren die er al op geschreven zijn blijven zoals ze waren (melding van Gerard).
 - **Activity board (API en skill voor Claude)** — Nieuw: via de API en de skill kun je een kaartje nu ook extern toewijzen (`extern`) en aan exemplaren koppelen (`producten`). Haal de nieuwe skill op bij Tools ▸ Activity board API (verzoek van Peter, voor Gerard).
 - **Projecten** — Verbeterd: in de lijst met werkorders loopt een lange omschrijving nu door onder de tekst in plaats van onder het nummer, zodat alles netjes onder elkaar staat (verzoek van Gerard).
 - **Offertes** — Verbeterd: "Per project" en "Zoeken" zijn één lijst geworden met één zoekvak. Je zoekt op projectnummer, omschrijving, klant, de omschrijving van een offerte of het offertenummer; Q224040-03 opent meteen die offerte. De filters op maker en status staan eronder (verzoek van Freek).
