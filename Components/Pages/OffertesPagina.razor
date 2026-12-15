@@ -33,18 +33,33 @@
         }
 
         <div class="wn-scherm">
-            @* ---------- links: projecten en offertes, of zoeken ---------- *@
+            @* ---------- links: zoeken, projecten en de offertes van het gekozen project ---------- *@
             <aside class="wn-lijst of-lijst">
-                <div class="wn-tabs of-modus">
-                    <button class="@(!_zoekModus ? "actief" : "")" @onclick="() => _zoekModus = false">Per project</button>
-                    <button class="@(_zoekModus ? "actief" : "")" @onclick="NaarZoeken">Zoeken</button>
-                </div>
-
-                @if (!_zoekModus)
-                {
+                @* Eén zoekvak voor projecten en offertes (punt van Freek 15-12-2026; eerst twee tabbladen "Per project" en
+                   "Zoeken"): projectnummer, omschrijving, klant, offertenummer (Q224040-03) of de omschrijving van een offerte. *@
                     <div class="wn-filters">
-                        <input data-zoeklijst placeholder="Klant…" value="@_klantZoek" @onchange="KlantZoekGewijzigd" />
-                        <input data-zoeklijst placeholder="Project (nummer of omschrijving)…" value="@_projectZoek" @onchange="ProjectZoekGewijzigd" />
+                        <div class="zoekregel">
+                            <input data-zoeklijst placeholder="Zoek: offertenummer, project, klant, omschrijving…" value="@_zoek" @onchange="ZoekGewijzigd"
+                                   title="Zoekt in projectnummer, projectomschrijving, klant, offertenummer (bijvoorbeeld Q224040-03) en de omschrijving van offertes" />
+                            <button class="klein" title="Zoeken en filters wissen" disabled="@(_zoek.Length == 0 && _zoekMaker is null && _zoekStatus is null)" @onclick="WisZoek">✕</button>
+                        </div>
+                        <div class="zoekregel">
+                            <select value="@(_zoekMaker?.ToString() ?? "")" @onchange="MakerGewijzigd" title="Alleen projecten met een offerte van deze maker">
+                                <option value="">Alle makers</option>
+                                @foreach (var m in _makers)
+                                {
+                                    <option value="@m.Id">@m.Naam</option>
+                                }
+                            </select>
+                            <select value="@(_zoekStatus?.ToString() ?? "")" @onchange="StatusFilterGewijzigd" title="Alleen projecten met een offerte in deze status">
+                                <option value="">Alle statussen</option>
+                                @for (var st0 = 1; st0 <= 4; st0++)
+                                {
+                                    var st = st0;
+                                    <option value="@st">@OfferteStatus.Naam(st)</option>
+                                }
+                            </select>
+                        </div>
                         <label class="of-vink"><input type="checkbox" checked="@_alleenMetOffertes" @onchange="AlleenMetOffertesGewijzigd" /> Alleen projecten met offertes</label>
                     </div>
                     <div class="wn-namen of-projecten">
@@ -67,7 +82,8 @@
                         <div class="wn-namen of-offertes">
                             @foreach (var o in _offertes)
                             {
-                                <button class="wn-naam @(o.Id == _o?.Id ? "actief" : "")" @key="o.Id" @onclick="() => Kies(o.Id)">
+                                <button class="wn-naam @(o.Id == _o?.Id ? "actief" : "") @(_gevonden.Count > 0 && !_gevonden.Contains(o.Id) ? "of-nietgevonden" : "")" @key="o.Id" @onclick="() => Kies(o.Id)"
+                                        title="@(_gevonden.Count > 0 && !_gevonden.Contains(o.Id) ? "Past niet bij de zoekopdracht of het filter" : null)">
                                     <strong>@o.OfferteNr</strong> <span class="stand-chip @OfferteStatus.Kleur(o.Status)">@OfferteStatus.Naam(o.Status)</span>
                                     <small>@o.Omschrijving · @Geld(o.Totaal)</small>
                                 </button>
@@ -84,42 +100,6 @@
                                     title="@(_o is null ? "Kies eerst de offerte die je wilt kopiëren" : $"Kopie van {_o.OfferteNr} maken, eventueel in een ander project")">Kopiëren…</button>
                         </div>
                     }
-                }
-                else
-                {
-                    <div class="wn-filters">
-                        <input data-zoeklijst placeholder="Offertenummer, klant, project, omschrijving…" value="@_zoek" @onchange="ZoekGewijzigd" />
-                        <select value="@(_zoekMaker?.ToString() ?? "")" @onchange="MakerGewijzigd">
-                            <option value="">Alle makers</option>
-                            @foreach (var m in _makers)
-                            {
-                                <option value="@m.Id">@m.Naam</option>
-                            }
-                        </select>
-                        <select value="@(_zoekStatus?.ToString() ?? "")" @onchange="StatusFilterGewijzigd">
-                            <option value="">Alle statussen</option>
-                            @for (var s = 1; s <= 4; s++)
-                            {
-                                var st = s;
-                                <option value="@st">@OfferteStatus.Naam(st)</option>
-                            }
-                        </select>
-                    </div>
-                    <div class="wn-namen of-zoekresultaat">
-                        @foreach (var o in _zoekResultaat)
-                        {
-                            <button class="wn-naam @(o.Id == _o?.Id ? "actief" : "")" @key="o.Id" @onclick="() => KiesUitZoeken(o)">
-                                <strong>@o.OfferteNr</strong> <span class="stand-chip @OfferteStatus.Kleur(o.Status)">@OfferteStatus.Naam(o.Status)</span>
-                                <small>@o.Klant · @o.Omschrijving</small>
-                                <small>@(o.AanmaakDatum?.ToString("d-M-yyyy")) · @o.Maker · @Geld(o.Totaal)</small>
-                            </button>
-                        }
-                        @if (_zoekResultaat.Count == 0)
-                        {
-                            <div class="kiezer-info">Geen offertes gevonden.</div>
-                        }
-                    </div>
-                }
             </aside>
 
             @* ---------- rechts: de offerte ---------- *@
@@ -421,13 +401,11 @@
     private const string OpslagSleutel = "mde-laatste-offerte";
 
     // links
-    private bool _zoekModus;
-    private string _klantZoek = "", _projectZoek = "", _zoek = "";
+    private string _zoek = "";
     private bool _alleenMetOffertes = true;
     private List<OfferteProject> _projecten = new();
     private int? _projectId;
     private List<OfferteRegel> _offertes = new();
-    private List<OfferteRegel> _zoekResultaat = new();
     private List<Keuze> _makers = new();
     private int? _zoekMaker, _zoekStatus;
 
@@ -484,20 +462,64 @@
     }
 
     // ---- links ----
-    private async Task LaadProjecten()
+    /// <summary>De offertes die bij de zoektekst of het filter (maker, status) passen; leeg = er wordt niet op offertes gezocht.</summary>
+    private HashSet<int> _gevonden = new();
+
+    private static readonly System.Text.RegularExpressions.Regex OfferteNrVorm = new(@"^Q?\s*(\d{3,})\s*-\s*(\d{1,3})$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+    /// <summary>"Q224040-03", "224040-3" en "q224040-03" zijn hetzelfde nummer.</summary>
+    private static string NrSleutel(string nr)
+        => OfferteNrVorm.Match(nr.Trim()) is { Success: true } m ? $"{m.Groups[1].Value}-{int.Parse(m.Groups[2].Value)}" : nr.Trim().ToUpperInvariant();
+
+    /// <summary>
+    /// Eén zoekopdracht voor projecten en offertes (punt van Freek 15-12-2026). De projecten die op nummer, omschrijving
+    /// of klant passen, plus de projecten met een offerte die past (offertenummer, omschrijving). Met een filter op
+    /// maker of status alleen de projecten met zo'n offerte. Geeft de gevonden offertes terug.
+    /// </summary>
+    private async Task<List<OfferteRegel>> LaadProjecten()
     {
-        try { _projecten = await Repo.ProjectenAsync(_klantZoek, _projectZoek, _alleenMetOffertes, 200); }
-        catch (Exception ex) { Toon("Projecten ophalen mislukt: " + ex.Message, true); }
+        var treffers = new List<OfferteRegel>();
+        try
+        {
+            var tekst = _zoek.Trim();
+            var alsNummer = OfferteNrVorm.Match(tekst);
+            var filter = _zoekMaker is not null || _zoekStatus is not null;
+            var projecten = new Dictionary<int, OfferteProject>();
+            // een offertenummer: het project is het deel voor het streepje
+            foreach (var p in await Repo.ProjectenAsync(null, alsNummer.Success ? alsNummer.Groups[1].Value : tekst, _alleenMetOffertes, 200)) projecten[p.Id] = p;
+            if (tekst.Length > 0 && !alsNummer.Success)
+                foreach (var p in await Repo.ProjectenAsync(tekst, null, _alleenMetOffertes, 200)) projecten.TryAdd(p.Id, p);
+            if (tekst.Length > 0 || filter)
+            {
+                treffers = await Repo.ZoekAsync(alsNummer.Success ? "Q" + alsNummer.Groups[1].Value + "-" : tekst, _zoekMaker, _zoekStatus, 500);
+                if (alsNummer.Success) treffers = treffers.Where(o => NrSleutel(o.OfferteNr) == NrSleutel(tekst)).ToList();
+                var perProject = treffers.GroupBy(o => o.ProjectId).ToDictionary(g => g.Key, g => g.ToList());
+                if (filter || alsNummer.Success && treffers.Count > 0)
+                    foreach (var id in projecten.Keys.Where(id => !perProject.ContainsKey(id)).ToList()) projecten.Remove(id);
+                foreach (var (id, lijst) in perProject)
+                    if (!projecten.ContainsKey(id))
+                    {
+                        // het project stond niet in de eerste 200: opbouwen uit de offerte (nummer uit het offertenummer)
+                        var nr = OfferteNrVorm.Match(lijst[0].OfferteNr) is { Success: true } m && int.TryParse(m.Groups[1].Value, out var n) ? n : (int?)null;
+                        projecten[id] = new OfferteProject(id, nr, lijst[0].Project, null, lijst[0].Klant, lijst.Count, true);
+                    }
+            }
+            _projecten = projecten.Values.OrderByDescending(p => p.Nummer ?? 0).ToList();
+            _gevonden = treffers.Select(o => o.Id).ToHashSet();
+        }
+        catch (Exception ex) { Toon("Zoeken mislukt: " + ex.Message, true); }
+        return treffers;
     }
 
-    private async Task KlantZoekGewijzigd(ChangeEventArgs e) { _klantZoek = Tekst(e); await LaadProjecten(); }
-
-    private async Task ProjectZoekGewijzigd(ChangeEventArgs e)
+    /// <summary>Opnieuw zoeken; een offertenummer opent die offerte, precies één project wordt meteen gekozen.</summary>
+    private async Task Zoek()
     {
-        _projectZoek = Tekst(e);
-        await LaadProjecten();
-        if (_projecten.Count == 1) await KiesProject(_projecten[0].Id);     // Access: precies één project = meteen kiezen
+        var treffers = await LaadProjecten();
+        if (OfferteNrVorm.IsMatch(_zoek.Trim()) && treffers.Count == 1) { await Kies(treffers[0].Id, project: true); return; }
+        if (_projecten.Count == 1 && _projecten[0].Id != _projectId) await KiesProject(_projecten[0].Id);     // Access: precies één project = meteen kiezen
     }
+
+    private async Task WisZoek() { _zoek = ""; _zoekMaker = null; _zoekStatus = null; await LaadProjecten(); }
 
     private async Task AlleenMetOffertesGewijzigd(ChangeEventArgs e) { _alleenMetOffertes = e.Value is bool b && b; await LaadProjecten(); }
 
@@ -511,23 +533,10 @@
         else if (_o is not null && _o.ProjectId != projectId) _o = null;
     }
 
-    private async Task NaarZoeken()
-    {
-        _zoekModus = true;
-        if (_zoekResultaat.Count == 0) { _zoekMaker ??= Ik.WerknemerId; await Zoek(); }   // Access: standaard je eigen offertes
-    }
-
-    private async Task Zoek()
-    {
-        try { _zoekResultaat = await Repo.ZoekAsync(_zoek, _zoekMaker, _zoekStatus, 200); }
-        catch (Exception ex) { Toon("Zoeken mislukt: " + ex.Message, true); }
-    }
-
     private async Task ZoekGewijzigd(ChangeEventArgs e) { _zoek = Tekst(e); await Zoek(); }
     private async Task MakerGewijzigd(ChangeEventArgs e) { _zoekMaker = int.TryParse((string?)e.Value, out var m) ? m : null; await Zoek(); }
     private async Task StatusFilterGewijzigd(ChangeEventArgs e) { _zoekStatus = int.TryParse((string?)e.Value, out var s) ? s : null; await Zoek(); }
 
-    private async Task KiesUitZoeken(OfferteRegel o) => await Kies(o.Id, project: true);
 
     // ---- een offerte kiezen ----
     private async Task Kies(int id) => await Kies(id, project: false);
@@ -678,7 +687,7 @@
     private async Task VerversLijst()
     {
         if (_projectId is int p) _offertes = await Repo.VanProjectAsync(p);
-        if (_zoekModus) await Zoek();
+        if (_gevonden.Count > 0) await LaadProjecten();      // de zoekopdracht opnieuw: de status of omschrijving kan veranderd zijn
     }
 
     // ---- nieuw ----

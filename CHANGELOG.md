@@ -7,6 +7,8 @@ Opbouw van een regel: `- **Onderdeel** — Nieuw/Verbeterd/Opgelost: wat er vera
 
 ## 15-12-2026
 
+- **Offertes** — Verbeterd: "Per project" en "Zoeken" zijn één lijst geworden met één zoekvak. Je zoekt op projectnummer, omschrijving, klant, de omschrijving van een offerte of het offertenummer; Q224040-03 opent meteen die offerte. De filters op maker en status staan eronder (verzoek van Freek).
+- **Bestellingen** — Verbeterd: Enter in een regel van een bestelling gaat naar hetzelfde veld op de volgende regel (Shift+Enter een regel omhoog), zodat je artikelen achter elkaar kunt invoeren; Tab gaat zoals altijd naar het volgende veld, bijvoorbeeld de prijs (verzoek van Leon).
 - **Activity board en Producten** — Nieuw: een kaartje koppelen aan een of meer exemplaren (een robot, een print). Op het kaartje staat de regel Producten; bij het exemplaar staat het kaartje bovenaan het tabblad Todo en telt het mee als open punt zolang het niet klaar is. Vanaf het exemplaar maak je met "+ Kaartje" direct een gekoppeld kaartje op een board naar keuze, of koppel je een bestaand kaartje. Is het kaartje klaar, dan komt dat vanzelf in de historie van het exemplaar (verzoek van Kees).
 - **JLC3DP orders** — Nieuw: knop "JLC3DP.com" bovenaan, die de website van JLC3DP in een nieuw tabblad opent (verzoek van Peter).
 - **Producten** — Nieuw: achter de naam en het serienummer van een exemplaar staat nu altijd het ID (bijvoorbeeld PN000123), dezelfde code als op het label (verzoek van Peter).

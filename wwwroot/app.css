@@ -3606,6 +3606,9 @@ html[data-thema="donker"] .bz-info { background: #1d3557; border-color: #2b4a73;
 .of-vink { display: flex; align-items: center; gap: .35rem; font-weight: normal; font-size: .9em; }
 .of-vink input { width: auto; margin: 0; }
 .of-projecten { max-height: 34vh; }
+/* een offerte van het gekozen project die niet bij de zoekopdracht of het filter past: lichter */
+.wn-naam.of-nietgevonden:not(.actief) { opacity: .55; }
+.of-lijst .wn-filters .zoekregel select { flex: 1 1 0; min-width: 0; }
 .of-offertes { max-height: 34vh; }
 .of-zoekresultaat { max-height: 72vh; }
 .of-lijst .wn-naam small { display: block; color: #667; font-size: .82em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

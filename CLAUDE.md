@@ -4769,6 +4769,30 @@ Commit `9fc03f1`. `Components/Pages/SeeElectrical.razor` (`/tools/see-electrical
   (geen keuze in het venster); de plek blijft geschreven als "=A1 +K1". Wie de kastdelen (wartels, eindsteunen) op de
   lijst wil, voegt ze met de hand toe. Getest in de browser met het proefbestand (upload gescript); niet door Menno.
 
+## Offertes: "Per project" en "Zoeken" samengevoegd (15-12-2026, punt van Freek)
+
+`OffertesPagina.razor` had links twee tabbladen; in "Per project" vond het projectveld `Q224040-03` niet. Nu één
+zoekvak (`_zoek`) met de filters Maker en Status en het vinkje "Alleen projecten met offertes"; daaronder de projecten
+en de offertes van het gekozen project, zoals het was. `LaadProjecten()` zoekt projecten op nummer/omschrijving en op
+klant (`ProjectenAsync` twee keer) en voegt de projecten toe van offertes die passen (`ZoekAsync`: offertenummer,
+omschrijving). Met een filter op maker of status blijven alleen projecten met zo'n offerte over. Een offertenummer
+(`OfferteNrVorm`: Q224040-03, 224040-3, met of zonder Q en voorloopnul) zoekt het project en opent die offerte.
+Offertes van het gekozen project die niet bij de zoekopdracht passen staan lichter (`of-nietgevonden`, `_gevonden`).
+Het maker-filter staat nu standaard op alle makers (in het oude tabblad Zoeken stond het op jezelf).
+Getest lokaal (alleen lezen): `Q224040-03` en `224040-3` openen de offerte, `224040` geeft het project met drie
+offertes, `blue sun` geeft drie projecten. Niet getest: de filters op maker en status, en een nieuwe offerte maken.
+
+## Bestellingen: Enter naar de volgende regel (15-12-2026, punt van Leon)
+
+`wwwroot/regelenter.js` (scripttag in `App.razor`): in een `<table data-enter-omlaag>` gaat Enter naar dezelfde kolom
+op de volgende regel, Shift+Enter een regel omhoog; het veld wordt eerst verlaten (Blazor bewaart en tekent zo nodig
+de nieuwe lege regel), daarna krijgt het veld eronder de focus met de inhoud geselecteerd. Gaat er een venster open
+(`.cmdk-overlay`, bijvoorbeeld de keuze uit meer artikelen), dan blijft de focus daar. Alt+Enter (artikel zoeken) en
+Ctrl+Enter blijven zoals ze waren. Nu alleen op de regels van een bestelling (`Bestellingen.razor`). Leon noemde ook
+"of door naar het prijsveld": gekozen is de volgende regel; Tab gaat naar het volgende veld.
+Getest lokaal op een bestaande bestelling zonder iets te wijzigen (gescripte toetsen): 0:2 → 1:2 → 2:2, Shift terug,
+prijs → prijs eronder, geen wijziging bewaard. Niet getest: een code echt invullen op de lege regel (dat schrijft).
+
 ## Kaartje van het Activity board koppelen aan een exemplaar (15-12-2026, punt van Kees)
 
 Keuzes van Peter: het gekoppelde kaartje telt bij het exemplaar als **open TODO**, er komt een **historieregel als het
