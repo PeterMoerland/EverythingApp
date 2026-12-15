@@ -87,6 +87,8 @@
                                         <span class="j3-pijl">@(dicht ? "▸" : "▾")</span>
                                         <b>@(batch.Length > 0 ? batch : "zonder batchnummer")</b>
                                         <span class="uitleg"> · @groep.Count() opdracht@(groep.Count() == 1 ? "" : "en")@(groep.Min(o => o.Gewijzigd) is DateTime d ? " · " + d.ToString("d-M-yyyy") : "")</span>
+                                        @* wie er besteld heeft: de maker van de gekoppelde PO, direct achter het aantal opdrachten (wens Peter 15-12-2026) *@
+                                        @if (Bestellers(batch) is { Length: > 0 } wie) { <span class="j3-po-wie" title="Wie de gekoppelde PO heeft aangemaakt"> · @wie</span> }
                                         @PoInfo(batch)
                                     </td>
                                     @if (klaar)
@@ -202,6 +204,12 @@
     private Dictionary<string, PoKoppeling> _po = new();
     private bool _poTabel, _poLaden;
     private string? _poFout, _invoerVoor, _invoerTekst;
+
+    /// <summary>Wie de gekoppelde PO('s) van een JLC-bestelling heeft aangemaakt; leeg zonder PO of als het onbekend is.</summary>
+    private string Bestellers(string batch)
+        => _po.GetValueOrDefault(batch) is { } k
+            ? string.Join(", ", k.Gekoppeld.Select(m => m.Besteller).Where(b => b.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase))
+            : "";
 
     /// <summary>De PO('s) bij een bestelling in de kopregel: gekoppeld, voorstel of geen PO, met de knoppen.</summary>
     private RenderFragment PoInfo(string batch) => __builder =>

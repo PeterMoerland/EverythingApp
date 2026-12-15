@@ -29,6 +29,8 @@ public enum PoKoppelSoort
 /// <param name="Afwijking">Leeg als alles klopt; anders in gewone taal wat er afwijkt (aantallen, ontbrekende artikelen).</param>
 public sealed record PoMatch(int OrderId, PoKoppelSoort Soort, int Gevonden, int Totaal, string Afwijking)
 {
+    /// <summary>Wie de PO heeft aangemaakt (de besteller); leeg = onbekend (wens Peter 15-12-2026).</summary>
+    public string Besteller { get; init; } = "";
     public bool Zeker => Soort != PoKoppelSoort.Voorstel;
     public bool Bewaard => Soort is PoKoppelSoort.Hand or PoKoppelSoort.Bevestigd;
     public string SoortTekst => Soort switch
@@ -105,7 +107,7 @@ public class ExterneOrders(IConfiguration config)
         return uit;
     }
 
-    private sealed record Po(int Id, DateTime? Aangemaakt, string Opmerking, Dictionary<int, decimal> Artikelen);
+    private sealed record Po(int Id, DateTime? Aangemaakt, string Opmerking, Dictionary<int, decimal> Artikelen, string Besteller = "");
 
     /// <summary>De PO's (niet geannuleerd) van de relaties van de laatste 14 maanden, met hun artikelen en aantallen.</summary>
     private async Task<List<Po>> PosAsync(List<int> relaties)
@@ -114,8 +116,9 @@ public class ExterneOrders(IConfiguration config)
         if (relaties.Count == 0) return new();
         await using var cn = await OpenAsync();
         await using var cmd = new MySqlCommand(
-            "SELECT o.`Order-id`, o.`Creation date`, IFNULL(o.Remark, ''), i.MDE_ID, i.`Quantity ordered` " +
+            "SELECT o.`Order-id`, o.`Creation date`, IFNULL(o.Remark, ''), i.MDE_ID, i.`Quantity ordered`, IFNULL(w.`NaamVoluit`, '') " +
             "FROM Orders o LEFT JOIN Orderitems i ON i.`Order-id` = o.`Order-id` " +
+            "LEFT JOIN Werknemers w ON w.`Werknemer-id` = o.`Created by` " +
             $"WHERE o.Supplier IN ({string.Join(",", relaties)}) AND IFNULL(o.Status, 0) < 7 " +
             "  AND o.`Creation date` > DATE_SUB(CURDATE(), INTERVAL 14 MONTH)", cn);
         await using var r = await cmd.ExecuteReaderAsync();
@@ -123,7 +126,7 @@ public class ExterneOrders(IConfiguration config)
         {
             var id = r.GetInt32(0);
             if (!uit.TryGetValue(id, out var po))
-                uit[id] = po = new Po(id, r.IsDBNull(1) ? null : r.GetDateTime(1), r.GetString(2), new());
+                uit[id] = po = new Po(id, r.IsDBNull(1) ? null : r.GetDateTime(1), r.GetString(2), new(), r.GetString(5).Trim());
             if (!r.IsDBNull(3) && int.TryParse(r.GetValue(3).ToString(), out var art) && art > 0)
             {
                 var aantal = r.IsDBNull(4) ? 0 : Convert.ToDecimal(r.GetValue(4));
@@ -198,14 +201,14 @@ public class ExterneOrders(IConfiguration config)
     {
         if (po is null) return new PoMatch(orderId, soort, 0, artikelen.Count, artikelen.Count > 0 ? "de PO is niet gevonden bij de leveranciers van dit platform" : "");
         // een PO met alleen een verzamelregel ("JLC order W…", zonder artikelnummers): niets te vergelijken
-        if (po.Artikelen.Count == 0) return new PoMatch(orderId, soort, 0, artikelen.Count, "");
+        if (po.Artikelen.Count == 0) return new PoMatch(orderId, soort, 0, artikelen.Count, "") { Besteller = po.Besteller };
         var ontbreekt = artikelen.Keys.Where(a => !po.Artikelen.ContainsKey(a)).OrderBy(a => a).ToList();
         var anders = artikelen.Where(a => po.Artikelen.TryGetValue(a.Key, out var n) && n != a.Value)
             .OrderBy(a => a.Key).Select(a => $"{a.Key} (PO {po.Artikelen[a.Key]:0.##}, besteld {a.Value:0.##})").ToList();
         var delen = new List<string>();
         if (ontbreekt.Count > 0) delen.Add((ontbreekt.Count == 1 ? "niet in de PO: " : $"{ontbreekt.Count} niet in de PO: ") + string.Join(", ", ontbreekt.Take(6)) + (ontbreekt.Count > 6 ? " …" : ""));
         if (anders.Count > 0) delen.Add("ander aantal: " + string.Join(", ", anders.Take(4)) + (anders.Count > 4 ? " …" : ""));
-        return new PoMatch(orderId, soort, artikelen.Count - ontbreekt.Count, artikelen.Count, string.Join("; ", delen));
+        return new PoMatch(orderId, soort, artikelen.Count - ontbreekt.Count, artikelen.Count, string.Join("; ", delen)) { Besteller = po.Besteller };
     }
 
     /// <summary>De externe bestellingen die (zeker) bij een PO horen, voor het scherm Bestellingen.</summary>

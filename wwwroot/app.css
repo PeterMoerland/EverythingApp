@@ -5368,6 +5368,8 @@ html[data-thema="donker"] .j3-po-let { color: #f0b45a; }
 .j3-swacht { color: #b35c00; }
 /* voortgang als balk: het statusvakje is van links gevuld tot het percentage (11-12-2026) */
 .j3-zoek { width: 260px; max-width: 40vw; }
+.j3-po-wie { color: #667080; font-size: .9em; font-weight: 400; white-space: nowrap; }
+html[data-thema="donker"] .j3-po-wie { color: var(--dt2); }
 a.j3-site { text-decoration: none; display: inline-block; border: 1px solid #c5ccd6; border-radius: 4px; padding: 3px 9px; color: inherit; background: #fff; font-size: 13px; white-space: nowrap; }
 a.j3-site:hover { background: #eef2f7; }
 html[data-thema="donker"] a.j3-site { background: #232b36; border-color: #3a4553; }
