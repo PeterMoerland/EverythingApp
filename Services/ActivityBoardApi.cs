@@ -522,6 +522,8 @@ public static class ActivityBoardApi
                 if (naar != ActStatus.GroepKlaar) a.GeslotenOp = null;
                 await v.Repo.ZetStatusAsync(id, status, a.GeslotenOp, door);
                 a.Status = status; gewijzigd.Add("status");
+                // gekoppelde exemplaren: klaar = een regel in hun historie (Services/ActProducten); mag de wijziging niet tegenhouden
+                try { if (v.Http.RequestServices.GetService<ActProducten>() is { } prod) await prod.BijStatusAsync(id, a.Titel, status, door); } catch { }
             }
             if (w.Onderwerpen is { } onderwerpen && !onderwerpen.ToHashSet().SetEquals(a.Problemen))
             { await v.Repo.ZetKoppelingenAsync(id, "problemen", onderwerpen, door); a.Problemen = onderwerpen; gewijzigd.Add("onderwerpen"); }

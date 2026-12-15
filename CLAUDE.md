@@ -4769,6 +4769,38 @@ Commit `9fc03f1`. `Components/Pages/SeeElectrical.razor` (`/tools/see-electrical
   (geen keuze in het venster); de plek blijft geschreven als "=A1 +K1". Wie de kastdelen (wartels, eindsteunen) op de
   lijst wil, voegt ze met de hand toe. Getest in de browser met het proefbestand (upload gescript); niet door Menno.
 
+## Kaartje van het Activity board koppelen aan een exemplaar (15-12-2026, punt van Kees)
+
+Keuzes van Peter: het gekoppelde kaartje telt bij het exemplaar als **open TODO**, er komt een **historieregel als het
+kaartje klaar is**, en vanaf het exemplaar kun je een **nieuw kaartje maken met boardkeuze**. Het kaartje blijft de
+enige plek waar het punt wordt bijgehouden; er wordt geen `ProductTodo` aangemaakt.
+- Database: `ActivityBoard_Producten_MariaDB.sql`, tabel `ActivityBoardActProducten` (ActiviteitID, ProductID,
+  GekoppeldDoor, GekoppeldOp, GemeldStatus; FK op de activiteit met ON DELETE CASCADE). **Nog niet gedraaid.** Zonder
+  de tabel werkt alles door; op het kaartje en bij het exemplaar staat dan de naam van het script.
+- `Services/ActProducten.cs` (singleton, eigen dienst naast `IActivityBoardRepository`): `PerBoardAsync`,
+  `VanProductAsync`, `OpenPerExemplaarAsync` (kaartjes die niet in een Klaar-status staan), `ZoekAsync` (PN-code,
+  serienummer, of type + serienummer), `KoppelAsync`, `OntkoppelAsync`, `BijStatusAsync`.
+- **Historie:** `BijStatusAsync(activiteitId, titel, status, door)` schrijft bij een Klaar-status per gekoppeld
+  exemplaar één regel "Kaartje #n opgelost: titel" (`VoegHistorieToeAsync`; uitkomst geslaagd bij Opgelost, mislukt bij
+  Wordt niet opgelost, neutraal bij Geannuleerd). `GemeldStatus` voorkomt een tweede regel voor dezelfde status; gaat
+  het kaartje weer open, dan wordt hij leeg. Aangeroepen na elke statuswijziging: `MenuStatus`, slepen
+  (`VerplaatsAsync`), het paneel (`StatusGewijzigd`), de API, en bij het koppelen van een kaartje dat al klaar is.
+  **Een kaartje dat verwijderd wordt geeft geen historieregel** (de koppeling verdwijnt mee).
+- Activity board (`ActivityBoard.razor`): regel **Producten** in het paneel onder Extern (labels met link naar het
+  exemplaar en ×, zoekveld; één treffer koppelt meteen), label ⚙ op het kaartje. `LaadProducten` loopt mee met
+  `LaadAfbeeldingen`.
+- Producten: `Components/ProductKaartjes.razor` bovenaan `ProductTodoTab`: lijst (status, #nummer en titel als link
+  naar `activityboard/{board}?kaart={id}`, board, ✕ = ontkoppelen), "ook wat klaar is", **+ Kaartje** (titel + board;
+  het laatst gekozen board in `mdeOpslag` `prod-kaart-board`; het kaartje komt in Voorstel) en **Bestaand koppelen…**
+  (`ZoekActiviteitenAsync`). Alleen kaartjes op boards die de gebruiker mag zien (`ActToegang`). `Producten.razor`
+  telt de open kaartjes op bij `_todoOpen` (stipje in de lijst en "Todo (n)").
+- Niet gedaan: kaartjes van onderdelen meetonen bij het product waar ze in zitten (de gewone TODO's doen dat wel), het
+  Todo-overzicht over alle producten, en koppelen via de API.
+- Met `ActivityBoard:Geheugen` staan de koppelingen in het geheugen en komt er **geen** historie (de kaartjes bestaan
+  dan niet in de database). Getest in die modus: kaartje gemaakt vanaf exemplaar 93 van MPR-1-Firstbatch, "Todo (1)",
+  label en regel Producten op het kaartje, tweede exemplaar erbij gezocht, status Opgelost: bij het exemplaar 0 open,
+  1 klaar. **Niet getest:** alles tegen de echte tabel (bestaat nog niet), dus ook de historieregel niet.
+
 ## Kalender met weeknummers voor alle datumvelden (14-12-2026, punt van Marc de Kock; weeknummers wens Peter)
 
 `wwwroot/kalender.js` (`window.mdeKalender`, scripttag in `App.razor`), opmaak `.mde-kalender` / `.mk-*` in app.css.

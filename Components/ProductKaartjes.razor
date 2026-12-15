@@ -1,0 +1,215 @@
+@inject ActProducten Prod
+@inject IActivityBoardRepository RepoRuw
+@inject ActivityBoardLive Live
+@inject HuidigeGebruiker Ik
+@inject IJSRuntime JS
+
+@* Producten ▸ exemplaar ▸ tab Todo, bovenaan: de kaartjes van het Activity board die aan dit exemplaar hangen (punt van
+   Kees, 15-12-2026). Het kaartje is de plek waar het punt wordt bijgehouden; hier staat het met zijn status en een
+   link, en het telt als open punt zolang het niet klaar is. Vanaf hier kun je een nieuw kaartje maken (board kiezen,
+   het laatst gekozen board wordt in de browser onthouden) of een bestaand kaartje koppelen. Wordt een kaartje klaar,
+   dan komt dat in de historie van het exemplaar (Services/ActProducten.BijStatusAsync). *@
+
+@if (_aanwezig is null) { }
+else if (_aanwezig == false)
+{
+    <p class="kiezer-info">Kaartjes van het Activity board koppelen kan na het uitvoeren van <code>ActivityBoard_Producten_MariaDB.sql</code>.</p>
+}
+else
+{
+    <div class="pk-blok">
+        <div class="pk-kop">
+            <b>Kaartjes op het Activity board</b>
+            <span class="klein-grijs">@Open.Count open@(_kaartjes.Count > Open.Count ? $", {_kaartjes.Count - Open.Count} klaar" : "")</span>
+            <span style="flex:1"></span>
+            @if (_kaartjes.Count > Open.Count)
+            {
+                <label class="vink"><input type="checkbox" checked="@_ookKlaar" @onchange="e => _ookKlaar = e.Value is true" /> ook wat klaar is</label>
+            }
+            <button class="klein" title="Een nieuw kaartje maken op een board, meteen gekoppeld aan dit exemplaar" @onclick="@(() => Wissel("nieuw"))">+ Kaartje</button>
+            <button class="klein" title="Een kaartje dat al bestaat aan dit exemplaar koppelen" @onclick="@(() => Wissel("koppel"))">Bestaand koppelen…</button>
+        </div>
+
+        @if (_stand == "nieuw")
+        {
+            <div class="pk-invoer">
+                <input class="pk-titel" maxlength="300" placeholder="Titel van het kaartje" value="@_titel"
+                       @oninput="e => _titel = (string?)e.Value ?? string.Empty" @onkeydown="TitelToets" />
+                <select value="@(_boardId?.ToString() ?? "")" @onchange="e => _boardId = int.TryParse((string?)e.Value, out var b) ? b : null" title="Het board waar het kaartje op komt">
+                    <option value="">— kies een board —</option>
+                    @foreach (var b in _boards)
+                    {
+                        <option value="@b.BoardId">@b.Titel</option>
+                    }
+                </select>
+                <button class="primair" disabled="@(_bezig || _titel.Trim().Length == 0 || _boardId is null)" @onclick="Maak">Maken</button>
+            </div>
+        }
+        else if (_stand == "koppel")
+        {
+            <div class="pk-invoer">
+                <input class="pk-titel" placeholder="Zoek een kaartje: nummer (#412) of een deel van de titel; Enter zoekt" value="@_zoek"
+                       @onchange="e => Zoek((string?)e.Value)" />
+            </div>
+            @if (_treffers is { } tr)
+            {
+                <div class="pk-treffers">
+                    @if (tr.Count == 0) { <span class="klein-grijs">Geen kaartje gevonden.</span> }
+                    @foreach (var d in tr)
+                    {
+                        var doel = d;
+                        <button class="klein" title="@("Koppelen · " + doel.Board)" @onclick="() => Koppel(doel)">+ #@doel.Id @doel.Titel <span class="klein-grijs">· @doel.Board</span></button>
+                    }
+                </div>
+            }
+        }
+        @if (_fout is not null) { <p class="todo-fout">@_fout</p> }
+
+        @if (Getoond.Count > 0)
+        {
+            <table class="kiezer-tabel todo-tabel pk-tabel">
+                <tbody>
+                    @foreach (var k in Getoond)
+                    {
+                        var kaart = k;
+                        <tr @key="kaart.ActiviteitId" class="@(kaart.Open ? "" : "todo-gereed")">
+                            <td style="width:8.5rem"><span class="pk-status @(kaart.Open ? "" : "klaar")">@ActStatus.Naam(kaart.Status)</span></td>
+                            <td>
+                                <a href="@kaart.Adres" target="_blank" rel="noopener" title="Het kaartje openen op het board (nieuw tabblad)"><b>#@kaart.ActiviteitId</b> @kaart.Titel</a>
+                            </td>
+                            <td class="klein-grijs">@_boardNaam.GetValueOrDefault(kaart.BoardId, "")</td>
+                            <td style="width:4rem">
+                                <button class="klein" title="De koppeling met dit exemplaar weghalen; het kaartje zelf blijft staan" @onclick="() => Ontkoppel(kaart)">✕</button>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+        else if (_stand.Length == 0)
+        {
+            <p class="klein-grijs pk-leeg">@(_kaartjes.Count == 0 ? "Geen kaartjes gekoppeld." : "Geen open kaartjes.")</p>
+        }
+    </div>
+}
+
+@code {
+    [Parameter] public int ProductId { get; set; }
+    /// <summary>Er is een kaartje gekoppeld, gemaakt of ontkoppeld: de tellers bijwerken.</summary>
+    [Parameter] public EventCallback OpGewijzigd { get; set; }
+
+    private IActivityBoardRepository? _repo;
+    private IActivityBoardRepository Repo => _repo ??= ActToegang.Voor(RepoRuw, () => Ik.WerknemerId);
+
+    private bool? _aanwezig;
+    private int _geladenVoor;
+    private List<ProductKaartje> _kaartjes = new();
+    private List<ActBoardRegel> _boards = new();
+    private Dictionary<int, string> _boardNaam = new();
+    private bool _ookKlaar, _bezig;
+    private string _stand = "", _titel = "", _zoek = "";
+    private int? _boardId;
+    private List<ActKoppelDoel>? _treffers;
+    private string? _fout;
+    private readonly Guid _sleutel = Guid.NewGuid();
+
+    private List<ProductKaartje> Open => _kaartjes.Where(k => k.Open).ToList();
+    private List<ProductKaartje> Getoond => _ookKlaar ? _kaartjes : Open;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_geladenVoor == ProductId) return;
+        _geladenVoor = ProductId;
+        _stand = ""; _titel = ""; _zoek = ""; _treffers = null; _fout = null;
+        await Laad();
+    }
+
+    private async Task Laad()
+    {
+        try
+        {
+            _aanwezig = await Prod.AanwezigAsync();
+            if (_aanwezig != true) return;
+            // alleen kaartjes op boards die deze gebruiker mag zien (een persoonlijk board van een ander niet)
+            _boards = (await Repo.GetBoardsAsync()).OrderBy(b => b.Titel, StringComparer.CurrentCultureIgnoreCase).ToList();
+            _boardNaam = _boards.ToDictionary(b => b.BoardId, b => b.Titel);
+            _kaartjes = (await Prod.VanProductAsync(ProductId)).Where(k => _boardNaam.ContainsKey(k.BoardId)).ToList();
+        }
+        catch (Exception ex) { _fout = "De kaartjes ophalen lukte niet: " + ex.Message; }
+    }
+
+    private async Task Wissel(string stand)
+    {
+        _stand = _stand == stand ? "" : stand;
+        _fout = null; _treffers = null;
+        if (_stand == "nieuw" && _boardId is null)
+        {
+            try { if (int.TryParse(await JS.InvokeAsync<string?>("mdeOpslag.lees", "prod-kaart-board"), out var b) && _boardNaam.ContainsKey(b)) _boardId = b; } catch { }
+        }
+    }
+
+    private async Task Maak()
+    {
+        var titel = _titel.Trim();
+        if (_bezig || titel.Length == 0 || _boardId is not int board) return;
+        _bezig = true; _fout = null;
+        try
+        {
+            var a = new Activiteit
+            {
+                Titel = titel, Status = ActStatus.Backlog, GemaaktOp = DateTime.Now, GemaaktDoor = Ik.WerknemerId,
+                Opmaak = await Repo.OpmaakAanwezigAsync(), Volgorde = int.MaxValue / 2,      // onderaan zijn vak
+            };
+            var id = await Repo.NieuweActiviteitAsync(board, a, Ik.WerknemerId);
+            await Prod.KoppelAsync(id, ProductId, Ik.WerknemerId, titel, a.Status, board);
+            Live.Meld(board, _sleutel, Ik.Naam);
+            try { await JS.InvokeVoidAsync("mdeOpslag.schrijf", "prod-kaart-board", board.ToString()); } catch { }
+            _titel = ""; _stand = "";
+            await Laad();
+            await OpGewijzigd.InvokeAsync();
+        }
+        catch (Exception ex) { _fout = "Het kaartje maken lukte niet: " + ex.Message; }
+        finally { _bezig = false; }
+    }
+
+    private async Task TitelToets(KeyboardEventArgs e) { if (e.Key == "Enter") await Maak(); }
+
+    private async Task Zoek(string? tekst)
+    {
+        _zoek = (tekst ?? "").Trim(); _fout = null;
+        if (_zoek.Length == 0) { _treffers = null; return; }
+        try
+        {
+            var al = _kaartjes.Select(k => k.ActiviteitId).ToHashSet();
+            _treffers = (await Repo.ZoekActiviteitenAsync(_zoek.TrimStart('#'), 12)).Where(d => !al.Contains(d.Id)).ToList();
+        }
+        catch (Exception ex) { _fout = "Zoeken lukte niet: " + ex.Message; }
+    }
+
+    private async Task Koppel(ActKoppelDoel d)
+    {
+        try
+        {
+            await Prod.KoppelAsync(d.Id, ProductId, Ik.WerknemerId, d.Titel, d.Status, d.BoardId);
+            // staat het kaartje al op klaar, dan hoort dat ook in de historie van dit exemplaar
+            await Prod.BijStatusAsync(d.Id, d.Titel, d.Status, Ik.WerknemerId);
+            Live.Meld(d.BoardId, _sleutel, Ik.Naam);
+            _stand = ""; _treffers = null; _zoek = "";
+            await Laad();
+            await OpGewijzigd.InvokeAsync();
+        }
+        catch (Exception ex) { _fout = "Koppelen lukte niet: " + ex.Message; }
+    }
+
+    private async Task Ontkoppel(ProductKaartje k)
+    {
+        try
+        {
+            await Prod.OntkoppelAsync(k.ActiviteitId, ProductId);
+            Live.Meld(k.BoardId, _sleutel, Ik.Naam);
+            await Laad();
+            await OpGewijzigd.InvokeAsync();
+        }
+        catch (Exception ex) { _fout = "Ontkoppelen lukte niet: " + ex.Message; }
+    }
+}

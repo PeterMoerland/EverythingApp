@@ -10,6 +10,7 @@
 @inject IArtikelRepository Artikelen
 @inject IOpbouwRepository Opbouw
 @inject IProductTodoRepository Todos
+@inject ActProducten ActProd
 @inject HuidigeGebruiker Ik
 @inject IJSRuntime JS
 @inject IConfiguration Config
@@ -20,7 +21,8 @@
 
 <div class="page">
     <header class="topbar">
-        <h1>@Titel</h1>
+        @* het ID van het exemplaar achter de titel, altijd in beeld (wens Peter 15-12-2026): de code van het label (PN + zes cijfers) *@
+        <h1>@Titel@if (_product is not null) { <span class="prod-pn" title="Het ID van dit exemplaar: de code op het label, ook te typen of te scannen in het zoekveld">(@LabelService.CodeVoor(_product.Id))</span> }</h1>
         <span class="weeklabel">
             @if (_naam is not null)
             {
@@ -3671,6 +3673,9 @@
         if (_naamId is null) { _todoOpen = new(); _geblokkeerd = new(); return; }
         try { _todoOpen = await Todos.OpenPerExemplaarAsync(_naamId.Value); }
         catch { _todoOpen = new(); }
+        // gekoppelde kaartjes van het Activity board die nog niet klaar zijn tellen mee als open punt (punt van Kees 15-12-2026)
+        try { foreach (var (id, n) in await ActProd.OpenPerExemplaarAsync(_naamId.Value)) _todoOpen[id] = _todoOpen.GetValueOrDefault(id) + n; }
+        catch { }
         try { _geblokkeerd = await Opbouw.GeblokkeerdeExemplarenAsync(_naamId.Value); }
         catch { _geblokkeerd = new(); }
     }

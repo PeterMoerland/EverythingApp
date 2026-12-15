@@ -3,6 +3,7 @@
 @using EverythingApp.Models
 @implements IAsyncDisposable
 @inject IActivityBoardRepository RepoRuw
+@inject ActProducten Prod
 @inject IProjectRepository Projecten
 @inject IRelatieRepository Relaties
 @inject IUrenRepository Uren
@@ -447,6 +448,7 @@ else
                                            van de activiteit: dat is ook het nummer waarmee de API een kaart aanwijst. Het staat ín de rij
                                            chips: past het niet meer op de laatste regel, dan komt het eronder, zonder de chips smaller te maken. *@
                                         <div class="ab-kmeta">
+                                            @if (_prod.TryGetValue(a.Id, out var pl) && pl.Count > 0) { <span class="ab-chip ab-extern" title="@("Gekoppeld aan " + string.Join(", ", pl.Select(x => x.Tekst)))">⚙ @(pl.Count == 1 ? pl[0].Tekst : pl.Count + " producten")</span> }
                                             @if (a.Extern.Length > 0) { <span class="ab-chip ab-extern" title="@("Extern toegewezen: " + a.Extern + " pakt dit op")">🏢 @a.Extern</span> }
                                             @if (a.BenodigdeUren is decimal bu) { <span class="ab-chip ab-tijd" title="Benodigde tijd">⏱ @ActTijd.Tekst(bu)</span> }
                                             @if (a.Geblokkeerd) { <span class="ab-chip ab-wacht" title="@WachtTip(a)">⛔ wacht</span> }
@@ -589,6 +591,47 @@ else
                 else
                 {
                     <div class="ab-ro ab-muted">Kan na het uitvoeren van <code>ActivityBoard_Extern_MariaDB.sql</code>.</div>
+                }
+
+                @* Producten (punt van Kees, 15-12-2026): de exemplaren (een robot, een print) waar dit kaartje over gaat. Bij het
+                   exemplaar staat het kaartje dan tussen de TODO's; wordt het kaartje klaar, dan komt dat in de historie daar. *@
+                @if (o.Id != 0)
+                {
+                    <div class="ab-lab" title="De exemplaren waar dit kaartje over gaat. Bij het exemplaar staat het kaartje tussen de TODO's; is het kaartje klaar, dan komt dat in de historie van het exemplaar.">Producten</div>
+                    @if (_metProd)
+                    {
+                        <div class="ab-kiezer">
+                            @foreach (var pr in _prod.GetValueOrDefault(o.Id) ?? new())
+                            {
+                                var product = pr;
+                                <span class="ab-kies aan ab-k-gray ab-persoon">
+                                    <a href="@product.Adres" target="_blank" rel="noopener" title="@("Dit exemplaar openen in een nieuw tabblad (" + product.Code + ")")">⚙ @product.Tekst</a>
+                                    <button type="button" class="ab-x" title="@("Haal " + product.Tekst + " eraf")" aria-label="@(product.Tekst + " eraf halen")"
+                                            @onclick="() => ProductEraf(o, product)">×</button>
+                                </span>
+                            }
+                            <input type="text" class="ab-prodzoek" @key="ProdZoekSleutel" autocomplete="off" placeholder="+ serienummer, PN… of type"
+                                   title="Zoek een exemplaar: het serienummer (93), de code van het label (PN000988) of het type met serienummer (MPR-1 93). Enter zoekt."
+                                   @onchange="e => ZoekProduct((string?)e.Value)" />
+                        </div>
+                        @if (_prodTreffers is { } treffers)
+                        {
+                            <div class="ab-lab"></div>
+                            <div class="ab-kiezer ab-prodtreffers">
+                                @if (treffers.Count == 0) { <span class="ab-muted">Geen exemplaar gevonden.</span> }
+                                @foreach (var t in treffers)
+                                {
+                                    var treffer = t;
+                                    <button type="button" class="ab-kies" title="@("Koppelen (" + treffer.Code + ")")" @onclick="() => ProductErbij(o, treffer)">+ @treffer.Tekst</button>
+                                }
+                                <button type="button" class="ab-kies" title="De zoekresultaten sluiten" @onclick="() => _prodTreffers = null">×</button>
+                            </div>
+                        }
+                    }
+                    else
+                    {
+                        <div class="ab-ro ab-muted">Kan na het uitvoeren van <code>ActivityBoard_Producten_MariaDB.sql</code>.</div>
+                    }
                 }
 
                 @* Aangemaakt: wie (de initiator, punt van Gerard 19-11-2026: daar kan de uitvoerder met vragen terecht) en wanneer,
@@ -1272,6 +1315,66 @@ else
         catch { /* zonder afbeeldingen werkt het board gewoon */ }
         _afb = uit;
         if (_afbOpen is { } open) _afbOpen = uit.GetValueOrDefault(open.ActiviteitId)?.FirstOrDefault(x => x.Id == open.Id);
+        await LaadProducten();
+    }
+
+    // ---- gekoppelde exemplaren (punt van Kees, 15-12-2026; Services/ActProducten) ----
+    private Dictionary<int, List<ActProduct>> _prod = new();
+    private bool _metProd;                                  // ActivityBoard_Producten_MariaDB.sql uitgevoerd
+    private List<ActProduct>? _prodTreffers;                // zoekresultaten in het paneel; null = niet gezocht
+    private int _prodZoekVersie;
+    private string ProdZoekSleutel => $"prodzoek-{_prodZoekVersie}-{_open?.Id}";
+
+    private async Task LaadProducten()
+    {
+        try
+        {
+            _metProd = await Prod.AanwezigAsync();
+            _prod = _metProd && _data is not null ? await Prod.PerBoardAsync(_data.Board.Id) : new();
+        }
+        catch { _prod = new(); }      // zonder de koppeling werkt het board gewoon
+    }
+
+    private async Task ZoekProduct(string? tekst)
+    {
+        tekst = (tekst ?? "").Trim();
+        if (tekst.Length == 0 || _open is not { } o) { _prodTreffers = null; return; }
+        try
+        {
+            var al = (_prod.GetValueOrDefault(o.Id) ?? new()).Select(p => p.ProductId).ToHashSet();
+            _prodTreffers = (await Prod.ZoekAsync(tekst)).Where(p => !al.Contains(p.ProductId)).ToList();
+            // precies één treffer: meteen koppelen (een gescande of getypte code)
+            if (_prodTreffers.Count == 1) await ProductErbij(o, _prodTreffers[0]);
+        }
+        catch (Exception ex) { Toon("Zoeken lukte niet: " + ex.Message, fout: true); }
+    }
+
+    private async Task ProductErbij(Activiteit o, ActProduct p)
+    {
+        if (o.Id == 0 || _data is null) return;
+        try
+        {
+            await Prod.KoppelAsync(o.Id, p.ProductId, Ik.WerknemerId, o.Titel, o.Status, _data.Board.Id);
+            await LaadProducten();
+            _prodTreffers = null; _prodZoekVersie++;
+            // staat het kaartje al op klaar, dan hoort dat ook in de historie van dit exemplaar
+            await MeldProducten(o);
+        }
+        catch (Exception ex) { Toon("Koppelen lukte niet: " + ex.Message, fout: true); }
+    }
+
+    private async Task ProductEraf(Activiteit o, ActProduct p)
+    {
+        try { await Prod.OntkoppelAsync(o.Id, p.ProductId); await LaadProducten(); }
+        catch (Exception ex) { Toon("Ontkoppelen lukte niet: " + ex.Message, fout: true); }
+    }
+
+    /// <summary>Na een statuswijziging: is het kaartje klaar, dan een regel in de historie van de gekoppelde exemplaren.</summary>
+    private async Task MeldProducten(Activiteit a)
+    {
+        if (!_metProd || a.Id == 0 || !_prod.ContainsKey(a.Id)) return;
+        try { await Prod.BijStatusAsync(a.Id, a.Titel, a.Status, Ik.WerknemerId); }
+        catch (Exception ex) { Toon("De status is bewaard, maar de historie van het product bijwerken lukte niet: " + ex.Message, fout: true); }
     }
 
     /// <summary>De afbeeldingen van een activiteit: van één veld, of allemaal in de volgorde van de velden.</summary>
@@ -2182,6 +2285,7 @@ else
         if (!ActStatus.IsGeldig(status) || status == a.Status) return;
         ZetStatus(a, status);
         if (!await Bewaar(() => Repo.ZetStatusAsync(a.Id, a.Status, a.GeslotenOp, Ik.WerknemerId))) return;   // mislukt: Bewaar laadt het board opnieuw
+        await MeldProducten(a);
         NaarPaneel(a);
         Toon($"\"{a.Titel}\": status {ActStatus.Naam(status)}");
     }
@@ -2662,7 +2766,9 @@ else
         StateHasChanged();
 
         var ids = lijst.Select(x => x.Id).ToList();
-        if (await Bewaar(() => Repo.VerplaatsAsync(a.Id, a.Status, a.GeslotenOp, a.Problemen, ids, Ik.WerknemerId)) && meldingen.Count > 0)
+        var verplaatst = await Bewaar(() => Repo.VerplaatsAsync(a.Id, a.Status, a.GeslotenOp, a.Problemen, ids, Ik.WerknemerId));
+        if (verplaatst) await MeldProducten(a);
+        if (verplaatst && meldingen.Count > 0)
             Toon($"\"{a.Titel}\": {string.Join(" · ", meldingen)}");
         StateHasChanged();
     }
@@ -2868,7 +2974,7 @@ else
         if (!ActStatus.IsGeldig(st) || st == o.Status) return;
         ZetStatus(o, st);
         if (o.Id == 0) return;
-        if (await Bewaar(() => Repo.ZetStatusAsync(o.Id, o.Status, o.GeslotenOp, Ik.WerknemerId))) SchrijfTerug(o);
+        if (await Bewaar(() => Repo.ZetStatusAsync(o.Id, o.Status, o.GeslotenOp, Ik.WerknemerId))) { SchrijfTerug(o); await MeldProducten(o); }
     }
 
     private async Task PrioKlik(int waarde)

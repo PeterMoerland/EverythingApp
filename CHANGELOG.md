@@ -5,6 +5,12 @@ app staat hij meestal dezelfde of de volgende werkdag. Ideeën of fouten? Gebrui
 
 Opbouw van een regel: `- **Onderdeel** — Nieuw/Verbeterd/Opgelost: wat er veranderd is (verzoek van …)`.
 
+## 15-12-2026
+
+- **Activity board en Producten** — Nieuw: een kaartje koppelen aan een of meer exemplaren (een robot, een print). Op het kaartje staat de regel Producten; bij het exemplaar staat het kaartje bovenaan het tabblad Todo en telt het mee als open punt zolang het niet klaar is. Vanaf het exemplaar maak je met "+ Kaartje" direct een gekoppeld kaartje op een board naar keuze, of koppel je een bestaand kaartje. Is het kaartje klaar, dan komt dat vanzelf in de historie van het exemplaar (verzoek van Kees).
+- **JLC3DP orders** — Nieuw: knop "JLC3DP.com" bovenaan, die de website van JLC3DP in een nieuw tabblad opent (verzoek van Peter).
+- **Producten** — Nieuw: achter de naam en het serienummer van een exemplaar staat nu altijd het ID (bijvoorbeeld PN000123), dezelfde code als op het label (verzoek van Peter).
+
 ## 14-12-2026
 
 - **See Electrical** — Verbeterd: het overzicht van de componenten en de stuklijst komt nu alleen uit de schema's; wat alleen op een kastblad (paneelbouw) staat telt niet meer mee, zodat onderdelen niet dubbel geteld worden. Met het vinkje "Kastbladen meetellen" komen ze er weer bij (verzoek van Menno).
