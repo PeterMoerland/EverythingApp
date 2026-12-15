@@ -31,7 +31,8 @@
                         <button class="klein" title="Zoekvelden wissen" disabled="@(_klant.Length == 0 && _project.Length == 0)" @onclick="@(() => Zoek("", ""))">✕</button>
                     </div>
                     <div class="zoekregel">
-                        <input data-zoeklijst placeholder="Project of nummer…" value="@_project" @onchange="e => Zoek(_klant, (string?)e.Value)" />
+                        <input data-zoeklijst placeholder="Project, nummer of werkorder (224042-06)…" value="@_project" @onchange="e => Zoek(_klant, (string?)e.Value)"
+                               title="Een projectnummer of een deel van de omschrijving; een werkordernummer als 224042-06 kiest het project en meteen die werkorder" />
                     </div>
                 </div>
                 <div class="wn-namen">
@@ -45,6 +46,24 @@
                     }
                     @if (_projecten.Count >= MaxProjecten) { <div class="kiezer-info">De eerste @MaxProjecten; zoek om minder te zien.</div> }
                 </div>
+
+                @* de werkorders van het gekozen project: één of meer aanklikken om de lijst rechts te beperken (wens Peter 15-12-2026) *@
+                @if (_gekozen is not null && !_bezig && _fout is null)
+                {
+                    <h3 class="wn-kop">Werkorders <small>@(_werkorders.Count == 0 ? "(alle)" : $"({_werkorders.Count} gekozen)")</small></h3>
+                    <div class="wn-namen kort bo-werkorders">
+                        <button class="wn-naam @(_werkorders.Count == 0 ? "actief" : "")" title="Alle werkorders van dit project" @onclick="() => _werkorders.Clear()">Alle werkorders</button>
+                        @foreach (var w in WerkorderLijst())
+                        {
+                            var nr = w.Nummer;
+                            <button class="wn-naam hangend bo-wo @(_werkorders.Contains(nr) ? "actief" : "") @(w.Aantal == 0 ? "bo-leeg" : "") @(w.Gesloten ? "vervallen" : "")" @key="nr"
+                                    title="@(w.Nummer + " " + w.Omschrijving + (w.Aantal == 0 ? " — geen regels" : $" — {w.Aantal} regel(s)") + "; klik om te kiezen, klik nog eens om hem weer uit te zetten")"
+                                    @onclick="() => Wissel(_werkorders, nr)">
+                                <span class="nummer">@w.Nummer</span>@w.Omschrijving <small>@(w.Aantal > 0 ? $"({w.Aantal})" : "")</small>
+                            </button>
+                        }
+                    </div>
+                }
             </aside>
 
             <section class="wn-detail">
@@ -65,18 +84,6 @@
                         <input class="see-zoek" placeholder="Zoeken in artikel, omschrijving, PO…" value="@_zoek" @oninput="e => _zoek = (string?)e.Value ?? string.Empty" />
                         <button class="klein" title="De lijst zoals hij nu staat als CSV-bestand voor Excel" disabled="@(lijst.Count == 0)" @onclick="NaarCsv">⭳ CSV</button>
                     </div>
-                    @if (Werkorders().Count > 1)
-                    {
-                        <div class="see-codes bo-keuze">
-                            <span class="uitleg">Werkorder:</span>
-                            <button class="@(_werkorders.Count == 0 ? "klein actief" : "klein")" @onclick="() => _werkorders.Clear()">Alle</button>
-                            @foreach (var w in Werkorders())
-                            {
-                                var naam = w.Naam;
-                                <button class="@(_werkorders.Contains(naam) ? "klein actief" : "klein")" @onclick="() => Wissel(_werkorders, naam)">@naam (@w.Aantal)</button>
-                            }
-                        </div>
-                    }
                     @if (Leveranciers().Count > 1)
                     {
                         <div class="see-codes bo-keuze">
@@ -101,25 +108,26 @@
                     }
                     else
                     {
-                        <table class="kiezer-tabel pr-open">
+                        @* PO, status, werkorder en leverdatum op één regel met een vaste breedte; de omschrijving krijgt de rest (wens Peter 15-12-2026) *@
+                        <table class="kiezer-tabel pr-open bo-tabel">
                             <thead>
-                                <tr><th>PO</th><th>Status</th><th>Leverancier</th><th>Werkorder</th><th>Artikel</th><th>Omschrijving</th>
-                                    <th class="num">Besteld</th><th class="num">Geleverd</th><th class="num">Open</th><th>Leverdatum</th></tr>
+                                <tr><th class="bo-vast">PO</th><th class="bo-vast">Status</th><th>Leverancier</th><th class="bo-vast">Werkorder</th><th>Artikel</th><th>Omschrijving</th>
+                                    <th class="num">Besteld</th><th class="num">Geleverd</th><th class="num">Open</th><th class="bo-vast">Leverdatum</th></tr>
                             </thead>
                             <tbody>
                                 @foreach (var o in lijst.Take(MaxRegels))
                                 {
                                     <tr>
-                                        <td><a href="@($"bestellingen?order={o.OrderId}")" title="@(o.Besteldatum is DateTime bd ? $"Besteld op {bd:dd-MM-yyyy}" : "Bestelling openen")">PO-@o.OrderId</a></td>
-                                        <td>@o.Status</td>
+                                        <td class="bo-vast"><a href="@($"bestellingen?order={o.OrderId}")" title="@(o.Besteldatum is DateTime bd ? $"Besteld op {bd:dd-MM-yyyy}" : "Bestelling openen")">PO-@o.OrderId</a></td>
+                                        <td class="bo-vast">@o.Status</td>
                                         <td>@o.Leverancier</td>
-                                        <td>@o.Werkorder</td>
+                                        <td class="bo-vast">@o.Werkorder</td>
                                         <td>@o.Partnummer</td>
                                         <td>@o.Omschrijving</td>
                                         <td class="num">@o.Besteld.ToString("0.##")</td>
                                         <td class="num">@o.Geleverd.ToString("0.##")</td>
                                         <td class="num">@if (o.Open > 0) { <b>@o.Open.ToString("0.##")</b> }</td>
-                                        <td class="@(IsOpen(o) && o.TeLaat ? "fout-tekst" : "")" title="@(IsOpen(o) && o.TeLaat ? "De afgesproken datum is voorbij" : "")">
+                                        <td class="bo-vast @(IsOpen(o) && o.TeLaat ? "fout-tekst" : "")" title="@(IsOpen(o) && o.TeLaat ? "De afgesproken datum is voorbij" : "")">
                                             @(o.Leverdatum is DateTime ld ? ld.ToString("dd-MM-yyyy") : o.Asap ? "zo snel mogelijk" : "")
                                         </td>
                                     </tr>
@@ -177,13 +185,24 @@
     private async Task Zoek(string? klant, string? project)
     {
         _klant = (klant ?? "").Trim(); _project = (project ?? "").Trim(); _zoekFout = null;
-        try { _projecten = await Projecten.ZoekProjectenAsync(_klant, _project, null, 0, MaxProjecten); }
+        // een werkordernummer (224042-06, ook 224042-6): het project zoeken en die werkorder meteen kiezen (wens Peter 15-12-2026)
+        var wo = System.Text.RegularExpressions.Regex.Match(_project, @"^(\d{3,})\s*-\s*(\d{1,3})$");
+        try { _projecten = await Projecten.ZoekProjectenAsync(_klant, wo.Success ? wo.Groups[1].Value : _project, null, 0, MaxProjecten); }
         catch (Exception ex) { _projecten = new(); _zoekFout = "Zoeken lukte niet: " + ex.Message; }
+        if (!wo.Success) return;
+        var gevonden = _projecten.FirstOrDefault(p => p.Nummer?.ToString() == wo.Groups[1].Value);
+        if (gevonden is null) { _zoekFout = $"Project {wo.Groups[1].Value} is niet gevonden."; return; }
+        if (_gekozen?.Id != gevonden.Id) await Kies(gevonden);
+        var nummer = $"{wo.Groups[1].Value}-{int.Parse(wo.Groups[2].Value):00}";
+        _werkorders.Clear();
+        if (_projectWerkorders.Any(w => w.Nummer.Equals(nummer, StringComparison.OrdinalIgnoreCase)) || _regels.Any(r => r.Werkorder.Equals(nummer, StringComparison.OrdinalIgnoreCase)))
+            _werkorders.Add(nummer);
+        else _zoekFout = $"Werkorder {nummer} bestaat niet bij dit project; alle werkorders staan aan.";
     }
 
     private async Task Kies(ProjectRegel p)
     {
-        _gekozen = p; _regels = new(); _open = new(); _fout = null; _zoek = "";
+        _gekozen = p; _regels = new(); _open = new(); _fout = null; _zoek = ""; _projectWerkorders = new();
         _werkorders.Clear(); _leveranciers.Clear();
         _bezig = true; StateHasChanged();
         try
@@ -191,6 +210,7 @@
             _regels = await Repo.BesteldVoorProjectAsync(p.Id);
             // openstaand = dezelfde regel als Ontvangst en Projecten ▸ Open bestellingen: de bestelling ligt bij de leverancier
             _open = (await Repo.OpenVoorProjectAsync(p.Id)).Select(Sleutel).ToHashSet();
+            try { _projectWerkorders = await Projecten.GetWerkordersAsync(p.Id); } catch { _projectWerkorders = new(); }
         }
         catch (Exception ex) { _fout = "De bestellingen ophalen lukte niet: " + ex.Message; }
         finally { _bezig = false; }
@@ -204,8 +224,21 @@
     /// <summary>De regels van de gekozen soort (besteld of openstaand), nog zonder de keuze van werkorder en leverancier.</summary>
     private IEnumerable<ProjectOpenRegel> Soort() => _alleenOpen ? _regels.Where(IsOpen) : _regels;
 
-    private List<(string Naam, int Aantal)> Werkorders()
-        => Soort().GroupBy(r => r.Werkorder, StringComparer.OrdinalIgnoreCase).OrderBy(g => g.Key, StringComparer.OrdinalIgnoreCase).Select(g => (g.Key, g.Count())).ToList();
+    /// <summary>De werkorders van het project (nummer als "226085-01"), voor de lijst links.</summary>
+    private List<WerkorderRegel> _projectWerkorders = new();
+
+    /// <summary>
+    /// De lijst links: alle werkorders van het project met het aantal regels van de gekozen soort; een werkorder die
+    /// alleen in de bestelregels voorkomt (gewist) staat er ook bij.
+    /// </summary>
+    private List<(string Nummer, string Omschrijving, bool Gesloten, int Aantal)> WerkorderLijst()
+    {
+        var aantal = Soort().GroupBy(r => r.Werkorder, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.Count(), StringComparer.OrdinalIgnoreCase);
+        var uit = _projectWerkorders.Select(w => (w.Nummer, w.Omschrijving, w.Gesloten, aantal.GetValueOrDefault(w.Nummer))).ToList();
+        var bekend = _projectWerkorders.Select(w => w.Nummer).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        uit.AddRange(aantal.Where(a => a.Key.Length > 0 && !bekend.Contains(a.Key)).Select(a => (a.Key, "", false, a.Value)));
+        return uit.OrderBy(w => w.Item1, StringComparer.OrdinalIgnoreCase).ToList();
+    }
 
     private List<(string Naam, int Aantal)> Leveranciers()
         => Soort().Where(r => _werkorders.Count == 0 || _werkorders.Contains(r.Werkorder))

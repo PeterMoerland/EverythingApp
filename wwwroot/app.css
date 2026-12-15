@@ -1085,6 +1085,13 @@ html[data-thema="donker"] .gh-venster { background: #1b2a3f; border: 1px solid #
 /* aan deze kop is het venster te verslepen (zie het script in App.razor) */
 .sleepkop { cursor: move; user-select: none; }
 .sleepkop button { cursor: pointer; }
+/* elke pop-up is aan zijn kop te verslepen (App.razor, 15-12-2026); niet op de telefoon en niet bij schermvullende voorbeelden */
+@media (min-width: 700px) {
+    .cmdk-overlay:not(.mobiel-overlay):not(.voorbeeld-laag) .bijlagekop,
+    .cmdk-overlay:not(.mobiel-overlay):not(.voorbeeld-laag) .kiezer-kop { cursor: move; }
+    .cmdk-overlay .bijlagekop :is(button, a, input, select, label), .cmdk-overlay .kiezer-kop :is(button, a, input, select, label) { cursor: pointer; }
+    .cmdk-overlay .bijlagekop input:not([type=checkbox]), .cmdk-overlay .kiezer-kop input:not([type=checkbox]) { cursor: text; }
+}
 .cmdk { background: #fff; border-radius: 8px; width: min(40rem, 90vw); height: fit-content; max-height: 65vh; display: flex; flex-direction: column; overflow: hidden; box-shadow: 0 10px 40px rgba(0,0,0,.3); }
 .cmdk input { border: none; border-bottom: 1px solid #ddd; border-radius: 0; padding: .9rem 1rem; font-size: 1.05em; outline: none; }
 .cmdk-lijst { overflow-y: auto; padding: .4rem; }
@@ -4891,6 +4898,12 @@ html[data-thema="donker"] .pmap-extra { color: #aab4c0; }
 .see-naam { white-space: nowrap; font-weight: 600; }
 .see-sorteer { cursor: pointer; user-select: none; white-space: nowrap; }
 .see-sorteer:hover { text-decoration: underline; }
+/* Besteld / openstaand: PO, status, werkorder en leverdatum op één regel; de omschrijving krijgt wat overblijft */
+.bo-tabel .bo-vast { white-space: nowrap; width: 1%; }
+.bo-werkorders { max-height: 30vh; }
+.bo-werkorders .wn-naam.bo-leeg:not(.actief) { opacity: .55; }
+.bo-werkorders .wn-naam small { color: #777; }
+.bo-werkorders .wn-naam.actief small { color: #dbe6f3; }
 .bo-balk { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin-bottom: .4rem; }
 .bo-balk .see-codes, .bo-keuze { margin-bottom: 0; align-items: center; }
 .bo-keuze { margin-bottom: .35rem; }
@@ -5858,6 +5871,9 @@ html[data-thema="donker"] .volgende-knoppen { border-color: var(--d3); }
 .bm-voorbeeld-kop small { color: #888; }
 .bm-voorbeeld iframe { border: 0; width: 100%; height: 62vh; background: #fff; }
 .bm-klaar { padding: 1rem; }
+a.bm-gmail { display: inline-block; margin: 0 .6rem .8rem 0; padding: 3px 9px; border: 1px solid #c5ccd6; border-radius: 4px; text-decoration: none; color: inherit; background: #fff; font-size: 13px; }
+a.bm-gmail:hover { background: #eef2f7; }
+html[data-thema="donker"] a.bm-gmail { background: #232b36; border-color: #3a4553; }
 @media (max-width: 900px) { .bm-tweeluik { grid-template-columns: 1fr; } }
 html[data-thema="donker"] .bm-voorbeeld, html[data-thema="donker"] .bm-bijlagen { border-color: var(--d3); }
 html[data-thema="donker"] .bm-voorbeeld-kop { background: var(--d2); border-color: var(--d3); }

@@ -7,6 +7,9 @@ Opbouw van een regel: `- **Onderdeel** — Nieuw/Verbeterd/Opgelost: wat er vera
 
 ## 15-12-2026
 
+- **Besteld / openstaand** — Verbeterd: links onder het project staat nu de lijst met werkorders; klik er één of meer aan om de lijst te beperken. PO, status, werkorder en leverdatum staan altijd op één regel (verzoek van Peter).
+- **Pop-ups** — Nieuw: elke pop-up is te verplaatsen door hem aan zijn titelbalk te slepen, bijvoorbeeld om te lezen wat eronder staat. Dubbelklik op de titelbalk zet hem terug in het midden (verzoek van Peter).
+- **Bestellingen** — Nieuw: in het mailvenster van een bestelling kun je een eigen stukje tekst toevoegen (komt boven de tabel), en met "Als concept in Gmail" de mail met bijlagen in je eigen Gmail klaarzetten om daar de hele tekst aan te passen en zelf te versturen (verzoek van Freek).
 - **Uren** — Opgelost: een werkorder die bij Projecten gewist is, stond nog in het zoekvenster voor werkorders (ook bij Recent en Persoonlijk) en was nog te kiezen. Gewiste werkorders staan er niet meer in; uren die er al op geschreven zijn blijven zoals ze waren (melding van Gerard).
 - **Activity board (API en skill voor Claude)** — Nieuw: via de API en de skill kun je een kaartje nu ook extern toewijzen (`extern`) en aan exemplaren koppelen (`producten`). Haal de nieuwe skill op bij Tools ▸ Activity board API (verzoek van Peter, voor Gerard).
 - **Projecten** — Verbeterd: in de lijst met werkorders loopt een lange omschrijving nu door onder de tekst in plaats van onder het nummer, zodat alles netjes onder elkaar staat (verzoek van Gerard).

@@ -36,7 +36,9 @@ public static class BestelMail
     /// <param name="logoSrc">Waar het logo vandaan komt: "cid:logo-mde" in de mail, een gewone url in het voorbeeld.</param>
     /// <param name="handtekening">De Gmail-handtekening van de afzender (HTML); komt in plaats van naam, gegevens en logo.
     /// Leeg = de eigen ondertekening met het logo (zonder handtekening wordt het logo niet gebruikt).</param>
-    public static string Html(BestelMailGegevens g, string aanhef, string logoSrc, string? handtekening = null)
+    /// <param name="eigenTekst">Een eigen stukje tekst van de afzender, alleen voor deze mail (punt van Freek 15-12-2026):
+    /// komt onder de openingszin, boven de tabel. Regeleinden blijven; leeg = niets.</param>
+    public static string Html(BestelMailGegevens g, string aanhef, string logoSrc, string? handtekening = null, string? eigenTekst = null)
     {
         var en = g.Engels;
         var aanvraag = IsAanvraag(g);
@@ -58,6 +60,11 @@ public static class BestelMail
              : (en ? $"We would like to order the following items under purchase order <b>PO-{g.OrderId}</b>."
                    : $"Graag bestellen wij onderstaande artikelen bij u onder vermelding van ordernummer <b>PO-{g.OrderId}</b>."))
          .Append("</p>");
+
+        if (!string.IsNullOrWhiteSpace(eigenTekst))
+            h.Append("<p style=\"margin:0 0 14px;\">")
+             .Append(E(eigenTekst.Trim()).Replace("\r\n", "\n").Replace("\n", "<br>"))
+             .Append("</p>");
 
         if (aanvraag)
             h.Append($"<p style=\"margin:0 0 14px;padding:8px 12px;border-left:4px solid #c62828;background:#fdecea;color:#b71c1c;font-weight:700;\">")

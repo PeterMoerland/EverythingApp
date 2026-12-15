@@ -38,7 +38,7 @@
     </script>
     <!-- ?v= verhogen na een stijlwijziging: dwingt browsers de nieuwe CSS op te halen -->
     <link rel="icon" type="image/svg+xml" href="favicon.svg" />
-    <link rel="stylesheet" href="app.css?v=665" />
+    <link rel="stylesheet" href="app.css?v=668" />
     <title>MDE</title>
     <HeadOutlet @rendermode="InteractiveServer" />
 </head>
@@ -355,32 +355,66 @@
             } catch (e) { }
         };
 
-        // Popups verplaatsen aan hun kop, zoals in Access. Werkt voor elk venster
-        // met de klasse 'verplaatsbaar' waarvan de kop 'sleepkop' heeft; geen
-        // koppeling per venster nodig. Knoppen in de kop blijven gewoon knoppen.
+        // Popups verplaatsen aan hun kop, zoals in Access. Sinds 15-12-2026 (wens Peter) voor elke pop-up: elk venster
+        // in een .cmdk-overlay met een kop (.bijlagekop, .kiezer-kop of .sleepkop), zonder iets per venster. Daarnaast
+        // nog steeds elk element met de klasse 'verplaatsbaar' waarvan de kop 'sleepkop' heeft (vensters buiten een
+        // overlay). Slepen alleen aan de kop; knoppen, velden en tabbladen in de kop blijven gewoon werken. Het venster
+        // gaat pas los na een paar pixels bewegen, zodat een klik of dubbelklik niets verplaatst. De kop blijft altijd
+        // in beeld. Dubbelklik op de kop zet het venster terug in het midden. Een venster dat opnieuw opent staat weer
+        // in het midden (er wordt niets onthouden). Niet op de telefoon, niet bij schermvullende voorbeelden.
         (function () {
-            let doel = null, dx = 0, dy = 0;
+            let doel = null, kandidaat = null, dx = 0, dy = 0, sx = 0, sy = 0;
+            const KOP = '.sleepkop, .bijlagekop, .kiezer-kop';
+            const NIET = 'button, a, input, select, textarea, label, [contenteditable], .tabs';
+            function venster(kop) {
+                const eigen = kop.closest('.verplaatsbaar');
+                if (eigen) return eigen;
+                const laag = kop.closest('.cmdk-overlay');
+                if (!laag || laag.matches('.mobiel-overlay, .voorbeeld-laag, [data-niet-verplaatsbaar]')) return null;
+                let v = kop;                                  // het venster = het kind van de overlay waar de kop in zit
+                while (v.parentElement && v.parentElement !== laag) v = v.parentElement;
+                return v.parentElement === laag ? v : null;
+            }
+            function kopVan(e) {
+                if (e.pointerType === 'touch' || e.button > 0 || window.innerWidth < 700) return null;
+                const kop = e.target.closest && e.target.closest(KOP);
+                return kop && !e.target.closest(NIET) ? kop : null;
+            }
             document.addEventListener('pointerdown', function (e) {
-                const kop = e.target.closest('.sleepkop');
-                if (!kop || e.target.closest('button, a, input, select')) return;
-                doel = kop.closest('.verplaatsbaar');
-                if (!doel) return;
-                const r = doel.getBoundingClientRect();
-                // Vanaf de eerste beweging vast op het scherm, los van de centrering
-                doel.style.position = 'fixed';
-                doel.style.left = r.left + 'px';
-                doel.style.top = r.top + 'px';
-                doel.style.margin = '0';
-                dx = e.clientX - r.left;
-                dy = e.clientY - r.top;
-                e.preventDefault();
+                const kop = kopVan(e);
+                kandidaat = kop ? venster(kop) : null;
+                if (!kandidaat) return;
+                const r = kandidaat.getBoundingClientRect();
+                dx = e.clientX - r.left; dy = e.clientY - r.top; sx = e.clientX; sy = e.clientY;
             });
             document.addEventListener('pointermove', function (e) {
+                if (kandidaat && !doel) {
+                    if (Math.abs(e.clientX - sx) + Math.abs(e.clientY - sy) < 4) return;
+                    if (!kandidaat.isConnected) { kandidaat = null; return; }
+                    doel = kandidaat;
+                    const r = doel.getBoundingClientRect();
+                    // vanaf nu vast op het scherm, los van de centrering; de breedte vastzetten, anders krimpt of groeit het venster
+                    doel.style.width = r.width + 'px';
+                    doel.style.position = 'fixed';
+                    doel.style.margin = '0';
+                    doel.setAttribute('data-verplaatst', '');
+                    document.body.style.userSelect = 'none';
+                    const sel = window.getSelection && window.getSelection(); if (sel && sel.removeAllRanges) sel.removeAllRanges();
+                }
                 if (!doel) return;
-                doel.style.left = Math.min(Math.max(0, e.clientX - dx), window.innerWidth - 80) + 'px';
+                const b = doel.offsetWidth;
+                doel.style.left = Math.min(Math.max(120 - b, e.clientX - dx), window.innerWidth - 120) + 'px';
                 doel.style.top = Math.min(Math.max(0, e.clientY - dy), window.innerHeight - 40) + 'px';
             });
-            document.addEventListener('pointerup', function () { doel = null; });
+            function los() { if (doel) document.body.style.userSelect = ''; doel = null; kandidaat = null; }
+            document.addEventListener('pointerup', los);
+            document.addEventListener('pointercancel', los);
+            document.addEventListener('dblclick', function (e) {
+                const kop = kopVan(e), v = kop ? venster(kop) : null;
+                if (!v || !v.hasAttribute('data-verplaatst')) return;
+                ['position', 'left', 'top', 'margin', 'width'].forEach(function (p) { v.style[p] = ''; });
+                v.removeAttribute('data-verplaatst');
+            });
         })();
 
         // Balken van de planning verschuiven: de balk volgt de muis (per dag

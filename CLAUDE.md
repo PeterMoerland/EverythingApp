@@ -4769,6 +4769,39 @@ Commit `9fc03f1`. `Components/Pages/SeeElectrical.razor` (`/tools/see-electrical
   (geen keuze in het venster); de plek blijft geschreven als "=A1 +K1". Wie de kastdelen (wartels, eindsteunen) op de
   lijst wil, voegt ze met de hand toe. Getest in de browser met het proefbestand (upload gescript); niet door Menno.
 
+## Alle pop-ups te verslepen aan hun kop (15-12-2026, wens Peter)
+
+De sleepafhandeling in `App.razor` ("Popups verplaatsen aan hun kop") gold alleen voor vensters met `verplaatsbaar` +
+`sleepkop` (een stuk of tien). Nu voor **elk venster in een `.cmdk-overlay` met een kop** (`.bijlagekop`, `.kiezer-kop`
+of `.sleepkop`): het venster is het kind van de overlay waar de kop in zit. Niets per scherm aangepast.
+- Slepen alleen aan de kop; `button, a, input, select, textarea, label, .tabs` in de kop blijven gewoon werken.
+- Het venster gaat pas los na 4 pixels bewegen (een klik of dubbelklik verplaatst niets); dan `position: fixed`, de
+  breedte vastgezet en `data-verplaatst`. De kop blijft in beeld (boven niet weg, links/rechts 120 px zichtbaar).
+- Dubbelklik op de kop haalt de inline stijl weg: terug in het midden. Een venster dat opnieuw opent staat weer in het
+  midden; er wordt niets onthouden.
+- Niet: aanraken (`pointerType touch`), smaller dan 700 px, `.mobiel-overlay`, `.voorbeeld-laag`, en een overlay met
+  `data-niet-verplaatsbaar`. Het zoekvenster van Ctrl+K heeft geen kop en doet dus niet mee.
+- De grijze laag blijft: je kunt lezen wat eronder staat, niet erin klikken. Formaat wijzigen zit er niet in.
+- app.css: `cursor: move` op de kop binnen een overlay.
+Getest lokaal: het mailvenster van een bestelling met echte muisbewegingen versleept (breedte blijft, velden werken),
+dubbelklik zet het terug; het venster "In regels…" (`.kiezer-kop`) met gescripte muisgebeurtenissen. Niet getest: de
+andere ruim honderd vensters, en een venster waarvan Blazor zelf een `style` op het buitenste element zet.
+
+## Bestelmail: eigen tekst en "Als concept in Gmail" (15-12-2026, punt van Freek; beide op verzoek van Peter)
+
+`Components/BestelMailVenster.razor`.
+- **Eigen tekst**: tekstvak boven Melding (`_eigenTekst`); komt onder de openingszin en boven de tabel
+  (`BestelMail.Html(..., eigenTekst)`), met regeleinden. Alleen voor deze mail: niet bewaard bij de bestelling en niet
+  op de officiële inkoopopdracht (PDF).
+- **📝 Als concept in Gmail**: naast Versturen, alleen met een eigen postbus (`Postbus?.Eigen`, dus niet op een
+  werkplek). `Versturen(alsConcept: true)` bouwt dezelfde mail met bijlagen en zet hem met
+  `MailService.MaakConceptAsync` (nu ook met `ingebed` voor het logo) in Concepten. Een concept mag zonder ontvanger.
+  **Besluit: een concept telt als gemaild**: `MailVerstuurdAsync` met de logtekst "als concept in Gmail gezet voor …",
+  melding en aanhef worden bewaard en de officiële inkoopopdracht komt bij de documenten. Het slotscherm zegt dat en
+  heeft een link naar de concepten. Gooit iemand het concept weg, dan klopt de markering niet.
+- Getest lokaal: het venster geopend op een echte bestelling, eigen tekst getypt, staat in het voorbeeld boven de
+  tabel. **Niet getest:** het concept zelf en versturen (lokaal is er geen postbus; de conceptknop is dan verborgen).
+
 ## Offertes: "Per project" en "Zoeken" samengevoegd (15-12-2026, punt van Freek)
 
 `OffertesPagina.razor` had links twee tabbladen; in "Per project" vond het projectveld `Q224040-03` niet. Nu één
@@ -4908,7 +4941,12 @@ tegelijk), zoeken en CSV. Alleen lezen.
   onder Besteld. De koppeling tussen de twee lijsten gaat op PO + artikel + omschrijving (het record heeft geen
   regel-id).
 - Niet nagebouwd: de aftekenlijst en de nacalculatierapporten die in Access op hetzelfde scherm stonden; meer projecten
-  tegelijk kiezen. Het tabblad Open bestellingen bij Projecten is ongewijzigd.
+  tegelijk kiezen.
+- **15-12-2026 (wens Peter):** de werkorders staan niet meer als knoppen rechts maar als lijst links onder het project
+  (`WerkorderLijst()`: alle werkorders van het project uit `IProjectRepository.GetWerkordersAsync`, met het aantal
+  regels; klik = aan of uit, meer tegelijk; zonder regels lichter). PO, status, werkorder en leverdatum hebben
+  `bo-vast` (één regel, `width: 1%`); de omschrijving krijgt de rest. Getest op 224042: 20 werkorders, -04 gekozen =
+  806 regels, -04 en -09 = 822. Het tabblad Open bestellingen bij Projecten is ongewijzigd.
 - Getest lokaal tegen de echte database (alleen lezen) op project 224042: 3.456 regels besteld, 63 openstaand,
   werkorder- en leverancierkeuze, CSV (download gestubd). Niet door Leon bekeken.
 

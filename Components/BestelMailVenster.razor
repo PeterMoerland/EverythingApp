@@ -37,7 +37,16 @@
                 else if (_verstuurd)
                 {
                     <div class="bm-klaar">
-                        <p>✔ Verstuurd aan <b>@_aan</b>@(_cc.Length > 0 ? $" (cc {_cc})" : "").</p>
+                        @if (_alsConcept)
+                        {
+                            <p>✔ De mail staat als concept in je Gmail, aan <b>@_aan</b>@(_cc.Length > 0 ? $" (cc {_cc})" : ""). Pas hem daar aan en verstuur hem zelf.</p>
+                            <p class="uitleg">De bestelling is al gemarkeerd als gemaild. Gooi je het concept weg, dan klopt dat niet meer.</p>
+                            <a class="bm-gmail" href="@GmailConcepten" target="_blank" rel="noopener">Concepten openen in Gmail ↗</a>
+                        }
+                        else
+                        {
+                            <p>✔ Verstuurd aan <b>@_aan</b>@(_cc.Length > 0 ? $" (cc {_cc})" : "").</p>
+                        }
                         <button class="primair" @onclick="() => Sluit(true)">Sluiten</button>
                     </div>
                 }
@@ -61,6 +70,10 @@
                                 }
                                 <div class="wn-veld"><label>Onderwerp</label><input value="@_onderwerp" @onchange="e => _onderwerp = Tekst(e)" /></div>
                                 <div class="wn-veld"><label>Aanhef</label><input value="@_aanhef" @oninput="AanhefGewijzigd" /></div>
+                                @* een eigen stukje tekst voor deze ene mail (punt van Freek 15-12-2026); wordt niet bewaard bij de bestelling *@
+                                <div class="wn-veld"><label title="Een eigen stukje tekst voor deze mail; komt onder de openingszin, boven de tabel. Wordt niet bewaard bij de bestelling.">Eigen tekst</label>
+                                    <textarea rows="3" placeholder="Eigen tekst voor deze mail, boven de tabel (mag leeg)" value="@_eigenTekst"
+                                              @oninput="e => _eigenTekst = (string?)e.Value ?? string.Empty"></textarea></div>
                                 <div class="wn-veld"><label title="Orders.Purchasenote: het gele blok onder de tabel">Melding</label>
                                     <textarea rows="4" placeholder="Melding op orderformulier (het gele blok onder de tabel; mag leeg)" value="@_melding2"
                                               @oninput="e => _melding2 = (string?)e.Value ?? string.Empty"></textarea></div>
@@ -122,7 +135,14 @@
                             <div class="btngroep-rand">
                                 <span style="flex:1"></span>
                                 <button class="klein" disabled="@_bezig" @onclick="() => Sluit(false)">Annuleren</button>
-                                <button class="primair" disabled="@(_bezig || Blokkeert)" @onclick="Versturen">@(_bezig ? "Versturen…" : "✉ Versturen")</button>
+                                @* als concept in de eigen Gmail, om daar de hele tekst aan te passen en zelf te versturen (punt van Freek 15-12-2026);
+                                   niet op een werkplek: daar is geen eigen postbus om het concept in te zetten *@
+                                @if (Postbus?.Eigen == true)
+                                {
+                                    <button class="klein" disabled="@(_bezig || _controles.Any(c => c.Blokkerend))" @onclick="() => Versturen(true)"
+                                            title="Zet de mail met de bijlagen als concept in je Gmail. Daar pas je de tekst aan en verstuur je hem zelf. De bestelling wordt meteen als gemaild gemarkeerd.">📝 Als concept in Gmail</button>
+                                }
+                                <button class="primair" disabled="@(_bezig || Blokkeert)" @onclick="() => Versturen(false)">@(_bezig ? "Bezig…" : "✉ Versturen")</button>
                             </div>
                         </div>
                         <div class="bm-voorbeeld">
@@ -161,6 +181,11 @@
     private string _aan = "", _cc = "", _onderwerp = "", _aanhef = "";
     /// <summary>Melding op orderformulier (Orders.Purchasenote), hier aan te passen; bij versturen ook opgeslagen.</summary>
     private string _melding2 = "";
+    /// <summary>Eigen tekst voor deze ene mail, onder de openingszin (niet bewaard).</summary>
+    private string _eigenTekst = "";
+    /// <summary>De mail is niet verstuurd maar als concept in Gmail gezet.</summary>
+    private bool _alsConcept;
+    private string GmailConcepten => $"https://mail.google.com/mail/?authuser={Uri.EscapeDataString(Ik.Email)}#drafts";
     private BestelMailGegevens? MetMelding => _g is null ? null : _g with { Opmerking = _melding2 };
     private HashSet<int> _gekozen = new();
 
@@ -202,7 +227,7 @@
     private string Titel => _g is null ? "Mail aan de leverancier"
         : BestelMail.IsAanvraag(_g) ? $"Offerte aanvragen · PI-{_g.OrderId} · {_g.Leverancier}" : $"Bestelling versturen · PO-{_g.OrderId} · {_g.Leverancier}";
     private bool Blokkeert => _controles.Any(c => c.Blokkerend) || _aan.Trim().Length == 0;
-    private string Voorbeeld => _g is null ? "" : "<html><body style=\"margin:14px;background:#fff;\">" + BestelMail.Html(MetMelding!, _aanhef, "logo-mde.png", Handtekening) + "</body></html>";
+    private string Voorbeeld => _g is null ? "" : "<html><body style=\"margin:14px;background:#fff;\">" + BestelMail.Html(MetMelding!, _aanhef, "logo-mde.png", Handtekening, _eigenTekst) + "</body></html>";
 
     /// <summary>Gmail-handtekening van de afzender: null = nog bezig, "" = geen.</summary>
     private string? _handtekening;
@@ -232,7 +257,7 @@
     {
         if (OrderId == _geladenVoor) return;
         _geladenVoor = OrderId;
-        _g = null; _melding = null; _verstuurd = false; _bezig = false; _officieel = false;
+        _g = null; _melding = null; _verstuurd = false; _bezig = false; _officieel = false; _eigenTekst = ""; _alsConcept = false;
         await SluitOrderPdf();
         if (OrderId is not int id) return;
         _laden = true;
@@ -288,9 +313,11 @@
         _cc = string.Join(", ", delen);
     }
 
-    private async Task Versturen()
+    /// <summary>Versturen, of (alsConcept) de mail klaarzetten in de map Concepten van de eigen Gmail.</summary>
+    private async Task Versturen(bool alsConcept)
     {
-        if (_g is null || _bezig || Blokkeert) return;
+        if (_g is null || _bezig || _controles.Any(c => c.Blokkerend)) return;
+        if (!alsConcept && Blokkeert) return;              // een concept mag zonder ontvanger: die vul je in Gmail in
         if (Postbus is not { } postbus) { Toon("Versturen kan niet: " + Van, true); return; }
         _bezig = true;
         _melding = null;
@@ -336,11 +363,15 @@
 
             // met de Gmail-handtekening staat ons logo er niet in, dus dan ook niet meesturen
             var ht = Handtekening;
-            var html = "<html><body>" + BestelMail.Html(MetMelding!, _aanhef, "cid:" + BestelMail.LogoCid, ht) + "</body></html>";
+            var html = "<html><body>" + BestelMail.Html(MetMelding!, _aanhef, "cid:" + BestelMail.LogoCid, ht, _eigenTekst) + "</body></html>";
             var ingebed = ht is null
                 ? new[] { (BestelMail.LogoCid, "logo-mde.png", await File.ReadAllBytesAsync(Path.Combine(Omgeving.WebRootPath, "logo-mde.png"))) }
                 : null;
-            await Herstel.VoerUitAsync(() => Post.VerstuurAsync(postbus, _aan, _onderwerp, html, bijlagen, _cc.Length > 0 ? _cc : null, html: true, ingebed: ingebed));
+            if (alsConcept)
+                await Herstel.VoerUitAsync(() => Post.MaakConceptAsync(postbus, _aan, _onderwerp, html, bijlagen, _cc.Length > 0 ? _cc : null, html: true, ingebed: ingebed));
+            else
+                await Herstel.VoerUitAsync(() => Post.VerstuurAsync(postbus, _aan, _onderwerp, html, bijlagen, _cc.Length > 0 ? _cc : null, html: true, ingebed: ingebed));
+            _alsConcept = alsConcept;
 
             // na het versturen: aangepaste melding en aanhef bewaren (aanhef zoals Access vroeg), en vastleggen dat er gemaild is
             if (_melding2.Trim() != _g.Opmerking.Trim())
@@ -354,7 +385,7 @@
             try
             {
                 await Repo.MailVerstuurdAsync(_g.OrderId, Ik.WerknemerId,
-                    $"{(BestelMail.IsAanvraag(_g) ? "Offerteaanvraag" : "Bestelling")} gemaild aan {_aan}{(_cc.Length > 0 ? " (cc " + _cc + ")" : "")}, {bijlagen.Count} bijlage(n)" +
+                    $"{(BestelMail.IsAanvraag(_g) ? "Offerteaanvraag" : "Bestelling")} {(alsConcept ? "als concept in Gmail gezet voor" : "gemaild aan")} {(_aan.Length > 0 ? _aan : "(nog geen ontvanger)")}{(_cc.Length > 0 ? " (cc " + _cc + ")" : "")}, {bijlagen.Count} bijlage(n)" +
                     (orderPdf is not null ? ", met de officiële inkoopopdracht" : ""));
             }
             catch { }
@@ -362,12 +393,12 @@
             if (orderPdf is not null)
             {
                 try { await Inkoop.BewaarAsync(_g.OrderId, orderPdf, _g.Status <= BestelFlow.InBestelling, Ik.WerknemerId ?? 0); }
-                catch (Exception ex) { Toon("De mail is verstuurd, maar de inkoopopdracht kon niet bij de documenten: " + ex.Message, true); }
+                catch (Exception ex) { Toon($"De mail is {(alsConcept ? "klaargezet" : "verstuurd")}, maar de inkoopopdracht kon niet bij de documenten: " + ex.Message, true); }
             }
             await SluitOrderPdf();
             _verstuurd = true;
         }
-        catch (Exception ex) { Toon("Versturen mislukt: " + ex.Message, true); }
+        catch (Exception ex) { Toon((alsConcept ? "Concept maken mislukt: " : "Versturen mislukt: ") + ex.Message, true); }
         finally { _bezig = false; }
     }
 

@@ -497,11 +497,12 @@ public class MailService
     /// </summary>
     public async Task<string> MaakConceptAsync(MailPostbus postbus, string naar, string onderwerp, string tekst,
                                                IEnumerable<(string Naam, byte[] Inhoud)>? bijlagen = null,
-                                               string? cc = null, bool html = false)
+                                               string? cc = null, bool html = false,
+                                               IEnumerable<(string Cid, string Naam, byte[] Inhoud)>? ingebed = null)
     {
         var client = await ClientOfFoutAsync(postbus);
 
-        var raw = BouwBericht(postbus.Afzender ?? postbus.Adres, naar ?? "", cc, onderwerp, tekst, bijlagen, html);
+        var raw = BouwBericht(postbus.Afzender ?? postbus.Adres, naar ?? "", cc, onderwerp, tekst, bijlagen, html, ingebed);
         var json = JsonSerializer.Serialize(new { message = new { raw = NaarBase64Url(Encoding.UTF8.GetBytes(raw)) } });
 
         var antwoord = await client.PostAsync($"{Basis}/drafts",
