@@ -126,7 +126,7 @@
                                 <tr @key="op.OrderNo" class="j3-rij @(op.OrderNo == _open ? "actief" : "")" @onclick="() => Open(op)">
                                     <td class="pa-foto">
                                         @* artikelplaatje uit de filestore: het MDE-nummer voor in de bestandsnaam (wens Peter 9-12-2026); geen = leeg *@
-                                        @if (ArtikelVan(op.Bestand) is int aid)
+                                        @if (ArtikelVan(op) is int aid)
                                         {
                                             <img class="best-mini" src="@($"artikelfoto/{aid}")" alt="" loading="lazy" onerror="this.style.visibility='hidden'"
                                                  @onmouseenter="e => _fotoGroot = (aid, (int)e.ClientX, (int)e.ClientY)" @onmouseleave="() => _fotoGroot = null" />
@@ -415,6 +415,16 @@
 
     /// <summary>Het MDE-artikelnummer voor in de bestandsnaam ("56959 Roller guide3b MPR.stp"), of null.</summary>
     private static int? ArtikelVan(string bestand) => ExterneOrders.ArtikelUitBestand(bestand);
+
+    /// <summary>
+    /// Het artikel van een opdracht, voor het plaatje: het MDE-nummer voor in de bestandsnaam; staat dat er niet (het
+    /// bestand is zonder nummer naar JLC gestuurd), dan de regel van de gekoppelde PO waarvan de omschrijving in de
+    /// bestandsnaam staat (15-12-2026, bestelling W2026121418266688 van Leon).
+    /// </summary>
+    private int? ArtikelVan(Jlc3dpOpdracht o)
+        => ArtikelVan(o.Bestand)
+           ?? (_po.GetValueOrDefault(o.BatchNum) is { } k
+               ? k.Gekoppeld.Select(m => m.ArtikelBij(o.Bestand)).FirstOrDefault(a => a is not null) : null);
 
     private static string Maat(Jlc3dpOpdracht o)
         => o.X > 0 ? $"{o.X.ToString("0.#", Nl)} × {o.Y.ToString("0.#", Nl)} × {o.Z.ToString("0.#", Nl)}" : "";

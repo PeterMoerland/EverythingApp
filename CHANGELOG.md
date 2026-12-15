@@ -7,6 +7,7 @@ Opbouw van een regel: `- **Onderdeel** — Nieuw/Verbeterd/Opgelost: wat er vera
 
 ## 15-12-2026
 
+- **JLC3DP orders** — Verbeterd: een opdracht waarvan het bestand zonder MDE-nummer naar JLC is gestuurd, krijgt toch zijn plaatje als de bestelling aan een PO hangt: het artikel wordt dan gezocht op de omschrijving van de PO-regel (verzoek van Peter).
 - **JLC3DP orders** — Nieuw: achter de gekoppelde PO staat wie die PO heeft aangemaakt, dus wie er besteld heeft (verzoek van Peter).
 - **Besteld / openstaand** — Verbeterd: links onder het project staat nu de lijst met werkorders; klik er één of meer aan om de lijst te beperken. PO, status, werkorder en leverdatum staan altijd op één regel (verzoek van Peter).
 - **Pop-ups** — Nieuw: elke pop-up is te verplaatsen door hem aan zijn titelbalk te slepen, bijvoorbeeld om te lezen wat eronder staat. Dubbelklik op de titelbalk zet hem terug in het midden (verzoek van Peter).

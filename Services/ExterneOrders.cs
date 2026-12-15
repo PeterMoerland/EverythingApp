@@ -31,6 +31,23 @@ public sealed record PoMatch(int OrderId, PoKoppelSoort Soort, int Gevonden, int
 {
     /// <summary>Wie de PO heeft aangemaakt (de besteller); leeg = onbekend (wens Peter 15-12-2026).</summary>
     public string Besteller { get; init; } = "";
+    /// <summary>
+    /// De regels van de PO met een MDE-nummer: nummer en omschrijving. Voor het plaatje van een opdracht waarvan het
+    /// bestand geen MDE-nummer in zijn naam heeft (15-12-2026): dan zoeken op de omschrijving van de PO-regel.
+    /// </summary>
+    public IReadOnlyList<(int ArtikelId, string Omschrijving)> Regels { get; init; } = Array.Empty<(int, string)>();
+
+    /// <summary>Het artikel van de PO-regel waarvan de omschrijving in de bestandsnaam staat; de langste omschrijving wint.</summary>
+    public int? ArtikelBij(string bestand)
+    {
+        var naam = System.IO.Path.GetFileNameWithoutExtension(bestand ?? "").Trim();
+        if (naam.Length == 0) return null;
+        var beste = Regels.Where(r => r.Omschrijving.Length >= 4 && naam.Contains(r.Omschrijving, StringComparison.OrdinalIgnoreCase))
+                          .OrderByDescending(r => r.Omschrijving.Length).ToList();
+        // twee verschillende artikelen met een even lange omschrijving: niet gokken
+        if (beste.Count == 0 || beste.Count > 1 && beste[1].Omschrijving.Length == beste[0].Omschrijving.Length && beste[1].ArtikelId != beste[0].ArtikelId) return null;
+        return beste[0].ArtikelId;
+    }
     public bool Zeker => Soort != PoKoppelSoort.Voorstel;
     public bool Bewaard => Soort is PoKoppelSoort.Hand or PoKoppelSoort.Bevestigd;
     public string SoortTekst => Soort switch
@@ -107,7 +124,10 @@ public class ExterneOrders(IConfiguration config)
         return uit;
     }
 
-    private sealed record Po(int Id, DateTime? Aangemaakt, string Opmerking, Dictionary<int, decimal> Artikelen, string Besteller = "");
+    private sealed record Po(int Id, DateTime? Aangemaakt, string Opmerking, Dictionary<int, decimal> Artikelen, string Besteller = "")
+    {
+        public List<(int ArtikelId, string Omschrijving)> Regels { get; } = new();
+    }
 
     /// <summary>De PO's (niet geannuleerd) van de relaties van de laatste 14 maanden, met hun artikelen en aantallen.</summary>
     private async Task<List<Po>> PosAsync(List<int> relaties)
@@ -116,7 +136,7 @@ public class ExterneOrders(IConfiguration config)
         if (relaties.Count == 0) return new();
         await using var cn = await OpenAsync();
         await using var cmd = new MySqlCommand(
-            "SELECT o.`Order-id`, o.`Creation date`, IFNULL(o.Remark, ''), i.MDE_ID, i.`Quantity ordered`, IFNULL(w.`NaamVoluit`, '') " +
+            "SELECT o.`Order-id`, o.`Creation date`, IFNULL(o.Remark, ''), i.MDE_ID, i.`Quantity ordered`, IFNULL(w.`NaamVoluit`, ''), IFNULL(i.`Description`, '') " +
             "FROM Orders o LEFT JOIN Orderitems i ON i.`Order-id` = o.`Order-id` " +
             "LEFT JOIN Werknemers w ON w.`Werknemer-id` = o.`Created by` " +
             $"WHERE o.Supplier IN ({string.Join(",", relaties)}) AND IFNULL(o.Status, 0) < 7 " +
@@ -131,6 +151,7 @@ public class ExterneOrders(IConfiguration config)
             {
                 var aantal = r.IsDBNull(4) ? 0 : Convert.ToDecimal(r.GetValue(4));
                 po.Artikelen[art] = po.Artikelen.GetValueOrDefault(art) + aantal;
+                if (r.GetString(6).Trim() is { Length: > 0 } oms) po.Regels.Add((art, oms));
             }
         }
         return uit.Values.ToList();
@@ -201,14 +222,14 @@ public class ExterneOrders(IConfiguration config)
     {
         if (po is null) return new PoMatch(orderId, soort, 0, artikelen.Count, artikelen.Count > 0 ? "de PO is niet gevonden bij de leveranciers van dit platform" : "");
         // een PO met alleen een verzamelregel ("JLC order W…", zonder artikelnummers): niets te vergelijken
-        if (po.Artikelen.Count == 0) return new PoMatch(orderId, soort, 0, artikelen.Count, "") { Besteller = po.Besteller };
+        if (po.Artikelen.Count == 0) return new PoMatch(orderId, soort, 0, artikelen.Count, "") { Besteller = po.Besteller, Regels = po.Regels };
         var ontbreekt = artikelen.Keys.Where(a => !po.Artikelen.ContainsKey(a)).OrderBy(a => a).ToList();
         var anders = artikelen.Where(a => po.Artikelen.TryGetValue(a.Key, out var n) && n != a.Value)
             .OrderBy(a => a.Key).Select(a => $"{a.Key} (PO {po.Artikelen[a.Key]:0.##}, besteld {a.Value:0.##})").ToList();
         var delen = new List<string>();
         if (ontbreekt.Count > 0) delen.Add((ontbreekt.Count == 1 ? "niet in de PO: " : $"{ontbreekt.Count} niet in de PO: ") + string.Join(", ", ontbreekt.Take(6)) + (ontbreekt.Count > 6 ? " …" : ""));
         if (anders.Count > 0) delen.Add("ander aantal: " + string.Join(", ", anders.Take(4)) + (anders.Count > 4 ? " …" : ""));
-        return new PoMatch(orderId, soort, artikelen.Count - ontbreekt.Count, artikelen.Count, string.Join("; ", delen)) { Besteller = po.Besteller };
+        return new PoMatch(orderId, soort, artikelen.Count - ontbreekt.Count, artikelen.Count, string.Join("; ", delen)) { Besteller = po.Besteller, Regels = po.Regels };
     }
 
     /// <summary>De externe bestellingen die (zeker) bij een PO horen, voor het scherm Bestellingen.</summary>
