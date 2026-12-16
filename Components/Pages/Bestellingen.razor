@@ -172,7 +172,8 @@
                 else
                 {
                     @* statusbalk: waar staat deze bestelling? Vrij springen alleen voor de Directie (rechtzetten);
-                       de gewone weg is Volgende (Services/BestelFlow.cs). *@
+                       de gewone weg is Volgende (Services/BestelFlow.cs). Terug naar Aanmaken en Cancel kan iedereen
+                       die bestelt (wens Peter 16-12-2026, MagNaar). *@
                     @* Volgende (en Afkeuren) vóór de statuslampjes, met ruimte ertussen (wens gebruiker) *@
                     @* Vaste plekken (wens gebruiker 19-11-2026: "zodat ze nooit verspringen"): altijd dezelfde vier knoppen in
                        vakken van vaste breedte (.volgende-knoppen is een raster). Wat in deze status of voor deze gebruiker niet
@@ -211,7 +212,7 @@
                             @foreach (var s in Lampjes)
                             {
                                 <button class="stap @(s.Id == _status ? "nu" : "") @StapKlasse(s)"
-                                        @key="s.Id" disabled="@(!MagSpringen)" title="@StapTip(s)" @onclick="() => ZetStatus(s)">
+                                        @key="s.Id" disabled="@(!MagNaar(s))" title="@StapTip(s)" @onclick="() => ZetStatus(s)">
                                     @(StapKlasse(s) == "gehad" ? "✓ " : "")@s.Omschrijving
                                 </button>
                             }
@@ -1474,7 +1475,11 @@
            && Datum(stap == BestelFlow.GoedkeuringPm ? "Approved1 date" : "Approved2 date") is null;
 
     private string StapKlasse(Bestelstatus s) => s.Id >= _status ? "" : Overgeslagen(s.Id) ? "overgeslagen" : "gehad";
-    private string StapTip(Bestelstatus s) => Overgeslagen(s.Id) ? "Niet nodig: binnen de goedkeurgrens" : StapTitel;
+    private string StapTip(Bestelstatus s)
+        => s.Id == _status ? "De bestelling staat op deze status"
+         : !MagSpringen && s.Id == BestelFlow.Aanmaken ? "De bestelling terug op Aanmaken zetten (daarna loopt hij opnieuw door Volgende)"
+         : !MagSpringen && s.Id == BestelVelden.StatusGeannuleerd ? "De bestelling annuleren"
+         : Overgeslagen(s.Id) ? "Niet nodig: binnen de goedkeurgrens" : StapTitel;
 
     private IEnumerable<VoortgangStap> Voortgang()
     {
@@ -1600,6 +1605,13 @@
     private bool _volgendeBezig;
 
     private bool MagSpringen => Ik.Mag("Directie");
+
+    /// <summary>
+    /// Mag deze gebruiker de bestelling op deze status zetten? De Directie op elke status; terug naar Aanmaken en
+    /// annuleren (Cancel) kan iedereen die bestelt, dus iedereen op deze pagina (wens Peter 16-12-2026).
+    /// </summary>
+    private bool MagNaar(Bestelstatus s)
+        => MagSpringen || s.Id == BestelFlow.Aanmaken || s.Id == BestelVelden.StatusGeannuleerd;
 
     // ---- besteller overdragen (alleen op Aanmaken): de besteller zelf, of Directie ----
     private bool _overdraagOpen, _overdraagAlles, _overdraagBezig;
@@ -1891,13 +1903,23 @@
 
     private async Task ZetStatus(Bestelstatus s)
     {
-        if (_orderId is null || s.Id == _status || !MagSpringen) return;
+        if (_orderId is null || s.Id == _status || !MagNaar(s)) return;
 
-        if (!await Bevestig($"Deze bestelling op '{s.Omschrijving}' zetten?")) return;
+        // was de bestelling al de deur uit, dan weet de leverancier van niets: dat zegt de vraag erbij
+        var verstuurd = _status is BestelFlow.WachtOpLevering or BestelFlow.Gereed;
+        var vraag = s.Id == BestelVelden.StatusGeannuleerd
+            ? $"PO-{_orderId} annuleren?" + (verstuurd ? "\n\nDeze bestelling is al besteld. De leverancier krijgt hiervan geen bericht; meld het zelf." : "")
+            : s.Id == BestelFlow.Aanmaken
+                ? $"PO-{_orderId} terug op Aanmaken zetten?\n\nDaarna loopt hij opnieuw door Volgende (en zo nodig de goedkeuring)."
+                  + (verstuurd ? " Deze bestelling is al besteld; de leverancier krijgt hiervan geen bericht." : "")
+                : $"Deze bestelling op '{s.Omschrijving}' zetten?";
+        if (!await Bevestig(vraag)) return;
 
         try
         {
+            var van = _status;
             await Repo.ZetStatusAsync(_orderId.Value, _status, s.Id, Ik.WerknemerId);
+            await MeldStatusTerug(_orderId.Value, van, s);
             _status = s.Id;
             _velden = await Repo.GetVeldenAsync(_orderId.Value);
             await LaadFlow();
@@ -1906,6 +1928,24 @@
             Toon($"Status staat nu op {s.Omschrijving}.", false);
         }
         catch (Exception ex) { Toon("Status wijzigen mislukt: " + ex.Message, true); }
+    }
+
+    /// <summary>
+    /// Een collega heeft de bestelling geannuleerd of terug op Aanmaken gezet: een regel in de opmerkingen (wie, wanneer)
+    /// en een melding voor de besteller. Bij je eigen bestelling geen van beide. Mislukt dit, dan staat de status er wel.
+    /// </summary>
+    private async Task MeldStatusTerug(int id, int van, Bestelstatus naar)
+    {
+        if (naar.Id != BestelFlow.Aanmaken && naar.Id != BestelVelden.StatusGeannuleerd) return;
+        try
+        {
+            if (_flow?.BesteldDoor is not int besteller || _ik is not { } wie || besteller == wie.Id) return;
+            var wat = naar.Id == BestelVelden.StatusGeannuleerd ? "geannuleerd" : "terug op Aanmaken gezet";
+            var vanNaam = _statussen.FirstOrDefault(x => x.Id == van)?.Omschrijving ?? van.ToString();
+            await Repo.VoegOpmerkingToeAsync(id, $"[{DateTime.Now:dd-MM-yyyy HH:mm}] Door {wie.Naam} {wat} (was {vanNaam}).");
+            await Meldingen.MaakAsync(besteller, "afgekeurd", id, $"PO-{id} ({_flow.Leverancier}) is {wat} door {wie.Naam}.");
+        }
+        catch { }
     }
 
     // ================================================================
