@@ -585,7 +585,9 @@ if (loginAan)
             if (!string.IsNullOrWhiteSpace(googleDomein)
                 && !email.EndsWith("@" + googleDomein, StringComparison.OrdinalIgnoreCase))
             {
-                ctx.Fail($"Alleen accounts van @{googleDomein} hebben toegang (aangemeld met: {email}).");
+                // Niet ctx.Fail: de OAuth-handler kijkt na dit event niet naar de uitkomst en meldt het account gewoon
+                // aan (melding Arie, 16-12-2026). Hier alleen niets bewaren; OnTicketReceived hieronder houdt het
+                // aanmelden zelf tegen.
                 return Task.CompletedTask;
             }
 
@@ -602,6 +604,20 @@ if (loginAan)
                 ctx.Properties.RedirectUri = ctx.Request.PathBase + "/login?toestemming=1&terug=" + Uri.EscapeDataString(terug);
             }
 
+            return Task.CompletedTask;
+        };
+
+        // Een account van buiten het eigen domein komt er niet in: geen inlogkoekje, door naar /geen-toegang.
+        // HandleResponse is hier de enige uitkomst die het aanmelden echt stopt (Fail wordt ook hier genegeerd).
+        o.Events.OnTicketReceived = ctx =>
+        {
+            var email = ctx.Principal?.FindFirst(ClaimTypes.Email)?.Value ?? "";
+            if (!string.IsNullOrWhiteSpace(googleDomein)
+                && !email.EndsWith("@" + googleDomein, StringComparison.OrdinalIgnoreCase))
+            {
+                ctx.Response.Redirect(ctx.Request.PathBase + "/geen-toegang");
+                ctx.HandleResponse();
+            }
             return Task.CompletedTask;
         };
 

@@ -43,7 +43,10 @@ public record MenuModule(string Sleutel, string Naam, string Icoon, params MenuG
     /// </summary>
     public bool Venster { get; init; }
 
-    public string Adres => string.IsNullOrWhiteSpace(Url) ? $"module/{Sleutel}" : Url!.TrimStart('/');
+    /// <summary>Een adres buiten deze app (http of https): de link opent in een nieuw tabblad (WorkshopFlow, 16-12-2026).</summary>
+    public bool Extern => Url is { } u && (u.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || u.StartsWith("https://", StringComparison.OrdinalIgnoreCase));
+
+    public string Adres => string.IsNullOrWhiteSpace(Url) ? $"module/{Sleutel}" : Extern ? Url! : Url!.TrimStart('/');
 }
 
 /// <summary>
@@ -257,6 +260,11 @@ public static class Menu
                         new MenuItem("JLCPCB", "/tools/jlc-componenten", "Fusion", Icoon: "microchip")),
                     new MenuGroep("Installeren",
                         new MenuItem("Add-in installeren", "/tools/fusion-addin", "Fusion", Icoon: "download"))),
+
+                // WorkshopFlow van Arie (werkplaatstekeningen met 3D): een eigen site op dezelfde server, opent in een
+                // nieuw tabblad (wens Peter 16-12-2026). Het adres met het geldige certificaat; zodra https op
+                // workshop.mde-automation.nl werkt, kan dat hier.
+                new MenuModule("workshop", "Workshop", "box") { Url = "https://everything.mde-automation.nl/MDE/workshopflow/" },
             }
         },
 

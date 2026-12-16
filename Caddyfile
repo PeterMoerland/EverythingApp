@@ -1,86 +1,131 @@
 # --- MDE - Caddyfile ---------------------------------------------------------
 # Plaats: C:\Caddy\Caddyfile
-# Wijziging doorvoeren zonder onderbreking:
+# Eerst controleren, dan doorvoeren zonder onderbreking:
+#   C:\Caddy\caddy.exe validate --config C:\Caddy\Caddyfile
 #   C:\Caddy\caddy.exe reload --config C:\Caddy\Caddyfile
 #
-# Nieuw ten opzichte van de oude versie: een https-kant op
-# everything.mde-automation.nl met een eigen certificaat (tls internal).
-# Elke pc/telefoon moet het basiscertificaat een keer vertrouwen; dat is op
-# te halen via http://everything.mde-automation.nl/mde-root.crt
-# (zie https-aanzetten.bat voor het klaarzetten daarvan).
+# Twee adressen op deze server (172.16.1.13), beide met een certificaat van
+# Let's Encrypt via de DNS van DirectAdmin (geen eigen CA meer nodig):
+#   everything.mde-automation.nl   EverythingApp (/mde/), NDA-app, WorkshopFlow op een pad
+#   workshop.mde-automation.nl     WorkshopFlow op een eigen adres
+# Beide namen staan in de interne DNS (router) op 172.16.1.13.
 #
-# Http blijft gewoon werken, dus de overgang kan geleidelijk.
+# Http blijft gewoon werken.
 # ------------------------------------------------------------------------------
-
 {
-    # Certificaten en de eigen CA op een vaste, vindbare plek in plaats van
-    # in het profiel van het account waaronder Caddy toevallig draait.
-    storage file_system {
-        root C:\Caddy\data
-    }
+	# Certificaten op een vaste, vindbare plek in plaats van in het profiel
+	# van het account waaronder Caddy toevallig draait.
+	storage file_system {
+		root C:\Caddy\data
+	}
+	log {
+		output file C:\Caddy\logs\caddy.log {
+			roll_size 10MiB
+			roll_keep 5
+		}
+	}
+}
+
+# --- certificaat van Let's Encrypt, een keer gedefinieerd ---------------------
+# De sleutel staat in de omgevingsvariabele DA_LOGIN_KEY van de Caddy-service.
+(certificaat) {
+	tls {
+		dns directadmin {
+			host https://web0153.zxcs.nl:2222
+			user mdeautonl
+			login_key {env.DA_LOGIN_KEY}
+		}
+		# Publieke resolvers: de interne DNS ziet het TXT-record niet
+		resolvers 1.1.1.1 8.8.8.8
+		propagation_delay 20m
+		propagation_timeout 45m
+		# Testen tegen staging: haal het hekje voor de volgende regel weg
+		# ca https://acme-staging-v02.api.letsencrypt.org/directory
+	}
 }
 
 # --- de apps, een keer gedefinieerd, gebruikt door http en https --------------
 (apps) {
-    encode gzip
+	encode gzip
 
-    # Root doorsturen naar de app op /mde/
-    redir / /mde/
-    redir /mde /mde/
+	# Root doorsturen naar de app op /mde/
+	redir / /mde/
+	redir /mde /mde/
 
-    # Basiscertificaat voor nieuwe apparaten (gevuld door https-aanzetten.bat)
-    handle /mde-root.crt {
-        root * C:\Caddy\publiek
-        file_server
-    }
+	# Basiscertificaat van de oude eigen CA, voor apparaten die het nog nodig hebben
+	handle /mde-root.crt {
+		root * C:\Caddy\publiek
+		file_server
+	}
 
-    # -- NDA-app - pad-prefix /MDE/nda/, poort 5100 --
-    handle_path /MDE/nda/* {
-        reverse_proxy 127.0.0.1:5100 {
-            header_up X-Forwarded-Prefix "/MDE/nda"
-            header_up X-Forwarded-Host {host}
-            header_up X-Forwarded-Proto {scheme}
-        }
-    }
+	# -- NDA-app - pad-prefix /MDE/nda/, poort 5100 --
+	handle_path /MDE/nda/* {
+		reverse_proxy 127.0.0.1:5100 {
+			header_up X-Forwarded-Prefix "/MDE/nda"
+			header_up X-Forwarded-Host {host}
+			header_up X-Forwarded-Proto {scheme}
+		}
+	}
 
-    # -- UreningavePoC (.NET Blazor Server) - pad-prefix /mde/, poort 5010 --
-    handle_path /mde/* {
-        reverse_proxy 127.0.0.1:5010 {
-            header_up X-Forwarded-Prefix "/mde"
-            header_up X-Forwarded-Host {host}
-            header_up X-Forwarded-Proto {scheme}
-        }
-    }
+	# -- WorkshopFlow - pad-prefix /MDE/workshopflow/, poort 5200 --
+	# Hetzelfde programma als op workshop.mde-automation.nl hieronder.
+	handle_path /MDE/workshopflow/* {
+		reverse_proxy 127.0.0.1:5200 {
+			header_up X-Forwarded-Prefix "/MDE/workshopflow"
+			header_up X-Forwarded-Host {host}
+			header_up X-Forwarded-Proto {scheme}
+		}
+	}
 
-    # -- Volgende apps: kopieer het patroon hierboven --
-    # handle_path /MDE/<naam>/* {
-    #     reverse_proxy 127.0.0.1:<poort> {
-    #         header_up X-Forwarded-Prefix "/MDE/<naam>"
-    #         header_up X-Forwarded-Host {host}
-    #         header_up X-Forwarded-Proto {scheme}
-    #     }
-    # }
+	# -- UreningavePoC (.NET Blazor Server) - pad-prefix /mde/, poort 5010 --
+	handle_path /mde/* {
+		reverse_proxy 127.0.0.1:5010 {
+			header_up X-Forwarded-Prefix "/mde"
+			header_up X-Forwarded-Host {host}
+			header_up X-Forwarded-Proto {scheme}
+		}
+	}
 
-    # Tijdelijke landingspagina op de root
-    handle {
-        respond "MDE Everything komt hier. Ga voorlopig naar /mde/" 200
-    }
+	# -- Volgende apps: kopieer het patroon hierboven --
+	# handle_path /MDE/<naam>/* {
+	#     reverse_proxy 127.0.0.1:<poort> {
+	#         header_up X-Forwarded-Prefix "/MDE/<naam>"
+	#         header_up X-Forwarded-Host {host}
+	#         header_up X-Forwarded-Proto {scheme}
+	#     }
+	# }
+
+	# Tijdelijke landingspagina op de root
+	handle {
+		respond "MDE Everything komt hier. Ga voorlopig naar /mde/" 200
+	}
 }
 
-# --- https: hiervoor is dit allemaal begonnen (camera op de telefoon) ---------
+# --- WorkshopFlow op een eigen adres, poort 5200 ------------------------------
+(workshop) {
+	encode gzip
+	reverse_proxy 127.0.0.1:5200
+}
+
+# --- https --------------------------------------------------------------------
 everything.mde-automation.nl {
-    # Eigen certificaat van Caddy's ingebouwde CA; geen internet nodig.
-    tls internal
-    import apps
+	import certificaat
+	import apps
+}
+
+workshop.mde-automation.nl {
+	import certificaat
+	import workshop
 }
 
 # --- http: blijft werken zoals het was ----------------------------------------
-# Bewust geen doorsturing naar https: eerst moeten de apparaten het
-# certificaat vertrouwen, anders krijgt iedereen waarschuwingen. Zodra dat
-# rond is, kan dit blok vervangen worden door:
-#   :80 {
-#       redir https://everything.mde-automation.nl{uri}
-#   }
+# Bewust geen doorsturing naar https. Het blok voor workshop moet er apart
+# staan: zonder komt http://workshop... in het blok :80 terecht en dus bij de
+# EverythingApp.
+http://workshop.mde-automation.nl {
+	import workshop
+}
+
 :80 {
-    import apps
+	import apps
 }

@@ -56,7 +56,7 @@
     private bool _gecontroleerd;
 
     private static DateOnly Vandaag => DateOnly.FromDateTime(DateTime.Today);
-    private bool Vooruitkijken => !Ik.Gekoppeld || Ik.Mag("HRM") || Ik.Mag("Directie");
+    private bool Vooruitkijken => Ik.ZonderLogin || Ik.Mag("HRM") || Ik.Mag("Directie");
 
     private string Kop => _meldingen.Any(m => m.Datum == Vandaag && !m.IsJubileum)
         ? "Er is iemand jarig!"

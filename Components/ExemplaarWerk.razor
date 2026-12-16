@@ -1788,7 +1788,7 @@
 
     /// <summary>Recht (naam uit de rechtentabel) dat nodig is om te bedienen; leeg = iedereen. Productie:RechtProgrammeren.</summary>
     private string _recht = "";
-    private bool Mag => _recht.Length == 0 || !Ik.Gekoppeld || Ik.Mag(_recht);
+    private bool Mag => _recht.Length == 0 || Ik.ZonderLogin || Ik.Mag(_recht);
 
     // ---------------------------------------------------------------- toestand
 

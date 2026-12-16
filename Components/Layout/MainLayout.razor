@@ -38,7 +38,11 @@
                     {
                         @foreach (var onder in m.Onder.Where(ModuleZichtbaar))
                         {
-                            @if (onder.Venster)
+                            @if (onder.Extern)
+                            {
+                                <a class="navonder" href="@onder.Adres" target="_blank" rel="noopener" title="Opent in een nieuw tabblad">@onder.Naam ↗</a>
+                            }
+                            else if (onder.Venster)
                             {
                                 <a class="navonder @(_venster?.Sleutel == onder.Sleutel ? "active" : "")" href="@onder.Adres"
                                    @onclick="() => OpenVenster(onder)" @onclick:preventDefault>@onder.Naam</a>
@@ -384,7 +388,7 @@
     private bool ModuleZichtbaar(MenuModule m)
     {
         if (m.Sleutel == "beheer")
-            return Ik.Mag("Beheer") || Ik.Mag("Directie") || !Ik.Gekoppeld;
+            return Ik.Mag("Beheer") || Ik.Mag("Directie") || Ik.ZonderLogin;
 
         // Financiën: alleen Financial of Directie, ook als er tegels zonder recht in staan (besluit 19-10-2026)
         if (m.Sleutel == "financien") return Ik.MagFinancien;

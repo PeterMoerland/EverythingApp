@@ -266,6 +266,22 @@ naar externe tools verwijzen (MotionLab-registernamen, EtherCAT-begrippen).
   in gebruikerstaal voor collega's, met "(verzoek van Naam)" als een collega erom vroeg. Technisch onderhoud (build,
   CLAUDE.md, scripts) hoort er niet in. De app toont het bestand op `/nieuw` (Wat is er nieuw).
 
+## Inloggen dichtgezet, WorkshopFlow, bestelling annuleren (16-12-2026)
+- **Domeincontrole bij Google-login** (melding Arie): `ctx.Fail` in `OnCreatingTicket` wordt door de OAuth-handler genegeerd.
+  De controle zit nu in `OnTicketReceived` in `Program.cs`: verkeerd domein = redirect naar `/geen-toegang` + `HandleResponse()`
+  (ook daar werkt `Fail` niet). **Niet met een echte Google-login getest** (kan lokaal niet).
+- **`Ik.ZonderLogin`** (`HuidigeGebruiker`): er is helemaal niet aangemeld (login uit, lokaal testen). De uitzonderingen
+  "zonder rechten toch mogen" hangen daar nu aan in plaats van aan `!Gekoppeld`; een aangemeld account zonder werknemer kreeg
+  ze eerst ook (Instellingen, voorraad corrigeren, dragers, Fusion, Engineering, ...). Gebruik `!Ik.Gekoppeld` nooit om iets toe te staan.
+- **WorkshopFlow** (app van Arie, `T:\WorkshopFlow`, Blazor Server, service WorkshopFlow op poort 5200, eigen SQLite, leest de
+  MDE-database): via Caddy op `/MDE/workshopflow/` en op `workshop.mde-automation.nl` (certificaat daar nog niet rond op 16-12).
+  De `Caddyfile` in deze map is bijgewerkt naar wat op de server staat: Let's Encrypt via DirectAdmin-DNS (snippet `certificaat`),
+  niet meer `tls internal`. Poort 5200 staat dicht in de firewall; alleen via Caddy.
+- **Menu: link naar buiten de app**: `MenuModule.Extern` (Url begint met http) opent in een nieuw tabblad (`MainLayout`); Tools ▸ Workshop.
+- **Bestellingen**: de lampjes Aanmaken en Cancel zijn voor iedereen klikbaar (`MagNaar`), de rest alleen Directie. Bij andermans
+  bestelling een melding aan de besteller en een regel in de opmerkingen (`MeldStatusTerug`). Het klikken is niet getest (schrijft).
+- JLC3DP orders: plaatje via de omschrijving van de PO-regel als het bestand geen MDE-nummer heeft (`PoMatch.ArtikelBij`).
+
 ## Creditcards als rekening (11-11-2026)
 
 Wens gebruiker: creditcards net zo behandelen als rekeningen (koppelen aan facturen, grootboek). Transacties hangen aan een

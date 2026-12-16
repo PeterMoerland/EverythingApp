@@ -262,7 +262,7 @@
 
     private static string Label(ProjectRegel p) => $"{p.Nummer} {p.Omschrijving}".Trim();
     private static string Grootte(int tekens) => tekens < 1024 ? tekens + " tekens" : (tekens / 1024.0).ToString("0.#") + " kB";
-    private bool MagBeheren(ClaudeShare s) => !Ik.Gekoppeld || Ik.Mag("Directie") || (s.DoorId is int d && d == Ik.WerknemerId);
+    private bool MagBeheren(ClaudeShare s) => Ik.ZonderLogin || Ik.Mag("Directie") || (s.DoorId is int d && d == Ik.WerknemerId);
 
     private void Meld(string tekst, bool fout = false) { _melding = tekst; _fout = fout; }
 

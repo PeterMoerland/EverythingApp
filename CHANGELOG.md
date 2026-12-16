@@ -5,6 +5,12 @@ app staat hij meestal dezelfde of de volgende werkdag. Ideeën of fouten? Gebrui
 
 Opbouw van een regel: `- **Onderdeel** — Nieuw/Verbeterd/Opgelost: wat er veranderd is (verzoek van …)`.
 
+## 16-12-2026
+
+- **Tools** — Nieuw: Workshop in het menu onder Tools opent WorkshopFlow van Arie (werkplaatstekeningen met 3D) in een nieuw tabblad (verzoek van Peter).
+- **Inloggen** — Opgelost: een Google-account van buiten MDE kon in theorie toch aangemeld raken, en een account zonder gekoppelde werknemer mocht op een paar plekken meer dan een gewone werknemer (Instellingen, voorraad corrigeren, dragers, Fusion, Engineering). Beide zijn dichtgezet (melding van Arie).
+- **Bestellingen** — Nieuw: iedereen die bestelt kan een bestelling annuleren of terug op Aanmaken zetten, met de statuslampjes Aanmaken en Cancel bovenaan de bestelling. Voorheen kon alleen de Directie dat. Doet een collega het bij jouw bestelling, dan krijg je een melding en staat het in de opmerkingen (verzoek van Peter).
+
 ## 15-12-2026
 
 - **JLC3DP orders** — Verbeterd: een opdracht waarvan het bestand zonder MDE-nummer naar JLC is gestuurd, krijgt toch zijn plaatje als de bestelling aan een PO hangt: het artikel wordt dan gezocht op de omschrijving van de PO-regel (verzoek van Peter).

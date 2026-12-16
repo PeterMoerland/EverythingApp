@@ -204,6 +204,14 @@ public class HuidigeGebruiker
     /// <summary>Is het account aan een werknemer gekoppeld?</summary>
     public bool Gekoppeld => WerknemerId is not null;
 
+    /// <summary>
+    /// Er is helemaal niet aangemeld: de login staat uit (lokaal testen). Alleen dan gelden de uitzonderingen "zonder
+    /// rechten toch mogen". Een Google-account dat wel is aangemeld maar niet aan een werknemer hangt, krijgt ze niet:
+    /// dat mocht eerst juist meer dan een gewone werknemer (melding Arie, 16-12-2026).
+    /// </summary>
+    public bool ZonderLogin => !_aangemeld;
+    private bool _aangemeld;
+
     /// <summary>Alle velden van de werknemer — handig om te controleren welke rechten er zijn.</summary>
     public IReadOnlyDictionary<string, object?> Velden => _velden;
 
@@ -222,6 +230,7 @@ public class HuidigeGebruiker
             var gebruiker = status.User;
             if (gebruiker?.Identity?.IsAuthenticated != true) return;
 
+            _aangemeld = true;
             Ingelogd = true;
             GoogleNaam = gebruiker.Identity.Name ?? "";
             Naam = GoogleNaam;
@@ -329,11 +338,11 @@ public class HuidigeGebruiker
     }
 
     /// <summary>
-    /// Mag Fusion gebruiken: het recht, of Directie; zonder gekoppelde werknemer (lokaal testen) ook. Op een werkplek telt
+    /// Mag Fusion gebruiken: het recht, of Directie; zonder login (lokaal testen) ook. Op een werkplek telt
     /// ook het Fusion-vinkje van wie er aangemeld is ("Wie ben jij?"), want de werknemer van de werkplek is meestal een
     /// gedeelde als "Niemand" (Thomas, inlener zonder account, 6-11-2026).
     /// </summary>
-    public bool MagFusion => !Gekoppeld || Mag("Fusion") || Mag("Directie") || (Medewerker is not null && _medewerkerFusion);
+    public bool MagFusion => ZonderLogin || Mag("Fusion") || Mag("Directie") || (Medewerker is not null && _medewerkerFusion);
 
     /// <summary>
     /// Beheer ▸ Netwerk (de vaste IP-adressen): het recht Netwerk, of Directie (Netwerk_MariaDB.sql; wens gebruiker
@@ -344,9 +353,9 @@ public class HuidigeGebruiker
 
     /// <summary>
     /// Tools ▸ Claude Shares (documenten uit Claude bij een project; ClaudeShares_MariaDB.sql, wens van Arnold 24-11-2026):
-    /// het recht Engineering, of Directie; zonder gekoppelde werknemer (lokaal testen) ook.
+    /// het recht Engineering, of Directie; zonder login (lokaal testen) ook.
     /// </summary>
-    public bool MagEngineering => !Gekoppeld || Mag("Engineering") || Mag("Directie");
+    public bool MagEngineering => ZonderLogin || Mag("Engineering") || Mag("Directie");
 
     /// <summary>
     /// Tools ▸ Licenties (licentiecodes maken, als eerste voor M-Pede Robotics; Licenties_MariaDB.sql, wens gebruiker
