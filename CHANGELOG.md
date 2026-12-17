@@ -5,6 +5,10 @@ app staat hij meestal dezelfde of de volgende werkdag. Ideeën of fouten? Gebrui
 
 Opbouw van een regel: `- **Onderdeel** — Nieuw/Verbeterd/Opgelost: wat er veranderd is (verzoek van …)`.
 
+## 17-12-2026
+
+- **Drive-typen** — Opgelost: in het donkere thema waren de status (geblokkeerd, actueel) en de opmerking bij een firmwareversie slecht leesbaar (melding van Peter).
+
 ## 16-12-2026
 
 - **Tools** — Nieuw: Workshop in het menu onder Tools opent WorkshopFlow van Arie (werkplaatstekeningen met 3D) in een nieuw tabblad (verzoek van Peter).

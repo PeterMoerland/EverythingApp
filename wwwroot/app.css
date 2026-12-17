@@ -2385,6 +2385,12 @@ html[data-thema="donker"] .kiezer-tabel tr.gekozen td { background: #16273d; }
 .drv-status.s-groen { color: #1e5c1e; font-weight: 600; }
 .drv-status.s-geel  { color: #6b4b00; }
 .drv-status.s-rood  { color: #8b1a16; font-weight: 600; }
+/* donker: de statuskleuren en de opmerkingregel waren te donker op de donkere velden (melding Peter 17-12-2026) */
+html[data-thema="donker"] .drv-status.s-groen { color: #a5e6b4; }
+html[data-thema="donker"] .drv-status.s-geel  { color: #ffd9a0; }
+html[data-thema="donker"] .drv-status.s-rood  { color: #ffb4ae; }
+html[data-thema="donker"] .drv-status option { color: var(--dt, #e6edf5); }
+html[data-thema="donker"] .drv-firmwares tr.drv-opm input { color: #c3d0e0; }
 /* firmware laden: voortgangsbalk en de log van de agent */
 .prod-flash { min-width: min(60rem, 94vw); }
 .prod-vink { justify-content: flex-end; }
@@ -4033,7 +4039,7 @@ html[data-thema="donker"] .prod-mde-waarde.aan { background: #1b2f48; }
 .drv-params tr.drv-opm td { padding-top: 0; }
 .drv-params tr.drv-opm input { font-size: .85rem; color: #556; }
 .drv-params small.uitleg { display: block; }
-html[data-thema="donker"] .drv-params tr.drv-opm input { color: #9fb0c4; }
+html[data-thema="donker"] .drv-params tr.drv-opm input { color: #c3d0e0; }
 
 /* ---- Test PCB: seriële monitor (terminal) ---- */
 .prod-serieel-venster { width: min(72rem, 96vw); }
