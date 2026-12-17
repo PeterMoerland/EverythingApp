@@ -73,9 +73,21 @@ window.mdeScan = (function () {
     // in de cache gehouden.
     async function haalDetector() {
         if (NageaapteDetector) return NageaapteDetector;
-        const mod = await import("https://cdn.jsdelivr.net/npm/barcode-detector@3/dist/es/index.min.js");
+        // Een vaste versie: met "@3" kwam elke nieuwe uitgave ongezien binnen (17-12-2026: geen camerabeeld
+        // meer op de iPhone, zes dagen na uitgave 3.2.6). Lukt die niet, dan alsnog de nieuwste.
+        let mod;
+        try { mod = await import("https://cdn.jsdelivr.net/npm/barcode-detector@3.2.0/dist/es/index.min.js"); }
+        catch (e) { mod = await import("https://cdn.jsdelivr.net/npm/barcode-detector@3/dist/es/index.min.js"); }
         NageaapteDetector = mod.BarcodeDetector;
         return NageaapteDetector;
+    }
+
+    // Wacht op een belofte, maar niet eindeloos: een stap die blijft hangen gaf een scherm zonder beeld
+    // en zonder melding.
+    function metLimiet(belofte, ms, wat) {
+        return Promise.race([belofte, new Promise(function (_, weiger) {
+            setTimeout(function () { weiger(new Error(wat + " duurt te lang")); }, ms);
+        })]);
     }
 
     async function start(videoId, dotnet) {
@@ -89,13 +101,9 @@ window.mdeScan = (function () {
         if (!video) return "Camerabeeld niet gevonden op de pagina.";
 
         let lezer;
+        let stap = "camera openen";
+        const vak = video.parentElement;
         try {
-            // Zonder ingebouwde lezer eerst de nabootsing halen; gaat dat
-            // mis, dan hoeft de camera niet eens aan.
-            const Detector = ("BarcodeDetector" in window)
-                ? window.BarcodeDetector
-                : await haalDetector();
-
             // Zonder resolutieverzoek geeft de browser 640x480 — daar zijn de
             // dunne streepjes van een Code 128 niet in te onderscheiden.
             stroom = await navigator.mediaDevices.getUserMedia({
@@ -122,8 +130,15 @@ window.mdeScan = (function () {
                     await spoor.applyConstraints({ advanced: wens });
             } catch (e) { /* niet erg; dan blijft de standaardinstelling */ }
 
+            // Eerst zichtbaar maken, dan afspelen: Safari speelt een verborgen video niet altijd af, en
+            // dan kwam play() nooit terug. Blazor zet de klasse daarna zelf ook goed.
+            stap = "beeld tonen";
+            if (vak) vak.classList.remove("uit");
+            video.setAttribute("playsinline", "");
+            video.muted = true;
             video.srcObject = stroom;
-            await video.play();
+            try { await metLimiet(video.play(), 4000, "afspelen"); }
+            catch (e) { if (e && e.name === "NotAllowedError") throw e; /* het beeld komt meestal toch */ }
 
             // De echte resolutie terugmelden aan de pagina, zodat te zien is
             // of het verzoek om HD ook gehonoreerd wordt.
@@ -132,10 +147,16 @@ window.mdeScan = (function () {
                 if (inst.width) await dotnet.invokeMethodAsync("CameraInfo", inst.width + "×" + inst.height);
             } catch (e) { /* alleen ter informatie */ }
 
+            // De lezer pas na het beeld: zo is te zien of de camera of de lezer het probleem is.
+            stap = "barcodelezer laden";
+            const Detector = ("BarcodeDetector" in window)
+                ? window.BarcodeDetector
+                : await metLimiet(haalDetector(), 20000, "barcodelezer laden");
             lezer = new Detector({ formats: ["code_128", "ean_13", "qr_code"] });
         } catch (e) {
             stop();   // anders blijft het cameralampje branden na een fout
-            return "Camera starten mislukt: " + (e && e.name === "NotAllowedError"
+            if (vak) vak.classList.add("uit");
+            return "Camera starten mislukt (" + stap + "): " + (e && e.name === "NotAllowedError"
                 ? "geef de browser toestemming (adresbalk > camera)."
                 : (e && e.message ? e.message : e));
         }

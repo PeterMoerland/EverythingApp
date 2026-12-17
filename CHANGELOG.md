@@ -7,6 +7,7 @@ Opbouw van een regel: `- **Onderdeel** — Nieuw/Verbeterd/Opgelost: wat er vera
 
 ## 17-12-2026
 
+- **Scannen** — Verbeterd: het camerabeeld start steviger op de iPhone, en als het niet lukt staat er nu bij welke stap (melding van Peter).
 - **Drive-typen** — Opgelost: in het donkere thema waren de status (geblokkeerd, actueel) en de opmerking bij een firmwareversie slecht leesbaar (melding van Peter).
 
 ## 16-12-2026
