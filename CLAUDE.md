@@ -3808,6 +3808,24 @@ Artikelen is daarheen verhuisd). Recht om te wijzigen: `Voorraadbeheer` of `Dire
   `VoorraadPerMagazijn` (deels: plekfilter en Dragers), `VoorraadOrders`, `MateriaalInboeken`, `Report_VoorraadStand`.
 - Niet getest: alle schrijfacties (aanmaken, wijzigen, verplaatsen, inhoud, types, in-/uitboeken, corrigeren) en het printen.
 
+## Omroep: stem van Amazon Polly (18-12-2026)
+
+Wens Peter: een vrouwelijke Vlaamse stem voor de omroep. Windows heeft die niet (nl-BE alleen Bart), dus toch Polly
+(op 13-11 voorgesteld en toen niet gekozen).
+
+- **`Services/PollyStem.cs`**: `POST https://polly.<regio>.amazonaws.com/v1/speech` (pcm, 16 kHz), ondertekend met
+  `SigV4` uit BedrockClient.cs (dienst `polly`), geen AWS-pakket. `NaarHertz` rekent om naar 22,05 kHz.
+  Instellingen `Omroep:Polly` (`Stem` leeg = uit, `Engine` neural, `Regio` eu-central-1, `AccessKey`/`SecretKey`
+  leeg = de IAM-sleutels van Bedrock; een Bedrock API-sleutel werkt niet voor Polly).
+- **`OmroepService.SpreekAsync`**: Polly als die aan staat, bij elke fout de Windows-stem (logregel), zodat een
+  tijdmelding altijd klinkt. `MaakGeluidAsync(tekst, toon)` maakt het geluid en geeft de code en de gebruikte stem.
+- **Scherm**: regel met de stem, en knop **Beluisteren** (`<audio>` op `omroep/geluid/<code>.wav`): alleen op de
+  eigen computer, niets op de speakers; de melding zegt welke stem het werd en waarom Polly niet lukte.
+- **Getest 18-12 lokaal** (`Omroep__Polly__Stem=Lisa`): de ondertekening klopt (AWS herkent de gebruiker), maar de
+  IAM-gebruiker van Bedrock had het recht `polly:SynthesizeSpeech` nog niet (403); de terugval op Frank werkte
+  (geluid van 6,3 s via Beluisteren). **Lisa zelf is dus nog niet gehoord.** Niet op de speakers geprobeerd.
+- **Aanzetten op de server**: het recht toevoegen in IAM en `"Omroep": { "Polly": { "Stem": "Lisa" } }` in appsettings.
+
 ## Omroep op de Sonos-speakers (13-11-2026)
 
 Wens gebruiker: een gesproken tekst op alle Sonos-speakers; vrijdag 9:00 "Hebben jullie allemaal een broodje

@@ -5,6 +5,10 @@ app staat hij meestal dezelfde of de volgende werkdag. Ideeën of fouten? Gebrui
 
 Opbouw van een regel: `- **Onderdeel** — Nieuw/Verbeterd/Opgelost: wat er veranderd is (verzoek van …)`.
 
+## 18-12-2026
+
+- **Omroep** — Nieuw: de omroep kan spreken met een stem van Amazon Polly, bijvoorbeeld Lisa (Vlaams, vrouw); lukt dat niet, dan spreekt de Windows-stem zoals voorheen. Met de nieuwe knop Beluisteren hoor je een melding eerst op je eigen computer, zonder dat de speakers iets laten horen (verzoek van Peter).
+
 ## 17-12-2026
 
 - **Scannen** — Verbeterd: het camerabeeld start steviger op de iPhone, en als het niet lukt staat er nu bij welke stap (melding van Peter).

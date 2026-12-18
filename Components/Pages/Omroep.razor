@@ -29,7 +29,12 @@
     {
         <p class="uitleg">
             Een gesproken tekst op de Sonos-speakers. De muziek gaat even zachter en daarna vanzelf verder.
-            @if (_stem is { } st) { <text>Stem: <b>@st.Naam</b>@(st.Nederlands ? "" : " (geen Nederlandse stem!)").</text> }
+            @if (Dienst.PollyStem.Length > 0)
+            {
+                <text>Stem: <b>@Dienst.PollyStem</b> (Amazon Polly; de tekst gaat daarvoor naar AWS in de EU). Lukt dat niet, dan spreekt @(_stem?.Naam ?? "de Windows-stem").</text>
+                @if (Dienst.PollyOntbreekt.Length > 0) { <span class="sv-let"> @Dienst.PollyOntbreekt</span> }
+            }
+            else if (_stem is { } st) { <text>Stem: <b>@st.Naam</b>@(st.Nederlands ? "" : " (geen Nederlandse stem!)").</text> }
             else if (_stemFout is not null) { <span class="sv-let">@_stemFout</span> }
         </p>
         @if (_melding is not null) { <div class="melding @(_meldingFout ? "fout" : "ok")" style="position:static;max-width:none" @onclick="() => _melding = null">@_melding</div> }
@@ -53,10 +58,16 @@
                     Volume <input type="range" min="5" max="70" step="1" value="@_volume" @oninput="e => _volume = int.TryParse((string?)e.Value, out var v) ? v : _volume" /> @_volume
                 </label>
                 <label class="vink"><input type="checkbox" checked="@_toon" @onchange="e => _toon = e.Value is true" /> Toon vooraf</label>
+                <button disabled="@(_bezig || _tekst.Trim().Length == 0)" @onclick="Beluister"
+                        title="Hoor de melding op deze computer; er klinkt niets op de speakers">🔊 Beluisteren</button>
                 <button class="primair" disabled="@(_bezig || _tekst.Trim().Length == 0 || !_speakers.Any(Gekozen))" @onclick="NuOmroepen">
                     @(_bezig ? "Bezig…" : "📢 Omroepen")
                 </button>
             </div>
+            @if (_proefAdres is not null)
+            {
+                <audio @key="_proefAdres" src="@_proefAdres" controls autoplay style="margin-top:.5rem;height:32px"></audio>
+            }
         </section>
 
         @* ---------- op vaste tijden ---------- *@
@@ -192,6 +203,23 @@
             Toon(uit.Tekst, !uit.Gelukt);
         }
         catch (Exception ex) { Toon("Omroepen mislukt: " + ex.Message, true); }
+        finally { _bezig = false; }
+    }
+
+    private string? _proefAdres;
+
+    /// <summary>Alleen op deze computer laten horen (de stem proberen zonder het pand toe te spreken).</summary>
+    private async Task Beluister()
+    {
+        if (_bezig) return;
+        _bezig = true; _melding = null;
+        try
+        {
+            var (code, stem) = await Dienst.MaakGeluidAsync(_tekst, _toon);
+            _proefAdres = $"omroep/geluid/{code}.wav";
+            Toon("Je hoort het hier, met " + stem.TrimEnd('.') + ".", stem.Contains("lukte niet"));
+        }
+        catch (Exception ex) { Toon("Dat lukte niet: " + ex.Message, true); }
         finally { _bezig = false; }
     }
 

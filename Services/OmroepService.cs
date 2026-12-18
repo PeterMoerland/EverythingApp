@@ -96,18 +96,55 @@ public class OmroepService
 {
     private readonly SonosService _sonos;
     private readonly WindowsStem _stem;
+    private readonly PollyStem _polly;
     private readonly OmroepGeluid _geluid;
     private readonly IConfiguration _config;
     private readonly IServer _server;
     private readonly ILogger<OmroepService> _log;
 
-    public OmroepService(SonosService sonos, WindowsStem stem, OmroepGeluid geluid, IConfiguration config, IServer server,
+    public OmroepService(SonosService sonos, WindowsStem stem, PollyStem polly, OmroepGeluid geluid, IConfiguration config, IServer server,
                          ILogger<OmroepService> log)
     {
-        _sonos = sonos; _stem = stem; _geluid = geluid; _config = config; _server = server; _log = log;
+        _sonos = sonos; _stem = stem; _polly = polly; _geluid = geluid; _config = config; _server = server; _log = log;
     }
 
     public bool Ingesteld => _sonos.Ingesteld;
+
+    /// <summary>De Polly-stem als die aan staat (Omroep:Polly:Stem), anders leeg; voor de regel op het beheerscherm.</summary>
+    public string PollyStem => _polly.Aan ? _polly.Stem : "";
+    /// <summary>Waarom Polly niet kan werken, of leeg.</summary>
+    public string PollyOntbreekt => _polly.Aan ? _polly.Ontbreekt : "";
+
+    /// <summary>
+    /// Spreekt de tekst uit: met Amazon Polly als die aan staat, en anders (of als Polly niet lukt) met de Windows-stem,
+    /// zodat een melding op een vaste tijd altijd klinkt. Geeft ook terug welke stem het werd.
+    /// </summary>
+    private async Task<(byte[] Pcm, string Stem)> SpreekAsync(string tekst)
+    {
+        if (_polly.Aan)
+        {
+            try { return (await _polly.SpreekAsync(tekst), "de stem " + _polly.Stem + " (Amazon Polly)"); }
+            catch (Exception ex)
+            {
+                _log.LogWarning(ex, "Omroep: Amazon Polly lukte niet; de Windows-stem neemt het over.");
+                return (await _stem.SpreekAsync(tekst), "de Windows-stem, want Amazon Polly lukte niet: " + ex.Message);
+            }
+        }
+        return (await _stem.SpreekAsync(tekst), "de Windows-stem");
+    }
+
+    /// <summary>
+    /// Maakt het geluid (met of zonder ding-dong) en zet het een kwartier klaar op /omroep/geluid/&lt;code&gt;.wav.
+    /// Ook voor het voorbeluisteren op het beheerscherm: dan klinkt er niets op de speakers.
+    /// </summary>
+    public async Task<(string Code, string Stem)> MaakGeluidAsync(string tekst, bool toon)
+    {
+        var (spraak, stem) = await SpreekAsync((tekst ?? "").Trim());
+        var wav = Wav.Maak(toon
+            ? Wav.Achterelkaar(Wav.Stilte(0.25), Wav.Toon(), Wav.Stilte(0.25), spraak, Wav.Stilte(0.4))
+            : Wav.Achterelkaar(Wav.Stilte(0.4), spraak, Wav.Stilte(0.4)));
+        return (_geluid.Bewaar(wav), stem);
+    }
 
     /// <summary>Volume van een melding als er niets is opgegeven (0-100).</summary>
     public int StandaardVolume => Math.Clamp(_config.GetValue("Omroep:Volume", 25), 1, 100);
@@ -154,21 +191,14 @@ public class OmroepService
         }
         catch (Exception ex) { return new(new(), "De speakers zijn niet te bereiken: " + ex.Message); }
 
-        byte[] wav;
-        try
-        {
-            var spraak = await _stem.SpreekAsync(tekst);
-            wav = Wav.Maak(toon
-                ? Wav.Achterelkaar(Wav.Stilte(0.25), Wav.Toon(), Wav.Stilte(0.25), spraak, Wav.Stilte(0.4))
-                : Wav.Achterelkaar(Wav.Stilte(0.4), spraak, Wav.Stilte(0.4)));
-        }
+        string code;
+        try { code = (await MaakGeluidAsync(tekst, toon)).Code; }
         catch (Exception ex)
         {
             _log.LogWarning(ex, "Omroep: de tekst kon niet uitgesproken worden.");
             return new(new(), "De tekst kon niet uitgesproken worden: " + ex.Message);
         }
 
-        var code = _geluid.Bewaar(wav);
         var sterkte = Math.Clamp(volume ?? StandaardVolume, 1, 100);
         var taken = doel.Select(async s =>
         {

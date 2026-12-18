@@ -476,6 +476,7 @@ builder.Services.AddSingleton<Verlof>();            // Verlof: vrije dagen aanvr
 // Omroep op de Sonos-speakers (Beheer > Omroep): Windows-stem op de server, geluid klaarzetten, en de tijdklok voor
 // de meldingen op vaste tijden (tabel OmroepMeldingen). Services/OmroepService.cs, WindowsStem.cs.
 builder.Services.AddSingleton<WindowsStem>();
+builder.Services.AddSingleton<PollyStem>();   // Amazon Polly voor de omroep (Omroep:Polly:Stem); leeg = uit
 builder.Services.AddSingleton<OmroepGeluid>();
 builder.Services.AddSingleton<OmroepService>();
 builder.Services.AddSingleton<OmroepWaker>();
