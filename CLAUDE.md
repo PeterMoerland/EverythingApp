@@ -3808,6 +3808,77 @@ Artikelen is daarheen verhuisd). Recht om te wijzigen: `Voorraadbeheer` of `Dire
   `VoorraadPerMagazijn` (deels: plekfilter en Dragers), `VoorraadOrders`, `MateriaalInboeken`, `Report_VoorraadStand`.
 - Niet getest: alle schrijfacties (aanmaken, wijzigen, verplaatsen, inhoud, types, in-/uitboeken, corrigeren) en het printen.
 
+## Service ▸ Storingen: het storingslog (18-12-2026)
+
+Stefan leverde een losse app aan (`MDE-Storingslog-source.zip`: .NET 10, EF Core 9 met Pomelo, MudBlazor, eigen tabellen
+voor klanten, machines en medewerkers, geen aanmelding). Besluit Peter: **niet inhangen maar nabouwen** in de stijl van
+deze app, leeg beginnen, merken uit de merkenlijst van Artikelen, iedereen mag erbij, en een melding van het scherm
+Service komt ook in het log. De zip zelf staat niet in de repo.
+
+- **Menu**: Service loopt sinds 18-12 via een tegelpagina (`module/service`): "Wie werkte eraan?" (`/service`, adres
+  ongewijzigd) en "Storingen" (`/service/storingen`). Een functie erbij = een `MenuItem` in `Services/Menu.cs`.
+- **Database**: `Storingen_MariaDB.sql` (door Peter te draaien; zonder script meldt de pagina dat het log niet is
+  ingericht). Tabellen `Storingen`, `StoringActies`, `StoringOnderdelen`, `StoringOnderdeelSoorten`; FULLTEXT op
+  `Storingen (Titel, Probleem, Oplossing)` en `StoringActies (Omschrijving)`; filestore-soorten 347 (bij het probleem)
+  en 348 (bij de oplossing), MasterID = StoringID.
+- **Bestaande gegevens in plaats van Stefans stamtabellen**: klant = `RelatieID` (zoeken via `IRelatieRepository`),
+  machine = `ProductID` uit `Producten` van die klant (`Storingslog.MachinesVanKlantAsync`) of vrije tekst,
+  contactpersoon = een contactpersoon van de relatie of vrije tekst (keuze van mij; Peter antwoordde niet op die vraag),
+  behandelaar = een werknemer, merk = `MerkKiezer`, project optioneel. Klantnaam, machine, contactpersoon en merknaam
+  staan er **ook als tekst** bij: een oude storing blijft leesbaar en het zoekvak doorzoekt ze zonder joins op tabellen
+  met wisselende kolomnamen.
+- **`Services/Storingslog.cs`** (singleton, met `Storingen:Geheugen` voor lokaal testen): `ZoekAsync`, `StoringAsync`,
+  `BewaarAsync` (statuswissel en andere behandelaar komen vanzelf op de tijdlijn; afsluitdatum volgt de status),
+  `ActieToevoegenAsync`, onderdelen (`OnderdeelToevoegenAsync` maakt een onbekende soort aan; één schrijfwijze per soort
+  via `Genormaliseerd`), `EerderBijMachineAsync` (voorstellen), documenten via `FilestoreService`.
+- **Zoeken** (regels van Stefan, anders uitgewerkt): de tekst wordt gesplitst op alles wat geen letter of cijfer is
+  ("MP-200" = "mp" + "200"); elk woord moet ergens staan: full-text `+woord*` in titel, probleem, oplossing of een actie
+  (woorden korter dan 3 tekens zoals "E5" via LIKE, vanwege `innodb_ft_min_token_size`), of LIKE in klant, machine,
+  contactpersoon, soort, merk of typenummer; een getal mag het nummer van de storing zijn. Anders dan bij Stefan zitten
+  klant en machine dus in de vrije tekst, en tellen onderdelen per woord. De kolommen in `MATCH(...)` moeten precies die
+  van de index zijn.
+- **Scherm** `Components/Pages/StoringenPagina.razor`: lijst (standaard de open storingen; filters status, behandelaar,
+  soort), `?nieuw=1` (intake zonder oplossing), `?storing=n` (detail: melding, tijdlijn, onderdelen met "n eerder",
+  documenten, andere storingen van dezelfde machine of klant), `?zoek=tekst`. Kop en teksten bewaar je met Opslaan;
+  acties, onderdelen en documenten gaan meteen. Stijlen `.st-…` in `app.css` (statuskleuren `.sts-<code>`, want
+  `.st-bezig` bestond al).
+- **Service.razor**: na doorzetten per mail of "alleen opslaan" maakt `ZetInStoringslog` ook een storing (beller =
+  contactpersoon, één ontvanger = behandelaar, wie hem kreeg op de tijdlijn). De bestaande Servicemeldingen blijven
+  zoals ze waren; mislukt het log, dan gaat het doorzetten gewoon door.
+- **Niet overgenomen**: beheerschermen voor soorten (hernoemen kan alleen in de database), "bedoelde je"-suggesties
+  bij bijna gelijke namen, en verwijderen van een storing of een actie.
+- **Getoetst** (18-12, lokaal met `Storingen__Geheugen=true`, in de browser): klant zoeken (echte relatielijst, alleen
+  lezen), storing aanmaken, actie, onderdeel, status naar Opgelost met tijdlijnregel en afsluitdatum, lijst en zoeken
+  ("E5 MP-200 kn04h" vindt, onzin niet), donker thema. **Niet getoetst**: alle SQL (het script, het zoeken met
+  full-text, opslaan) want de tabellen bestaan nog niet; documenten uploaden en openen; contactpersonen en exemplaren
+  van een echte klant; de koppeling vanuit Service.razor.
+
+## Wiki: API voor Claude (18-12-2026)
+
+Wens gebruiker: "een API zodat wiki's toegevoegd kunnen worden". `Services/WikiBuitenApi.cs` (`MapWikiApi`, groep
+`/api/wiki`), uitleg voor de gebruiker in `Wiki-API.md`, skill voor Claude in `Skills/mde-wiki/SKILL.md`.
+
+- **Zelfde sleutel als het Activity board**: kop `X-Sleutel`, config `ActivityBoardApi:Sleutels`. De controle (404 zonder
+  sleutels, 401, 503 tijdens het aftellen naar een nieuwe versie) is uit `ActivityBoardApi.Met` gehaald naar
+  `ActivityBoardApi.SleutelpoortAsync`, die beide API's gebruiken; `Body` en `Heeft` zijn daar `internal` geworden.
+  Wie de werknemer is en of hij in dienst is komt uit `IActivityBoardRepository.GetPersonenAsync`.
+- **Adressen**: `GET /` (uitleg, wie ben ik), `GET|POST /ruimtes`, `GET /ruimtes/{id}`, `GET /zoek?q=`,
+  `GET /artikelen/{id}`, `POST /artikelen`, `PATCH /artikelen/{id}`, `POST /artikelen/{id}/bijlagen?naam=` (de inhoud van
+  het verzoek is het bestand, hoogstens 25 MB), `GET /bijlagen/{id}`.
+- **Regels**: een ruimte geef je op nummer, naam (als die een keer voorkomt) of pad ("Mechanica / InventorTools").
+  Dezelfde titel in dezelfde ruimte = 409 met het nummer van het bestaande artikel; in een andere ruimte = gewoon maken
+  met een `letOp` (`[[Titel]]` wijst naar het oudste). PATCH wijzigt alleen wat is meegegeven; met `versie` erbij geeft een
+  verouderde versie 409. Alleen een andere ruimte = verplaatsen zonder nieuwe versie (zoals slepen). Een bestaande naam
+  bij `POST /ruimtes` komt terug met `bestond: true`. Alles gaat via `Wiki` (dus versies en de filestore zoals het scherm).
+- **Bewust niet**: inactief zetten of terughalen, bijlage wissen, versie terugzetten, ruimtes hernoemen, verplaatsen of wissen.
+- **Downloads** (achter de aanmelding): `/tools/wiki-api/uitleg` en `/tools/wiki-api/skill` (zip); links op Werknemers ▸
+  tabblad API-sleutel. `Wiki-API.md` gaat via het csproj mee naar de publish-map, de skill via `Skills\**`.
+- **Getoetst** (18-12, lokaal met `Wiki__Geheugen=true` en een proefsleutel): alle adressen, de foutpaden (401, 400, 404,
+  409), UTF-8, bijlage heen en terug, en dat `/api/activityboard` nog werkt. **Niet getoetst**: tegen de echte database
+  en filestore (schrijven), het veld `project`, de 503 tijdens onderhoud, en de skill in Claude zelf.
+- Let op bij proberen met curl in Git Bash: een é op de opdrachtregel gaat als één byte weg en de API weigert dat (400);
+  stuur de inhoud uit een bestand (`--data-binary @bestand`).
+
 ## Omroep: stem van Amazon Polly (18-12-2026)
 
 Wens Peter: een vrouwelijke Vlaamse stem voor de omroep. Windows heeft die niet (nl-BE alleen Bart), dus toch Polly

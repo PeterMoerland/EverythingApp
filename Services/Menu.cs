@@ -106,7 +106,13 @@ public static class Menu
                 new MenuItem("Nacalculatie", "/financien/nacalculatie", "Financial", Icoon: "calculator"))),
 
         // Service: bij een storing zien wie aan het project werkte (verzoek van Michiel, 11-11-2026).
-        new MenuModule("service", "Service", "life-buoy") { Url = "/service" },
+        // Sinds 18-12-2026 via een pagina met tegels (wens Peter: er komt een tweede functie onder Service); een nieuwe
+        // functie = hier een MenuItem erbij. Het adres /service zelf is gebleven (links, favorieten, wiki).
+        new("service", "Service", "life-buoy",
+            new MenuGroep("Service",
+                new MenuItem("Wie werkte eraan?", "/service", Icoon: "life-buoy"),
+                // Storingslog (opzet van Stefan, ingebouwd 18-12-2026): Services/Storingslog.cs
+                new MenuItem("Storingen", "/service/storingen", Icoon: "triangle-alert"))),
 
         // Activity board: per project problemen op prioriteit en activiteiten op een kanbanbord (spec Freek Moerland).
         new MenuModule("activityboard", "Activity board", "kanban") { Url = "/activityboard" },

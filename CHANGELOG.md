@@ -7,6 +7,9 @@ Opbouw van een regel: `- **Onderdeel** — Nieuw/Verbeterd/Opgelost: wat er vera
 
 ## 18-12-2026
 
+- **Service ▸ Storingen** — Nieuw: het storingslog van Stefan zit nu in de app, als tegel onder Service. Je legt een storing vast met klant, machine, contactpersoon en behandelaar, houdt op een tijdlijn bij wat er gedaan is, zet de onderdelen erbij (soort, merk, typenummer) en hangt documenten of foto's aan het probleem en aan de oplossing. Het doel is terugzoeken: zoek op een foutcode, typenummer, klant of machine en je vindt de storing van toen met de oplossing. Een melding die je bij "Wie werkte eraan?" doorzet of opslaat, komt er vanzelf ook in (verzoek van Stefan en Peter).
+- **Service** — Verbeterd: Service in het menu opent nu een pagina met tegels, zodat er meer functies onder kunnen; "Wie werkte eraan?" is de eerste tegel en staat nog op hetzelfde adres (verzoek van Peter).
+- **Wiki** — Nieuw: de wiki heeft een API, zodat Claude op je pc artikelen kan opzoeken, toevoegen en bijwerken en er een plaatje of bijlage bij kan zetten ("zet deze uitleg in de wiki onder Mechanica"). Het werkt met dezelfde persoonlijke sleutel als het Activity board en alles staat op jouw naam; heb je Claude al gekoppeld, dan hoef je alleen de skill te installeren. Uitleg en skill staan bij Werknemers ▸ je eigen naam ▸ tabblad API-sleutel (verzoek van Peter).
 - **Omroep** — Nieuw: de omroep kan spreken met een stem van Amazon Polly, bijvoorbeeld Lisa (Vlaams, vrouw); lukt dat niet, dan spreekt de Windows-stem zoals voorheen. Met de nieuwe knop Beluisteren hoor je een melding eerst op je eigen computer, zonder dat de speakers iets laten horen (verzoek van Peter).
 
 ## 17-12-2026

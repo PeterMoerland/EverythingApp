@@ -1,5 +1,6 @@
 @page "/service"
 @inject IServiceRepository Repo
+@inject Storingslog Log
 @inject GoogleHerstel Herstel
 @inject MailService Post
 @inject MailPostbussen Postbussen
@@ -410,9 +411,10 @@
             else
                 await Herstel.VoerUitAsync(() => Post.VerstuurAsync(postbus, naar, MailOnderwerp, tekst + Environment.NewLine + "Groet," + Environment.NewLine + Ik.Naam));
             if (meldingId is int id) { try { await Repo.ZetGemaildAsync(id); } catch { } }
+            var storing = await ZetInStoringslog(aan, gemaild: true);
             _mailAan = null;
             _gekozen.Clear();
-            Toon($"Gemaild naar {namen}" + (meldingId is not null ? " en opgeslagen." : "."), false);
+            Toon($"Gemaild naar {namen}" + (meldingId is not null ? " en opgeslagen." : ".") + StoringZin(storing), false);
         }
         catch (Exception ex)
         {
@@ -430,6 +432,35 @@
     private async Task<int?> BewaarMelding(string aan)
         => await Repo.BewaarMeldingAsync(_project?.Id, _klant?.Id, _mBeller, _mTelefoon, _mWanneer, _mOmschrijving, aan, Ik.WerknemerId);
 
+    private static string StoringZin(int? storing) => storing is int nr ? $" Storing {nr} staat in het storingslog." : "";
+
+    /// <summary>
+    /// De melding ook als storing in het storingslog (Service ▸ Storingen; wens Peter 18-12-2026), met de beller als
+    /// contactpersoon en wie hem kreeg op de tijdlijn. Gaat de mail naar één persoon, dan is dat de behandelaar.
+    /// Null als het log er niet is of het niet lukte: het doorzetten zelf mag daar nooit op stuklopen.
+    /// </summary>
+    private async Task<int?> ZetInStoringslog(List<ServiceWerknemer> aan, bool gemaild)
+    {
+        try
+        {
+            if (_klant is not { } klant || !Log.Beschikbaar || !await Log.AanwezigAsync()) return null;
+            var tekst = _mOmschrijving.Trim();
+            var regel = tekst.Split('\n')[0].Trim();
+            var id = await Log.BewaarAsync(new Storing
+            {
+                KlantId = klant.Id, KlantNaam = klant.Naam, ProjectId = _project?.Id,
+                ContactNaam = _mBeller.Trim(), ContactTelefoon = _mTelefoon.Trim(), AangemeldOp = _mWanneer,
+                BehandelaarId = aan.Count == 1 ? aan[0].Id : null,
+                Titel = regel.Length > 90 ? regel[..90] + "…" : regel, Probleem = tekst,
+            }, Ik.WerknemerId, Ik.Naam);
+            await Log.ActieToevoegenAsync(id, Ik.WerknemerId, Ik.Naam,
+                gemaild ? "Doorgezet per mail aan " + string.Join(", ", aan.Select(a => a.Naam)) + "."
+                        : "Vastgelegd op het scherm Service (niet gemaild).");
+            return id;
+        }
+        catch { return null; }
+    }
+
     private async Task AlleenOpslaan()
     {
         if (!MailCompleet || _mBezig) return;
@@ -438,9 +469,10 @@
         try
         {
             await BewaarMelding("");
+            var storing = await ZetInStoringslog(new(), gemaild: false);
             _mailAan = null;
             _gekozen.Clear();
-            Toon("Melding opgeslagen (niet gemaild).", false);
+            Toon("Melding opgeslagen (niet gemaild)." + StoringZin(storing), false);
             await LaadMeldingen();
         }
         catch (Exception ex) { _mFout = "Opslaan mislukt: " + ex.Message; }

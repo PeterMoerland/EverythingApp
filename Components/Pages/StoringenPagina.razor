@@ -1,0 +1,636 @@
+@page "/service/storingen"
+@inject Storingslog Log
+@inject IRelatieRepository Relaties
+@inject IActivityBoardRepository Personenlijst
+@inject IArtikelRepository Artikelen
+@inject HuidigeGebruiker Ik
+@inject NavigationManager Nav
+@inject IJSRuntime JS
+
+@* Service ▸ Storingen: het storingslog (opzet van Stefan, ingebouwd 18-12-2026). Drie standen op één adres:
+   de lijst met zoeken, een nieuwe melding (?nieuw=1) en één storing (?storing=12) met tijdlijn, onderdelen en
+   documenten. Klant = een relatie, machine = een exemplaar of vrije tekst, behandelaar = een werknemer.
+   Zie Services/Storingslog.cs en Storingen_MariaDB.sql. *@
+
+<PageTitle>Storingen — MDE</PageTitle>
+
+<div class="page st-pagina">
+    @if (!_geladen)
+    {
+        <header class="topbar"><h1>Storingen</h1></header>
+        <p class="uitleg">Laden…</p>
+    }
+    else if (!_tabel)
+    {
+        <header class="topbar"><h1>Storingen</h1></header>
+        <section class="module-placeholder">
+            <p>Het storingslog is nog niet ingericht: het script <b>Storingen_MariaDB.sql</b> moet nog op de database worden uitgevoerd.</p>
+        </section>
+    }
+    else if (_s is { } s)
+    {
+        var nieuw = s.Id == 0;
+        <header class="topbar st-kop">
+            <button class="klein" @onclick="NaarLijst" title="Terug naar de lijst">← Lijst</button>
+            <h1>@(nieuw ? "Nieuwe storing" : $"Storing {s.Id}")</h1>
+            @if (!nieuw)
+            {
+                <span class="@("st-status sts-" + s.Status)">@StoringStatus.Naam(s.Status)</span>
+                <span class="uitleg">aangemeld @s.AangemeldOp.ToString("d-M-yyyy HH:mm")@(s.AangemeldDoor.Length > 0 ? $" door {s.AangemeldDoor}" : "")@(s.AfgeslotenOp is { } af ? $" · afgesloten {af:d-M-yyyy}" : "")</span>
+            }
+            <span class="st-rek"></span>
+            @if (MagSchrijven)
+            {
+                @if (nieuw) { <button @onclick="NaarLijst" disabled="@_bezig">Annuleren</button> }
+                <button class="primair" @onclick="Bewaar" disabled="@_bezig">@(nieuw ? "Storing aanmaken" : "Opslaan")</button>
+            }
+        </header>
+
+        <div class="st-raster">
+            <section class="st-blok">
+                <h2>Melding</h2>
+                <div class="st-velden">
+                    <label>Klant</label>
+                    <div>
+                        @if (s.KlantNaam.Length > 0 && !_klantKiezen)
+                        {
+                            <span class="st-gekozen"><b>@s.KlantNaam</b>
+                                @if (MagSchrijven) { <button class="link" @onclick="() => _klantKiezen = true">andere klant</button> }</span>
+                        }
+                        else
+                        {
+                            <input class="st-breed" placeholder="Typ een deel van de naam…" @bind="_klantZoek" @bind:event="oninput" @bind:after="ZoekKlant" autocomplete="off" />
+                            @if (_klanten.Count > 0)
+                            {
+                                <div class="st-keuzes">
+                                    @foreach (var k in _klanten)
+                                    {
+                                        <button class="wn-naam" @onclick="() => KiesKlant(k)">@k.Naam</button>
+                                    }
+                                </div>
+                            }
+                            else if (_klantZoek.Trim().Length >= 2 && !_klantBezig)
+                            {
+                                <span class="uitleg">Geen klant gevonden. <button class="link" @onclick="WisselAlleRelaties">@(_alleRelaties ? "Alleen klanten zoeken" : "Ook in leveranciers zoeken")</button></span>
+                            }
+                        }
+                    </div>
+
+                    <label>Machine</label>
+                    <div>
+                        <input class="st-breed" list="st-machines" value="@s.Machine" @onchange="MachineGewijzigd" disabled="@(!MagSchrijven)" autocomplete="off"
+                               placeholder="@(_machines.Count > 0 ? "Kies een exemplaar van deze klant, of typ" : "Type en serienummer, als je het weet")" />
+                        <datalist id="st-machines">
+                            @foreach (var m in _machines) { <option value="@m.Tekst"></option> }
+                        </datalist>
+                        @if (s.ProductId is not null) { <span class="uitleg" title="Gekoppeld aan het exemplaar in Producten"> ✓ exemplaar</span> }
+                    </div>
+
+                    <label>Contactpersoon</label>
+                    <div class="st-rij">
+                        <input list="st-contacten" value="@s.ContactNaam" @onchange="ContactGewijzigd" disabled="@(!MagSchrijven)" placeholder="Wie belde" autocomplete="off" />
+                        <datalist id="st-contacten">
+                            @foreach (var c in _contacten) { <option value="@c.Naam"></option> }
+                        </datalist>
+                        <input @bind="s.ContactTelefoon" disabled="@(!MagSchrijven)" placeholder="Telefoon" />
+                        <input @bind="s.ContactMail" disabled="@(!MagSchrijven)" placeholder="E-mail" />
+                    </div>
+
+                    <label>Aangemeld op</label>
+                    <div class="st-rij">
+                        <input type="datetime-local" @bind="s.AangemeldOp" disabled="@(!MagSchrijven)" />
+                        @if (s.ProjectTekst.Length > 0) { <span class="uitleg">project @s.ProjectTekst</span> }
+                    </div>
+
+                    <label>Behandelaar</label>
+                    <div class="st-rij">
+                        <select value="@(s.BehandelaarId?.ToString() ?? "")" @onchange="BehandelaarGewijzigd" disabled="@(!MagSchrijven)">
+                            <option value="">(nog niemand)</option>
+                            @foreach (var p in _personen.Where(p => p.Kiesbaar || p.Id == s.BehandelaarId))
+                            {
+                                <option value="@p.Id">@p.Naam</option>
+                            }
+                        </select>
+                        @if (!nieuw)
+                        {
+                            <select @bind="s.Status" disabled="@(!MagSchrijven)" title="Status">
+                                @foreach (var st in StoringStatus.Alle) { <option value="@st.Code">@st.Naam</option> }
+                            </select>
+                        }
+                    </div>
+
+                    <label>Titel</label>
+                    <input @bind="s.Titel" maxlength="200" disabled="@(!MagSchrijven)" placeholder="Kort: wat is er aan de hand" />
+
+                    <label>Probleem</label>
+                    <textarea rows="@(nieuw ? 8 : 6)" @bind="s.Probleem" disabled="@(!MagSchrijven)"
+                              placeholder="Wat meldt de klant, wat zie je, welke foutcode. Schrijf het zo dat een collega het later terugvindt."></textarea>
+
+                    @if (!nieuw)
+                    {
+                        <label>Oplossing</label>
+                        <div>
+                            <textarea rows="5" @bind="s.Oplossing" disabled="@(!MagSchrijven)"
+                                      placeholder="Wat was de oorzaak en wat heeft het opgelost. Dit is wat een collega bij de volgende storing zoekt."></textarea>
+                            @if (StoringStatus.IsKlaar(s.Status) && (string.IsNullOrWhiteSpace(s.Oplossing) || _onderdelen.Count == 0))
+                            {
+                                <p class="st-tip">Bij het afsluiten: vul de oplossing in en zet de onderdelen erbij die stuk of verdacht waren. Daarmee vind je deze storing later terug.</p>
+                            }
+                        </div>
+                    }
+                </div>
+                @if (nieuw)
+                {
+                    <p class="uitleg">Onderdelen, documenten en de tijdlijn vul je in nadat de storing is aangemaakt.</p>
+                }
+            </section>
+
+            @if (!nieuw)
+            {
+                <section class="st-blok">
+                    <h2>Tijdlijn</h2>
+                    @if (_acties.Count == 0) { <p class="uitleg">Nog niets genoteerd.</p> }
+                    <ul class="st-tijdlijn">
+                        @foreach (var a in _acties)
+                        {
+                            <li @key="a.Id">
+                                <span class="st-moment">@a.Moment.ToString("d-M-yyyy HH:mm")@(a.Werknemer.Length > 0 ? $" · {a.Werknemer}" : "")</span>
+                                <span class="st-actietekst">@a.Omschrijving</span>
+                            </li>
+                        }
+                    </ul>
+                    @if (MagSchrijven)
+                    {
+                        <textarea rows="3" @bind="_actie" @bind:event="oninput" placeholder="Wat heb je gedaan of geconstateerd?"></textarea>
+                        <div class="st-rij">
+                            <button class="primair" disabled="@(_bezig || _actie.Trim().Length == 0)" @onclick="VoegActieToe">Noteren</button>
+                        </div>
+                    }
+
+                    <h2 class="st-tussen">Onderdelen</h2>
+                    @if (_onderdelen.Count == 0) { <p class="uitleg">Nog geen onderdelen. Zet erbij wat er werkelijk in handen was.</p> }
+                    <ul class="st-onderdelen">
+                        @foreach (var o in _onderdelen)
+                        {
+                            <li @key="o.Id">
+                                <b>@o.Soort</b> @o.Merk <span class="st-type">@o.Typenummer</span>
+                                @if (o.Eerder > 0)
+                                {
+                                    <a class="st-eerder" href="@($"service/storingen?zoek={Uri.EscapeDataString(o.Typenummer)}")" title="Andere storingen met dit typenummer">@o.Eerder eerder</a>
+                                }
+                                @if (MagSchrijven) { <button class="link" title="Weghalen" @onclick="() => VerwijderOnderdeel(o)">✕</button> }
+                            </li>
+                        }
+                    </ul>
+                    @if (MagSchrijven)
+                    {
+                        @if (_eerderBijMachine.Where(e => !_onderdelen.Any(o => o.Tekst == e.Tekst)).ToList() is { Count: > 0 } voorstellen)
+                        {
+                            <div class="st-voorstellen">
+                                <span class="uitleg">Eerder bij deze machine:</span>
+                                @foreach (var e in voorstellen)
+                                {
+                                    <button class="klein" title="Dit onderdeel erbij zetten" @onclick="() => NeemOnderdeelOver(e)">+ @e.Tekst</button>
+                                }
+                            </div>
+                        }
+                        <div class="st-rij st-nieuwonderdeel">
+                            <input list="st-soorten" @bind="_oSoort" placeholder="Soort (servomotor, encoder…)" autocomplete="off" />
+                            <datalist id="st-soorten">
+                                @foreach (var so in _soorten) { <option value="@so.Naam"></option> }
+                            </datalist>
+                            <MerkKiezer @bind-Waarde="_oMerk" OpNieuwMerk="NieuwMerk" />
+                            <input list="st-typen" @bind="_oType" placeholder="Typenummer" autocomplete="off" />
+                            <datalist id="st-typen">
+                                @foreach (var t in _typen) { <option value="@t"></option> }
+                            </datalist>
+                            <button disabled="@(_bezig || _oSoort.Trim().Length == 0)" @onclick="VoegOnderdeelToe">Toevoegen</button>
+                        </div>
+                    }
+                </section>
+
+                <section class="st-blok st-volle">
+                    <h2>Documenten en foto's</h2>
+                    <div class="st-documenten">
+                        @foreach (var bijOplossing in new[] { false, true })
+                        {
+                            var deel = bijOplossing;
+                            <div>
+                                <h3>@(deel ? "Bij de oplossing" : "Bij het probleem")</h3>
+                                <ul class="st-doclijst">
+                                    @foreach (var d in _documenten.Where(x => x.BijOplossing == deel))
+                                    {
+                                        <li @key="d.Id">
+                                            @if (Log.Geheugen) { <span>@d.Naam</span> }
+                                            else { <a href="@($"bestand/{d.Id}")" target="_blank" rel="noopener">@(d.IsAfbeelding ? "🖼 " : "📄 ")@d.Naam</a> }
+                                            <span class="uitleg">@d.Op?.ToString("d-M-yyyy")</span>
+                                            @if (MagSchrijven) { <button class="link" title="Wissen" @onclick="() => VerwijderDocument(d)">✕</button> }
+                                        </li>
+                                    }
+                                </ul>
+                                @if (MagSchrijven)
+                                {
+                                    <span class="cs-rijvlak">⬆ bestand toevoegen (sleep of klik)
+                                        <InputFile @key="(_invoer, deel)" OnChange="e => DocumentOntvangen(e, deel)" multiple class="cs-invoer" /></span>
+                                }
+                            </div>
+                        }
+                    </div>
+                </section>
+
+                @if (_andere.Count > 0)
+                {
+                    <section class="st-blok st-volle">
+                        <h2>@(s.ProductId is not null ? "Andere storingen van deze machine" : "Andere storingen van deze klant")</h2>
+                        @Tabel(_andere, false)
+                    </section>
+                }
+            }
+        </div>
+    }
+    else
+    {
+        <header class="topbar st-kop">
+            <h1>Storingen</h1>
+            <span class="st-rek"></span>
+            @if (MagSchrijven) { <button class="primair" @onclick="@(() => Nav.NavigateTo("service/storingen?nieuw=1"))">+ Nieuwe storing</button> }
+        </header>
+        <div class="toolbar st-zoekbalk">
+            <input class="st-zoek" type="search" placeholder="Zoek op foutcode, onderdeel, typenummer, klant, machine…" @bind="_zoek" @bind:event="oninput"
+                   @onkeydown="ZoekToets" autocomplete="off" />
+            <button @onclick="Zoek" disabled="@_bezig">Zoeken</button>
+            <select @bind="_status" @bind:after="Zoek" title="Status">
+                <option value="open">Open</option>
+                <option value="">Alle</option>
+                @foreach (var st in StoringStatus.Alle) { <option value="@st.Code">@st.Naam</option> }
+            </select>
+            <select value="@(_behandelaar?.ToString() ?? "")" @onchange="FilterBehandelaar" title="Behandelaar">
+                <option value="">Iedereen</option>
+                @if (Ik.WerknemerId is int ik) { <option value="@ik">Mijn storingen</option> }
+                @foreach (var p in _personen.Where(p => p.Kiesbaar && p.Id != Ik.WerknemerId)) { <option value="@p.Id">@p.Naam</option> }
+            </select>
+            <select value="@(_soort?.ToString() ?? "")" @onchange="FilterSoort" title="Soort onderdeel">
+                <option value="">Elk onderdeel</option>
+                @foreach (var so in _soorten) { <option value="@so.Id">@so.Naam</option> }
+            </select>
+            <span class="uitleg">@(_totaal == 0 ? "Geen storingen gevonden" : _totaal == 1 ? "1 storing" : _totaal > _lijst.Count ? $"{_lijst.Count} van {_totaal} storingen" : $"{_totaal} storingen")</span>
+        </div>
+        @if (_lijst.Count > 0) { @Tabel(_lijst, true) }
+        else if (_zoek.Trim().Length == 0 && _status == "open" && _behandelaar is null && _soort is null)
+        {
+            <p class="uitleg">Er staan geen open storingen. Kies "Alle" om ook de opgeloste te zien, of zoek op een foutcode of typenummer.</p>
+        }
+    }
+</div>
+
+@if (_melding is not null)
+{
+    <div class="melding @(_meldingFout ? "fout" : "ok") sv-melding" @onclick="() => _melding = null">@_melding</div>
+}
+
+@code {
+    [SupplyParameterFromQuery(Name = "storing")] public int? StoringParam { get; set; }
+    [SupplyParameterFromQuery(Name = "nieuw")] public int? NieuwParam { get; set; }
+    [SupplyParameterFromQuery(Name = "zoek")] public string? ZoekParam { get; set; }
+
+    private bool _geladen, _tabel, _bezig;
+    private (int?, int?, string?)? _getoond;
+    private string? _melding;
+    private bool _meldingFout;
+
+    // lijst
+    private string _zoek = "", _status = "open";
+    private int? _behandelaar, _soort;
+    private List<Storing> _lijst = new();
+    private int _totaal;
+
+    // één storing
+    private Storing? _s;
+    private List<StoringActie> _acties = new();
+    private List<StoringOnderdeel> _onderdelen = new(), _eerderBijMachine = new();
+    private List<StoringDocument> _documenten = new();
+    private List<Storing> _andere = new();
+    private string _actie = "", _oSoort = "", _oType = "";
+    private int? _oMerk;
+    private int _invoer;
+
+    // keuzelijsten
+    private List<ActPersoon> _personen = new();
+    private List<(int Id, string Naam)> _soorten = new(), _merken = new();
+    private List<string> _typen = new();
+    private List<(int Id, string Tekst)> _machines = new();
+    private List<Contactpersoon> _contacten = new();
+    private List<Keuze> _klanten = new();
+    private string _klantZoek = "";
+    private bool _klantKiezen, _klantBezig, _alleRelaties;
+
+    /// <summary>Zoals de wiki: iedereen die als werknemer bekend is; lokaal zonder aanmelding ook.</summary>
+    private bool MagSchrijven => Ik.WerknemerId is not null || (!Ik.Ingelogd && !Ik.IsWerkplek);
+
+    protected override async Task OnParametersSetAsync()
+    {
+        try
+        {
+            if (!_geladen)
+            {
+                await Ik.ZorgGeladenAsync();
+                _tabel = Log.Beschikbaar && await Log.AanwezigAsync();
+                if (_tabel)
+                {
+                    try { _personen = await Personenlijst.GetPersonenAsync(); } catch { _personen = new(); }
+                    _soorten = await Log.SoortenAsync();
+                }
+            }
+            if (_tabel && _getoond != (StoringParam, NieuwParam, ZoekParam))
+            {
+                _getoond = (StoringParam, NieuwParam, ZoekParam);
+                if (StoringParam is int id) await Open(id);
+                else if (NieuwParam is not null) BeginNieuw();
+                else
+                {
+                    _s = null;
+                    if (ZoekParam is { Length: > 0 } z) { _zoek = z; _status = ""; }
+                    await Zoek();
+                }
+            }
+        }
+        catch (Exception ex) { Toon("Laden mislukt: " + ex.GetBaseException().Message, true); }
+        finally { _geladen = true; }
+    }
+
+    private void Toon(string tekst, bool fout = false)
+    {
+        _melding = tekst;
+        _meldingFout = fout;
+        if (fout) return;
+        _ = Task.Delay(4000).ContinueWith(_ => InvokeAsync(() =>
+        {
+            if (_melding == tekst) { _melding = null; StateHasChanged(); }
+        }));
+    }
+
+    private void NaarLijst() => Nav.NavigateTo("service/storingen");
+
+    // ------------------------------------------------------------------ lijst
+
+    private async Task Zoek()
+    {
+        _bezig = true;
+        try
+        {
+            (_lijst, _totaal) = await Log.ZoekAsync(new StoringZoek(_zoek, _status, BehandelaarId: _behandelaar, SoortId: _soort), 200);
+        }
+        catch (Exception ex) { Toon("Zoeken mislukt: " + ex.GetBaseException().Message, true); }
+        finally { _bezig = false; }
+    }
+
+    private async Task ZoekToets(KeyboardEventArgs e) { if (e.Key == "Enter") await Zoek(); }
+    private async Task FilterBehandelaar(ChangeEventArgs e) { _behandelaar = int.TryParse((string?)e.Value, out var id) ? id : null; await Zoek(); }
+    private async Task FilterSoort(ChangeEventArgs e) { _soort = int.TryParse((string?)e.Value, out var id) ? id : null; await Zoek(); }
+
+    private RenderFragment Tabel(List<Storing> lijst, bool metKlant) => __builder =>
+    {
+        <table class="kiezer-tabel st-tabel">
+            <thead>
+                <tr>
+                    <th style="width:4rem">Nr</th>
+                    <th style="width:8.5rem">Aangemeld</th>
+                    @if (metKlant) { <th style="width:15rem">Klant</th> }
+                    <th style="width:12rem">Machine</th>
+                    <th>Storing</th>
+                    <th style="width:10rem">Status</th>
+                    <th style="width:11rem">Behandelaar</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var x in lijst)
+                {
+                    <tr @key="x.Id" @onclick="@(() => Nav.NavigateTo($"service/storingen?storing={x.Id}"))">
+                        <td class="nr">@x.Id</td>
+                        <td>@x.AangemeldOp.ToString("d-M-yyyy HH:mm")</td>
+                        @if (metKlant) { <td>@x.KlantNaam</td> }
+                        <td>@x.Machine</td>
+                        <td><span>@x.Titel</span>
+                            @if (x.OnderdelenTekst.Length > 0) { <div class="sv-klein st-onder">@x.OnderdelenTekst</div> }</td>
+                        <td><span class="@("st-status sts-" + x.Status)">@StoringStatus.Naam(x.Status)</span></td>
+                        <td>@x.Behandelaar</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    };
+
+    // ------------------------------------------------------------------ één storing
+
+    private void BeginNieuw()
+    {
+        _s = new Storing
+        {
+            AangemeldOp = DateTime.Now.AddSeconds(-DateTime.Now.Second),
+            BehandelaarId = Ik.WerknemerId,
+            Behandelaar = _personen.FirstOrDefault(p => p.Id == Ik.WerknemerId)?.Naam ?? "",
+        };
+        _acties = new(); _onderdelen = new(); _documenten = new(); _andere = new(); _eerderBijMachine = new();
+        _machines = new(); _contacten = new(); _klanten = new();
+        _klantZoek = ""; _klantKiezen = true;
+    }
+
+    private async Task Open(int id)
+    {
+        var s = await Log.StoringAsync(id);
+        if (s is null) { _s = null; Toon($"Storing {id} bestaat niet.", true); await Zoek(); return; }
+        _s = s;
+        _acties = s.Acties;
+        _onderdelen = s.Onderdelen;
+        _klantKiezen = false; _klantZoek = ""; _klanten = new();
+        _actie = _oSoort = _oType = ""; _oMerk = null;
+        _documenten = await Log.DocumentenAsync(id);
+        _typen = await Log.TypenummersAsync();
+        _soorten = await Log.SoortenAsync();
+        try { _merken = await Artikelen.GetMerkenAsync(); } catch { _merken = new(); }
+        await LaadKlantLijsten();
+        _eerderBijMachine = s.ProductId is int p ? await Log.EerderBijMachineAsync(p, id) : new();
+        try
+        {
+            var filter = s.ProductId is int pid ? new StoringZoek(ProductId: pid) : s.KlantId is int kid ? new StoringZoek(KlantId: kid) : null;
+            _andere = filter is null ? new() : (await Log.ZoekAsync(filter, 9)).Lijst.Where(x => x.Id != id).Take(8).ToList();
+        }
+        catch { _andere = new(); }
+    }
+
+    /// <summary>De exemplaren en contactpersonen van de gekozen klant, voor de keuzelijsten.</summary>
+    private async Task LaadKlantLijsten()
+    {
+        _machines = new(); _contacten = new();
+        if (_s?.KlantId is not int k) return;
+        try { _machines = await Log.MachinesVanKlantAsync(k); } catch { }
+        try { _contacten = (await Relaties.GetContactpersonenAsync(k, false)).Where(c => c.Naam.Trim().Length > 0).ToList(); } catch { }
+    }
+
+    private async Task ZoekKlant()
+    {
+        var zoek = _klantZoek.Trim();
+        if (zoek.Length < 2) { _klanten = new(); return; }
+        _klantBezig = true;
+        try
+        {
+            var gevonden = await Relaties.ZoekAsync(zoek, alleenKlanten: !_alleRelaties, alleenLeveranciers: false, 0, 12);
+            if (zoek == _klantZoek.Trim()) _klanten = gevonden;       // een later antwoord op een oudere zoektekst telt niet
+        }
+        catch { _klanten = new(); }
+        finally { _klantBezig = false; }
+    }
+
+    private async Task WisselAlleRelaties() { _alleRelaties = !_alleRelaties; await ZoekKlant(); }
+
+    private async Task KiesKlant(Keuze k)
+    {
+        if (_s is not { } s) return;
+        if (s.KlantId != k.Id) { s.ProductId = null; s.ContactId = null; }       // machine en contactpersoon hoorden bij de vorige klant
+        s.KlantId = k.Id;
+        s.KlantNaam = k.Naam;
+        _klantKiezen = false; _klanten = new(); _klantZoek = "";
+        await LaadKlantLijsten();
+    }
+
+    private void MachineGewijzigd(ChangeEventArgs e)
+    {
+        if (_s is not { } s) return;
+        s.Machine = ((string?)e.Value ?? "").Trim();
+        var tref = _machines.FirstOrDefault(m => m.Tekst.Equals(s.Machine, StringComparison.OrdinalIgnoreCase));
+        s.ProductId = tref.Id != 0 ? tref.Id : null;
+    }
+
+    private void ContactGewijzigd(ChangeEventArgs e)
+    {
+        if (_s is not { } s) return;
+        s.ContactNaam = ((string?)e.Value ?? "").Trim();
+        var c = _contacten.FirstOrDefault(x => x.Naam.Trim().Equals(s.ContactNaam, StringComparison.OrdinalIgnoreCase));
+        s.ContactId = c?.Id;
+        if (c is null) return;
+        // de gegevens van de contactpersoon overnemen; wat de beller zelf opgaf en al is ingevuld blijft staan
+        if (s.ContactTelefoon.Trim().Length == 0) s.ContactTelefoon = c.Mobiel.Trim().Length > 0 ? c.Mobiel.Trim() : c.Telefoon.Trim();
+        if (s.ContactMail.Trim().Length == 0) s.ContactMail = c.Mail.Trim();
+    }
+
+    private void BehandelaarGewijzigd(ChangeEventArgs e)
+    {
+        if (_s is not { } s) return;
+        s.BehandelaarId = int.TryParse((string?)e.Value, out var id) ? id : null;
+        s.Behandelaar = _personen.FirstOrDefault(p => p.Id == s.BehandelaarId)?.Naam ?? "";
+    }
+
+    private async Task Bewaar()
+    {
+        if (_s is not { } s || _bezig || !MagSchrijven) return;
+        _bezig = true;
+        try
+        {
+            var nieuw = s.Id == 0;
+            var id = await Log.BewaarAsync(s, Ik.WerknemerId, Ik.Naam);
+            if (nieuw) { Toon($"Storing {id} is aangemaakt."); Nav.NavigateTo($"service/storingen?storing={id}"); }
+            else { await Open(id); Toon("Opgeslagen."); }
+        }
+        catch (InvalidOperationException ex) { Toon(ex.Message, true); }
+        catch (Exception ex) { Toon("Opslaan mislukt: " + ex.GetBaseException().Message, true); }
+        finally { _bezig = false; }
+    }
+
+    private async Task Herlaad()
+    {
+        if (_s is not { Id: > 0 } s) return;
+        var vers = await Log.StoringAsync(s.Id);
+        if (vers is null) return;
+        _acties = vers.Acties;
+        _onderdelen = vers.Onderdelen;
+    }
+
+    private async Task VoegActieToe()
+    {
+        if (_s is not { Id: > 0 } s || _bezig || !MagSchrijven) return;
+        _bezig = true;
+        try
+        {
+            await Log.ActieToevoegenAsync(s.Id, Ik.WerknemerId, Ik.Naam, _actie);
+            _actie = "";
+            await Herlaad();
+        }
+        catch (Exception ex) { Toon(ex is InvalidOperationException ? ex.Message : "Noteren mislukt: " + ex.GetBaseException().Message, true); }
+        finally { _bezig = false; }
+    }
+
+    private void NieuwMerk((int Id, string Naam) m) { if (_merken.All(x => x.Id != m.Id)) _merken.Add(m); }
+
+    private async Task VoegOnderdeelToe()
+    {
+        var merk = _oMerk is int id ? _merken.FirstOrDefault(m => m.Id == id).Naam ?? "" : "";
+        if (_oMerk is not null && merk.Length == 0)
+        {
+            try { _merken = await Artikelen.GetMerkenAsync(); merk = _merken.FirstOrDefault(m => m.Id == _oMerk).Naam ?? ""; } catch { }
+        }
+        await ZetOnderdeel(_oSoort, _oMerk, merk, _oType);
+    }
+
+    private Task NeemOnderdeelOver(StoringOnderdeel e) => ZetOnderdeel(e.Soort, e.MerkId, e.Merk, e.Typenummer);
+
+    private async Task ZetOnderdeel(string soort, int? merkId, string merk, string type)
+    {
+        if (_s is not { Id: > 0 } s || _bezig || !MagSchrijven) return;
+        _bezig = true;
+        try
+        {
+            await Log.OnderdeelToevoegenAsync(s.Id, soort, merkId, merk, type);
+            _oSoort = _oType = ""; _oMerk = null;
+            await Herlaad();
+            _soorten = await Log.SoortenAsync();
+            _typen = await Log.TypenummersAsync();
+        }
+        catch (Exception ex) { Toon(ex is InvalidOperationException ? ex.Message : "Toevoegen mislukt: " + ex.GetBaseException().Message, true); }
+        finally { _bezig = false; }
+    }
+
+    private async Task VerwijderOnderdeel(StoringOnderdeel o)
+    {
+        if (_s is not { Id: > 0 } s || !MagSchrijven) return;
+        bool ja;
+        try { ja = await JS.InvokeAsync<bool>("mdeBevestig", $"Het onderdeel '{o.Tekst}' weghalen bij deze storing?"); } catch { ja = false; }
+        if (!ja) return;
+        try { await Log.OnderdeelVerwijderAsync(s.Id, o.Id); await Herlaad(); }
+        catch (Exception ex) { Toon("Weghalen mislukt: " + ex.GetBaseException().Message, true); }
+    }
+
+    // ------------------------------------------------------------------ documenten
+
+    private async Task DocumentOntvangen(InputFileChangeEventArgs e, bool bijOplossing)
+    {
+        if (_s is not { Id: > 0 } s || !MagSchrijven) return;
+        var geweigerd = new List<string>();
+        var gelukt = 0;
+        foreach (var f in e.GetMultipleFiles(10))
+        {
+            if (f.Size == 0 || f.Size > Storingslog.MaxDocument) { geweigerd.Add($"{f.Name}: leeg of groter dan 25 MB"); continue; }
+            try
+            {
+                using var m = new MemoryStream();
+                await using (var stroom = f.OpenReadStream(Storingslog.MaxDocument)) await stroom.CopyToAsync(m);
+                await Log.DocumentToevoegenAsync(s.Id, bijOplossing, f.Name, m.ToArray(), Ik.WerknemerId);
+                gelukt++;
+            }
+            catch (Exception ex) { geweigerd.Add($"{f.Name}: {ex.GetBaseException().Message}"); }
+        }
+        _invoer++;
+        try { _documenten = await Log.DocumentenAsync(s.Id); } catch { }
+        if (geweigerd.Count > 0) Toon("Niet toegevoegd: " + string.Join("; ", geweigerd), true);
+        else if (gelukt > 0) Toon(gelukt == 1 ? "Het bestand is toegevoegd." : $"{gelukt} bestanden zijn toegevoegd.");
+    }
+
+    private async Task VerwijderDocument(StoringDocument d)
+    {
+        if (_s is not { Id: > 0 } s || !MagSchrijven) return;
+        bool ja;
+        try { ja = await JS.InvokeAsync<bool>("mdeBevestig", $"'{d.Naam}' wissen? Het bestand is daarna echt weg."); } catch { ja = false; }
+        if (!ja) return;
+        try { await Log.DocumentVerwijderAsync(s.Id, d.Id); _documenten = await Log.DocumentenAsync(s.Id); }
+        catch (Exception ex) { Toon("Wissen mislukt: " + ex.GetBaseException().Message, true); }
+    }
+}

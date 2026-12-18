@@ -334,6 +334,7 @@ if (builder.Configuration.GetValue<bool>("ActivityBoard:Geheugen"))
 builder.Services.AddSingleton<ActStatuslijsten>();  // Activity board: tabblad Statuslijsten
 builder.Services.AddSingleton<ActAfbeeldingen>();   // Activity board: afbeeldingen bij de tekstvelden
 builder.Services.AddSingleton<ClaudeShares>();      // Tools ▸ Claude Shares: .md-bestanden bij een project, met versies
+builder.Services.AddSingleton<Storingslog>();       // Service ▸ Storingen: het storingslog (opzet van Stefan), Storingen_MariaDB.sql
 builder.Services.AddSingleton<Wiki>();              // Wiki: ruimtes met artikelen in markdown, versies, bijlagen in de filestore
 builder.Services.AddSingleton<InventorSamenstellingen>();   // de artikeldatabase bijwerken met een export uit Inventor (30-11-2026)
 builder.Services.AddSingleton<InventorBoom>();      // Artikelen ▸ Inventor-boom: de export uit Inventor bekijken (InventorAssemblyTree)
@@ -1716,6 +1717,8 @@ app.MapGet("/api/componenten", async (HttpContext ctx, IEcComponentRepository ec
 // geen sleutels = uit). Zie Services/ActivityBoardApi.cs en ActivityBoard-API.md.
 // ---------------------------------------------------------------------------
 app.MapActivityBoardApi();
+// De wiki van buiten de browser: /api/wiki/… met dezelfde persoonlijke sleutel. Zie Services/WikiBuitenApi.cs en Wiki-API.md.
+app.MapWikiApi();
 // afbeeldingen bij een activiteit: uploaden (slepen) en tonen; Services/ActAfbeeldingen.cs
 var actAfbeeldingen = app.MapActAfbeeldingen();
 if (loginAan) actAfbeeldingen.RequireAuthorization();
@@ -1732,6 +1735,7 @@ var offerteDocApi = app.MapOfferteDocumentApi();
 if (loginAan) offerteDocApi.RequireAuthorization();
 // de uitleg en de skill voor Claude Code als download (links bij "mijn sleutel" op de pagina Werknemers)
 foreach (var adres in app.MapActivityBoardUitleg()) { if (loginAan) adres.RequireAuthorization(); }
+foreach (var adres in app.MapWikiApiUitleg()) { if (loginAan) adres.RequireAuthorization(); }
 
 var componenten = app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();

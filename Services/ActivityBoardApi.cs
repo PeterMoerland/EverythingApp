@@ -814,13 +814,16 @@ public static class ActivityBoardApi
             => Dienst<ILoggerFactory>().CreateLogger("ActivityBoardApi").LogInformation("Activity board API, {Wie} ({Id}): {Wat}", Wie.Naam, Wie.Id, wat);
     }
 
-    /// <summary>Controleert de sleutel en voert het werk uit; een fout in de app wordt een nette 500 zonder details.</summary>
-    private static async Task<IResult> Met(HttpContext ctx, Func<Verzoek, Task<IResult>> werk)
+    /// <summary>
+    /// De poort van elke API met een persoonlijke sleutel (het Activity board, en sinds 18-12-2026 de wiki in
+    /// <see cref="WikiBuitenApi"/>): geen sleutels ingesteld = het adres bestaat niet (404), een onbekende sleutel = 401,
+    /// en dicht (503) tijdens het aftellen naar een nieuwe versie. Geeft de werknemer van de sleutel, of het antwoord
+    /// waarmee de aanroep stopt.
+    /// </summary>
+    internal static async Task<(int? Werknemer, IResult? Weigering)> SleutelpoortAsync(HttpContext ctx)
     {
-        var repo = ctx.RequestServices.GetRequiredService<IActivityBoardRepository>();
-        var config = ctx.RequestServices.GetRequiredService<IConfiguration>();
-        var sleutels = Sleutels(config);
-        if (sleutels.Count == 0 || !repo.Beschikbaar) return Results.NotFound();      // API uit: het adres bestaat niet
+        var sleutels = Sleutels(ctx.RequestServices.GetRequiredService<IConfiguration>());
+        if (sleutels.Count == 0) return (null, Results.NotFound());
 
         var gegeven = ctx.Request.Headers["X-Sleutel"].FirstOrDefault()?.Trim() ?? "";
         if (gegeven.Length == 0 && ctx.Request.Headers.Authorization.FirstOrDefault() is { } auth && auth.StartsWith("Bearer ", Los))
@@ -833,7 +836,7 @@ public static class ActivityBoardApi
         if (werknemer is null)
         {
             await Task.Delay(400);      // raden vertragen
-            return Fout(401, "Onbekende of ontbrekende sleutel. Stuur je sleutel mee in de kop X-Sleutel.");
+            return (null, Fout(401, "Onbekende of ontbrekende sleutel. Stuur je sleutel mee in de kop X-Sleutel."));
         }
 
         // Er is een nieuwe versie aangekondigd (de aftelbalk loopt bij iedereen): de API is dicht tot de app weer is
@@ -846,20 +849,30 @@ public static class ActivityBoardApi
             var wanneer = onderhoud.Om > DateTime.Now ? $"De app stopt om {onderhoud.Om:HH:mm} voor een nieuwe versie" : "De app wordt op dit moment bijgewerkt";
             var minuten = (int)Math.Ceiling(wacht / 60.0);
             var over = minuten <= 1 ? "een minuut" : $"{minuten} minuten";
-            return Results.Json(new
+            return (null, Results.Json(new
             {
                 fout = $"{wanneer}; de API is zolang dicht. Er is niets gelezen of gewijzigd. Probeer het over ongeveer {over} opnieuw.",
                 onderhoud = true,
                 opnieuwNaSeconden = wacht,
-            }, Json, statusCode: 503);
+            }, Json, statusCode: 503));
         }
+        return (werknemer, null);
+    }
+
+    /// <summary>Controleert de sleutel en voert het werk uit; een fout in de app wordt een nette 500 zonder details.</summary>
+    private static async Task<IResult> Met(HttpContext ctx, Func<Verzoek, Task<IResult>> werk)
+    {
+        var repo = ctx.RequestServices.GetRequiredService<IActivityBoardRepository>();
+        if (!repo.Beschikbaar) return Results.NotFound();      // API uit: het adres bestaat niet
+        var (werknemer, weigering) = await SleutelpoortAsync(ctx);
+        if (weigering is not null) return weigering;
 
         try
         {
             if (!await repo.TabellenAanwezigAsync()) return Fout(503, "Het Activity board is in deze app nog niet ingericht.");
             var personen = await repo.GetPersonenAsync();
             var opId = personen.GroupBy(p => p.Id).ToDictionary(g => g.Key, g => g.First());
-            if (!opId.TryGetValue(werknemer.Value, out var ik) || !ik.Kiesbaar)
+            if (!opId.TryGetValue(werknemer ?? 0, out var ik) || !ik.Kiesbaar)
                 return Fout(403, "De werknemer van deze sleutel bestaat niet of is uit dienst.");
             // persoonlijke boards: de API ziet precies wat deze werknemer in de app ziet (Services/ActToegang.cs)
             return await werk(new Verzoek { Http = ctx, Repo = ActToegang.Voor(repo, () => ik.Id), Wie = new Beller(ik.Id, ik.Naam), Personen = personen, OpId = opId });
@@ -887,7 +900,7 @@ public static class ActivityBoardApi
     /// neemt verkeerde bytes aan en struikelt pas bij het uitlezen van een tekst, wat een 500 gaf in plaats van een 400
     /// (gevonden bij het proberen: curl en Windows PowerShell 5 sturen é zonder moeite als één byte).
     /// </summary>
-    private static async Task<JsonElement?> Body(HttpContext ctx)
+    internal static async Task<JsonElement?> Body(HttpContext ctx)
     {
         try
         {
@@ -958,7 +971,7 @@ public static class ActivityBoardApi
         try { await prod.BijStatusAsync(a.Id, a.Titel, a.Status, door); } catch { }
     }
 
-    private static bool Heeft(JsonElement o, string naam, out JsonElement waarde)
+    internal static bool Heeft(JsonElement o, string naam, out JsonElement waarde)
     {
         foreach (var p in o.EnumerateObject())
             if (p.Name.Equals(naam, Los)) { waarde = p.Value; return true; }
