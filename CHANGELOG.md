@@ -7,6 +7,8 @@ Opbouw van een regel: `- **Onderdeel** — Nieuw/Verbeterd/Opgelost: wat er vera
 
 ## 18-12-2026
 
+- **Projecten ▸ Project uren overzicht** — Nieuw: de geboekte uren van een project, per werkorder, zoals het scherm Uren overzicht in Access maar een laag dieper. Kies de klant en het project, vink werkorders aan of uit en filter op werknemer en periode; elke werkorder heeft een subtotaal. Met "Kopiëren voor Excel" of "Afdrukken" maak je er een overzicht voor de klant van (verzoek van Arjen).
+- **Broodjes** — Verbeterd: "Totaal per product" staat nu op alfabet met de wraps onderaan, in plaats van op aantal; dat bestelt makkelijker. De lijst in de mail aan de bakker heeft dezelfde volgorde (verzoek van Tim).
 - **Planning** — Opgelost: met de lineaal aan bleef het bord na een filter (of na "Alles dicht") even ver naar beneden schuiven als de lange lijst van daarvoor, in het niets. De schuifhoogte volgt nu weer wat er in beeld staat (melding van Freek).
 - **Service ▸ Storingen** — Nieuw: het storingslog van Stefan zit nu in de app, als tegel onder Service. Je legt een storing vast met klant, machine, contactpersoon en behandelaar, houdt op een tijdlijn bij wat er gedaan is, zet de onderdelen erbij (soort, merk, typenummer) en hangt documenten of foto's aan het probleem en aan de oplossing. Het doel is terugzoeken: zoek op een foutcode, typenummer, klant of machine en je vindt de storing van toen met de oplossing. Een melding die je bij "Wie werkte eraan?" doorzet of opslaat, komt er vanzelf ook in (verzoek van Stefan en Peter).
 - **Service** — Verbeterd: Service in het menu opent nu een pagina met tegels, zodat er meer functies onder kunnen; "Wie werkte eraan?" is de eerste tegel en staat nog op hetzelfde adres (verzoek van Peter).

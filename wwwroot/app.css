@@ -6932,3 +6932,30 @@ html[data-thema="donker"] .st-status.sts-bezig { background: #3d3015; border-col
 html[data-thema="donker"] .st-status.sts-wachtklant, html[data-thema="donker"] .st-status.sts-wachtonderdelen { background: #33254a; border-color: #553c79; color: #dcc3f7; }
 html[data-thema="donker"] .st-status.sts-opgelost { background: #1c3a22; border-color: #2f5f38; color: #b4e2ba; }
 html[data-thema="donker"] .st-eerder { background: #1b2f4d; color: #b9d5fb; }
+
+/* ---- Projecten ▸ Project uren overzicht (Components/Pages/UrenOverzichtPagina.razor) ---- */
+.uo-kies { display: flex; flex-wrap: wrap; gap: 1.5rem 3rem; margin-bottom: .8rem; }
+.uo-kies > div { min-width: 20rem; max-width: 44rem; flex: 1 1 20rem; }
+.uo-balk { margin-bottom: .5rem; }
+.uo-rek { flex: 1; }
+.uo-werkorders { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .5rem; margin-bottom: .7rem; }
+.uo-werkorders .sv-label { margin: 0 .3rem 0 0; }
+.uo-wo { display: inline-flex; align-items: center; gap: .3rem; padding: .1rem .55rem; border: 1px solid #d3d9e1; border-radius: 999px; background: #fff; cursor: pointer; }
+.uo-wo.uit { opacity: .55; }
+.uo-tabel th { text-align: left; padding: .3rem .5rem; border-bottom: 1px solid #d6dde6; font-weight: 600; }
+.uo-tabel td { vertical-align: top; }
+.uo-tabel tr:hover td { cursor: default; }
+.uo-tabel .uo-getal, .uo-getal { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.uo-tabel tr.uo-groep td { background: #eef2f7; border-top: 1px solid #d6dde6; }
+.uo-tabel tr.uo-totaal td { font-weight: 700; border-top: 2px solid #aab4c2; }
+.uo-oms { white-space: pre-line; }
+html[data-thema="donker"] .uo-wo { background: var(--d1); border-color: var(--d3); }
+html[data-thema="donker"] .uo-tabel th, html[data-thema="donker"] .uo-tabel tr.uo-groep td { border-color: var(--d3); }
+html[data-thema="donker"] .uo-tabel tr.uo-groep td { background: var(--d2); }
+html[data-thema="donker"] .uo-tabel tr.uo-totaal td { border-color: var(--dt3); }
+@media print {
+    .uo-pagina .uo-geenprint { display: none !important; }
+    .uo-tabel { font-size: 11px; }
+    .uo-tabel tbody { break-inside: auto; }
+    .uo-tabel tr { break-inside: avoid; }
+}

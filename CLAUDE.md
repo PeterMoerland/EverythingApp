@@ -3808,6 +3808,24 @@ Artikelen is daarheen verhuisd). Recht om te wijzigen: `Voorraadbeheer` of `Dire
   `VoorraadPerMagazijn` (deels: plekfilter en Dragers), `VoorraadOrders`, `MateriaalInboeken`, `Report_VoorraadStand`.
 - Niet getest: alle schrijfacties (aanmaken, wijzigen, verplaatsen, inhoud, types, in-/uitboeken, corrigeren) en het printen.
 
+## Projecten ▸ Project uren overzicht (18-12-2026, punt van Arjen)
+
+Het Access-scherm "Uren overzicht" (klant, project, werkorder, werknemer) een laag dieper: per werkorder, om een
+urenoverzicht naar een klant te sturen. De tegel bestond al zonder scherm; nu `/projecten/urenoverzicht`.
+- `Services/UrenOverzicht.cs` (singleton, alleen lezen): `WerkordersAsync(projectId)` en `RegelsAsync(projectId)` uit
+  `Uren` + `Workorders` + `Projects` + `Werknemers` + `Tariefsoort` (uurtype). Regels met `GeneratedByRule` tellen niet mee,
+  zoals op het scherm Service. Geen bedragen. Klant en project kiezen via `IServiceRepository` (zoeken op klantnaam of
+  projectnummer).
+- `Components/Pages/UrenOverzichtPagina.razor`: alle regels van het project worden een keer gelezen; werkorders aan/uit,
+  werknemer en periode filtert het scherm zelf. Per werkorder een kopregel met subtotaal, onderaan het totaal.
+  "Kopiëren voor Excel" = tekst met tabs via `mdeKopieer`; "Afdrukken" = `window.print` (de keuzes en de balk hebben
+  `.uo-geenprint`).
+- Iedereen die is aangemeld ziet het (in Access ook, en Service toont de uren per werknemer al).
+- **Getoetst** (18-12, lokaal tegen de echte database, alleen lezen): Weyers, project 225065, filter Arjen Dalebout geeft
+  57 regels en 142,08 uur, gelijk aan het Access-scherm (142,08333), met dezelfde laatste regels en tijden; subtotalen
+  per werkorder (-03 45,08 en -04 97). **Niet getoetst**: Kopiëren voor Excel, Afdrukken, het periodefilter en het
+  donkere thema. De kolommen `StartTijd`/`Eindtijd` worden als TIME of DATETIME gelezen (`Tijd`).
+
 ## Service ▸ Storingen: het storingslog (18-12-2026)
 
 Stefan leverde een losse app aan (`MDE-Storingslog-source.zip`: .NET 10, EF Core 9 met Pomelo, MudBlazor, eigen tabellen

@@ -1,0 +1,282 @@
+@page "/projecten/urenoverzicht"
+@inject UrenOverzicht Overzicht
+@inject IServiceRepository Service
+@inject HuidigeGebruiker Ik
+@inject IJSRuntime JS
+
+@* Projecten ▸ Project uren overzicht (punt van Arjen, 18-12-2026): de uren van een project per werkorder, zoals het
+   scherm "Uren overzicht" in Access maar een laag dieper. Klant en project kiezen, werkorders aan- en uitvinken,
+   filter op werknemer en periode; kopiëren voor Excel of afdrukken om naar een klant te sturen. Alleen lezen. *@
+
+<PageTitle>Project uren overzicht — MDE</PageTitle>
+
+<div class="page uo-pagina">
+    <header class="topbar">
+        <h1>Project uren overzicht</h1>
+        @if (_project is { } kop) { <span class="weeklabel">@_klant?.Naam · @kop.Nummer @kop.Omschrijving</span> }
+    </header>
+
+    @if (!Overzicht.Beschikbaar || !Service.Beschikbaar)
+    {
+        <section class="module-placeholder"><p>Dit scherm werkt alleen met de live database.</p></section>
+    }
+    else
+    {
+        <section class="uo-kies uo-geenprint">
+            <div>
+                <label class="sv-label">1. Klant</label>
+                @if (_klant is { } k)
+                {
+                    <div class="sv-gekozen"><b>@k.Naam</b><button class="klein" @onclick="AndereKlant">andere klant</button></div>
+                }
+                else
+                {
+                    <input class="sv-zoek" placeholder="Naam van de klant, of een projectnummer…" @bind="_zoek" @bind:event="oninput" @bind:after="ZoekKlant" autocomplete="off" />
+                    @if (_klanten.Count > 0)
+                    {
+                        <div class="sv-klanten">
+                            @foreach (var kl in _klanten)
+                            {
+                                <button class="wn-naam" @onclick="() => KiesKlant(kl)">@kl.Naam <span class="sv-klein">@kl.Projecten project@(kl.Projecten == 1 ? "" : "en")</span></button>
+                            }
+                        </div>
+                    }
+                }
+            </div>
+            @if (_klant is not null && _projecten is { } projecten)
+            {
+                <div>
+                    <label class="sv-label">2. Project</label>
+                    @if (_project is { } p)
+                    {
+                        <div class="sv-gekozen"><b>@p.Nummer @p.Omschrijving</b>
+                            @if (projecten.Count > 1) { <button class="klein" @onclick="AnderProject">ander project</button> }</div>
+                    }
+                    else if (projecten.Count == 0) { <p class="uitleg">Deze klant heeft geen projecten.</p> }
+                    else
+                    {
+                        <div class="sv-projecten">
+                            <table class="kiezer-tabel">
+                                <tbody>
+                                    @foreach (var pr in projecten)
+                                    {
+                                        <tr class="sv-rij" @key="pr.Id" @onclick="() => KiesProject(pr)">
+                                            <td class="nr">@pr.Nummer</td>
+                                            <td>@pr.Omschrijving</td>
+                                            <td class="uo-getal">@(pr.Uren > 0 ? Uur(pr.Uren) + " uur" : "")</td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    }
+                </div>
+            }
+        </section>
+
+        @if (_project is not null && _regels is { } alle)
+        {
+            <div class="toolbar uo-balk uo-geenprint">
+                <select value="@(_werknemer?.ToString() ?? "")" @onchange="e => _werknemer = int.TryParse((string?)e.Value, out var w) ? w : null" title="Werknemer">
+                    <option value="">Alle werknemers</option>
+                    @foreach (var w in alle.GroupBy(r => r.WerknemerId).Select(g => g.First()).OrderBy(r => r.Naam))
+                    {
+                        <option value="@w.WerknemerId">@w.Naam</option>
+                    }
+                </select>
+                <label>van <input type="date" @bind="_van" /></label>
+                <label>t/m <input type="date" @bind="_tot" /></label>
+                <button class="klein" disabled="@(_werknemer is null && _van is null && _tot is null && _uit.Count == 0)" @onclick="FilterUit">✕ Filter</button>
+                <span class="uo-rek"></span>
+                <button @onclick="Kopieer" disabled="@(Zichtbaar.Count == 0)" title="Zet het overzicht op het klembord; plak het in Excel of in een mail">Kopiëren voor Excel</button>
+                <button @onclick="Druk" disabled="@(Zichtbaar.Count == 0)">Afdrukken</button>
+            </div>
+            @if (_werkorders.Count > 1)
+            {
+                <div class="uo-werkorders uo-geenprint">
+                    <span class="sv-label">Werkorders</span>
+                    <button class="klein" @onclick="() => _uit.Clear()">alle</button>
+                    <button class="klein" @onclick="() => _uit = _werkorders.Select(w => w.Id).ToHashSet()">geen</button>
+                    @foreach (var w in _werkorders)
+                    {
+                        <label class="uo-wo @(_uit.Contains(w.Id) ? "uit" : "")" title="@($"{w.Regels} regels, {Uur(w.Uren)} uur")">
+                            <input type="checkbox" checked="@(!_uit.Contains(w.Id))" @onchange="e => Vink(w.Id, e.Value is true)" />
+                            <b>@w.Nummer</b> @w.Omschrijving
+                        </label>
+                    }
+                </div>
+            }
+
+            var zichtbaar = Zichtbaar;
+            @if (alle.Count == 0) { <p class="uitleg">Op dit project zijn geen uren geschreven.</p> }
+            else if (zichtbaar.Count == 0) { <p class="uitleg">Met dit filter blijft er niets over.</p> }
+            else
+            {
+                <table class="kiezer-tabel uo-tabel">
+                    <thead>
+                        <tr>
+                            <th style="width:6.5rem">Datum</th>
+                            <th style="width:3.6rem">Start</th>
+                            <th style="width:3.6rem">Eind</th>
+                            <th class="uo-getal" style="width:4.5rem">Uren</th>
+                            <th class="uo-getal" style="width:4rem">Km</th>
+                            <th style="width:11rem">Naam</th>
+                            <th>Omschrijving</th>
+                            <th style="width:7rem">Uurtype</th>
+                        </tr>
+                    </thead>
+                    @foreach (var groep in zichtbaar.GroupBy(r => r.WerkorderId))
+                    {
+                        var wo = _werkorders.FirstOrDefault(w => w.Id == groep.Key);
+                        <tbody @key="groep.Key">
+                            <tr class="uo-groep">
+                                <td colspan="3"><b>@groep.First().Order</b></td>
+                                <td class="uo-getal"><b>@Uur(groep.Sum(r => r.Uren))</b></td>
+                                <td class="uo-getal">@Km(groep.Sum(r => r.Km))</td>
+                                <td colspan="3"><b>@wo?.Omschrijving</b></td>
+                            </tr>
+                            @foreach (var r in groep)
+                            {
+                                <tr @key="r.Id">
+                                    <td>@r.Datum.ToString("d-M-yyyy")</td>
+                                    <td>@Tijd(r.Start)</td>
+                                    <td>@Tijd(r.Eind)</td>
+                                    <td class="uo-getal">@Uur(r.Uren)</td>
+                                    <td class="uo-getal">@Km(r.Km)</td>
+                                    <td>@r.Naam</td>
+                                    <td class="uo-oms">@r.Omschrijving</td>
+                                    <td>@r.Uurtype</td>
+                                </tr>
+                            }
+                        </tbody>
+                    }
+                    <tfoot>
+                        <tr class="uo-totaal">
+                            <td colspan="3">Totaal (@zichtbaar.Count regels)</td>
+                            <td class="uo-getal">@Uur(zichtbaar.Sum(r => r.Uren))</td>
+                            <td class="uo-getal">@Km(zichtbaar.Sum(r => r.Km))</td>
+                            <td colspan="3"></td>
+                        </tr>
+                    </tfoot>
+                </table>
+            }
+        }
+    }
+</div>
+
+@if (_melding is not null)
+{
+    <div class="melding @(_meldingFout ? "fout" : "ok") sv-melding" @onclick="() => _melding = null">@_melding</div>
+}
+
+@code {
+    private static readonly System.Globalization.CultureInfo Nl = System.Globalization.CultureInfo.GetCultureInfo("nl-NL");
+
+    private string _zoek = "";
+    private List<ServiceKlant> _klanten = new();
+    private ServiceKlant? _klant;
+    private List<ServiceProject>? _projecten;
+    private ServiceProject? _project;
+    private List<UrenOverzichtWerkorder> _werkorders = new();
+    private List<UrenOverzichtRegel>? _regels;
+    private HashSet<int> _uit = new();          // werkorders die uitgevinkt zijn
+    private int? _werknemer;
+    private DateTime? _van, _tot;
+    private string? _melding;
+    private bool _meldingFout;
+
+    protected override async Task OnInitializedAsync() => await Ik.ZorgGeladenAsync();
+
+    private static string Uur(decimal uren) => uren.ToString("0.##", Nl);
+    private static string Km(decimal km) => km > 0 ? km.ToString("0.#", Nl) : "";
+    private static string Tijd(TimeSpan? t) => t is { } x ? x.ToString(@"hh\:mm") : "";
+
+    private void Toon(string tekst, bool fout = false)
+    {
+        _melding = tekst;
+        _meldingFout = fout;
+        if (fout) return;
+        _ = Task.Delay(4000).ContinueWith(_ => InvokeAsync(() =>
+        {
+            if (_melding == tekst) { _melding = null; StateHasChanged(); }
+        }));
+    }
+
+    /// <summary>De regels na het filter, in de volgorde van de werkorders.</summary>
+    private List<UrenOverzichtRegel> Zichtbaar
+        => (_regels ?? new()).Where(r => !_uit.Contains(r.WerkorderId)
+                                         && (_werknemer is null || r.WerknemerId == _werknemer)
+                                         && (_van is null || r.Datum >= _van.Value.Date)
+                                         && (_tot is null || r.Datum <= _tot.Value.Date)).ToList();
+
+    private async Task ZoekKlant()
+    {
+        var zoek = _zoek.Trim();
+        if (zoek.Length < 2) { _klanten = new(); return; }
+        try
+        {
+            var gevonden = await Service.KlantenAsync(zoek, 15);
+            if (zoek == _zoek.Trim()) _klanten = gevonden;
+        }
+        catch (Exception ex) { _klanten = new(); Toon("Zoeken mislukt: " + ex.GetBaseException().Message, true); }
+    }
+
+    private async Task KiesKlant(ServiceKlant k)
+    {
+        _klant = k;
+        _project = null; _regels = null; _projecten = null;
+        try
+        {
+            _projecten = await Service.ProjectenAsync(k.Id);
+            // zocht je op een projectnummer, of heeft de klant er maar één: meteen dat project
+            var direct = _projecten.Count == 1 ? _projecten[0] : _projecten.FirstOrDefault(p => p.Nummer == _zoek.Trim());
+            if (direct is not null) await KiesProject(direct);
+        }
+        catch (Exception ex) { _projecten = new(); Toon("Projecten ophalen mislukt: " + ex.GetBaseException().Message, true); }
+    }
+
+    private void AndereKlant() { _klant = null; _project = null; _projecten = null; _regels = null; _klanten = new(); _zoek = ""; }
+    private void AnderProject() { _project = null; _regels = null; }
+
+    private async Task KiesProject(ServiceProject p)
+    {
+        _project = p;
+        _regels = null;
+        FilterUit();
+        try
+        {
+            _werkorders = await Overzicht.WerkordersAsync(p.Id);
+            _regels = await Overzicht.RegelsAsync(p.Id);
+        }
+        catch (Exception ex) { _werkorders = new(); _regels = new(); Toon("Uren ophalen mislukt: " + ex.GetBaseException().Message, true); }
+    }
+
+    private void Vink(int werkorder, bool aan) { if (aan) _uit.Remove(werkorder); else _uit.Add(werkorder); }
+    private void FilterUit() { _werknemer = null; _van = _tot = null; _uit = new(); }
+
+    /// <summary>Het overzicht als tekst met tabs: plakt in Excel in kolommen, en in een mail als tabel.</summary>
+    private async Task Kopieer()
+    {
+        var sb = new System.Text.StringBuilder();
+        string Schoon(string s) => s.ReplaceLineEndings(" ").Replace('\t', ' ');
+        sb.AppendLine($"{_klant?.Naam} - {_project?.Nummer} {_project?.Omschrijving}");
+        sb.AppendLine(string.Join('\t', "Werkorder", "Omschrijving werkorder", "Datum", "Start", "Eind", "Uren", "Km", "Naam", "Omschrijving", "Uurtype"));
+        var regels = Zichtbaar;
+        foreach (var groep in regels.GroupBy(r => r.WerkorderId))
+        {
+            var wo = Schoon(_werkorders.FirstOrDefault(w => w.Id == groep.Key)?.Omschrijving ?? "");
+            foreach (var r in groep)
+                sb.AppendLine(string.Join('\t', r.Order, wo, r.Datum.ToString("d-M-yyyy"), Tijd(r.Start), Tijd(r.Eind), Uur(r.Uren),
+                                          r.Km > 0 ? r.Km.ToString("0.#", Nl) : "", r.Naam, Schoon(r.Omschrijving), r.Uurtype));
+            sb.AppendLine(string.Join('\t', "Totaal " + groep.First().Order, "", "", "", "", Uur(groep.Sum(r => r.Uren))));
+        }
+        sb.AppendLine(string.Join('\t', "Totaal", "", "", "", "", Uur(regels.Sum(r => r.Uren))));
+        try { await JS.InvokeVoidAsync("mdeKopieer", sb.ToString()); Toon("Gekopieerd; plak het in Excel of in een mail."); }
+        catch { Toon("Kopiëren lukte niet in deze browser.", true); }
+    }
+
+    private async Task Druk()
+    {
+        try { await JS.InvokeVoidAsync("print"); } catch { }
+    }
+}

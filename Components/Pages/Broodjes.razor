@@ -453,11 +453,17 @@
     private IEnumerable<IGrouping<string, BroodjeBestelling>> PerPersoon
         => _bestellingen.GroupBy(b => b.Naam).OrderBy(g => g.Key, StringComparer.CurrentCultureIgnoreCase);
 
+    /// <summary>
+    /// Het totaal per product, op alfabet met de wraps onderaan (punt van Tim, 18-12-2026: zo bestelt het makkelijker;
+    /// was op aantal). Een wrap is een product met "wrap" in de naam: de bestelling bewaart geen categorie.
+    /// Geldt ook voor de lijst in de mail aan de bakker.
+    /// </summary>
     private IEnumerable<(string Product, int Aantal, decimal? Bedrag)> PerProduct
         => _bestellingen.GroupBy(b => b.Product, StringComparer.OrdinalIgnoreCase)
             .Select(g => (g.First().Product, g.Sum(b => b.Aantal),
                           g.All(b => b.Prijs is null) ? (decimal?)null : g.Sum(b => (b.Prijs ?? 0) * b.Aantal)))
-            .OrderByDescending(x => x.Item2).ThenBy(x => x.Item1);
+            .OrderBy(x => x.Item1.Contains("wrap", StringComparison.OrdinalIgnoreCase))
+            .ThenBy(x => x.Item1, StringComparer.CurrentCultureIgnoreCase);
 
     private static string Euro(decimal? bedrag) => bedrag is decimal d ? d.ToString("C", Nl) : "";
 

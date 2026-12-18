@@ -100,7 +100,8 @@ public static class Menu
             new MenuGroep("Rapporten",
                 new MenuItem("Overzicht per periode", Icoon: "calendar-range"),
                 new MenuItem("Weekoverzicht uren per werknemer", Icoon: "calendar-days"),
-                new MenuItem("Project uren overzicht", Icoon: "chart-column"),
+                // de uren van een project per werkorder (punt van Arjen 18-12-2026): Services/UrenOverzicht.cs
+                new MenuItem("Project uren overzicht", "/projecten/urenoverzicht", Icoon: "chart-column"),
                 new MenuItem("Urenoverzicht kruistabel", Icoon: "table"),
                 new MenuItem("WBSO-uren", Icoon: "flask-conical"),
                 new MenuItem("Nacalculatie", "/financien/nacalculatie", "Financial", Icoon: "calculator"))),

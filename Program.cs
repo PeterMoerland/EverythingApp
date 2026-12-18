@@ -334,6 +334,7 @@ if (builder.Configuration.GetValue<bool>("ActivityBoard:Geheugen"))
 builder.Services.AddSingleton<ActStatuslijsten>();  // Activity board: tabblad Statuslijsten
 builder.Services.AddSingleton<ActAfbeeldingen>();   // Activity board: afbeeldingen bij de tekstvelden
 builder.Services.AddSingleton<ClaudeShares>();      // Tools ▸ Claude Shares: .md-bestanden bij een project, met versies
+builder.Services.AddSingleton<UrenOverzicht>();     // Projecten ▸ Project uren overzicht: uren per werkorder (alleen lezen)
 builder.Services.AddSingleton<Storingslog>();       // Service ▸ Storingen: het storingslog (opzet van Stefan), Storingen_MariaDB.sql
 builder.Services.AddSingleton<Wiki>();              // Wiki: ruimtes met artikelen in markdown, versies, bijlagen in de filestore
 builder.Services.AddSingleton<InventorSamenstellingen>();   // de artikeldatabase bijwerken met een export uit Inventor (30-11-2026)
