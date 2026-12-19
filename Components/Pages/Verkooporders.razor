@@ -7,6 +7,7 @@
 @inject Prijsafspraken Klantprijzen
 @inject VerkoopBestellen Bestellen
 @inject VerkoopAfhandeling Afhandeling
+@inject BvOrders BvOrd
 @inject HuidigeGebruiker Ik
 @inject IJSRuntime JS
 @inject NavigationManager Nav
@@ -62,13 +63,20 @@
                         </select>
                         <button class="klein" @onclick="OpenNieuw">+ Nieuwe order</button>
                     </div>
+                    @if (_bvs.Count > 1)
+                    {
+                        <select value="@(_bvFilter?.ToString() ?? "")" @onchange="e => _bvFilter = int.TryParse((string?)e.Value, out var b) ? b : null">
+                            <option value="">Alle BV's</option>
+                            @foreach (var bv in _bvs) { <option value="@bv.Id">@bv.Naam</option> }
+                        </select>
+                    }
                 </div>
                 <div class="wn-namen">
                     @if (_lijst.Count == 0)
                     {
                         <div class="kiezer-info">@(_laden ? "Laden…" : "Geen orders gevonden.")</div>
                     }
-                    @foreach (var o in _lijst)
+                    @foreach (var o in _lijst.Where(x => _bvFilter is null || x.BvId == _bvFilter))
                     {
                         <button class="wn-naam pb-naam @(o.Id == _order?.Id ? "actief" : "")" @onclick="() => Kies(o.Id)">
                             <span><b>@o.Ordernummer</b> @o.Klant</span>
@@ -105,6 +113,15 @@
                             <button class="klein rood" @onclick="Wis">Wissen</button>
                         </div>
                     </div>
+                    @if (vo.InkoopOrderId is int po)
+                    {
+                        <p class="uitleg vo-vanbv">Bestelling van <b>@vo.Klant</b>: <a href="bestellingen?order=@po">PO-@po</a>. Wijzigingen
+                            in aantallen of data gaan alleen hier; de inkooporder van @vo.Klant volgt vanzelf en de besteller krijgt een melding.</p>
+                    }
+                    @if (_mpr && vo.Regels.Any(r => r.Levert && r.ToegezegdOp is null && !r.Geannuleerd))
+                    {
+                        <p class="uitleg vo-nogtoezeggen">⚠ @vo.Regels.Count(r => r.Levert && r.ToegezegdOp is null && !r.Geannuleerd) regel(s) zonder toegezegde leverdatum.</p>
+                    }
                     @if (vo.BevestigdOp is DateTime b)
                     {
                         <p class="uitleg vo-bevestigd">✓ Orderbevestiging verstuurd op @b.ToString("dd-MM-yyyy HH:mm")@(vo.BevestigdAan.Length > 0 ? " aan " + vo.BevestigdAan : "")@(vo.BevestigdDoor.Length > 0 ? " door " + vo.BevestigdDoor : "").</p>
@@ -139,7 +156,7 @@
                             <input value="@vo.PoKlant" maxlength="100" @onchange="e => ZetKop(o => o.PoKlant = Tekst(e))" />
                         </div>
                         <div class="wn-veld">
-                            <label>Verwachte levering</label>
+                            <label>Verwachte levering <small class="zij-extra">@(_mpr ? "(standaard voor nieuwe regels)" : "")</small></label>
                             <input type="date" value="@(vo.Leverdatum?.ToString("yyyy-MM-dd") ?? "")"
                                    @onchange="e => ZetKop(o => o.Leverdatum = DateOnly.TryParse((string?)e.Value, out var d) ? d : null)" />
                         </div>
@@ -184,6 +201,12 @@
                                     <th style="width:6.5rem">Code</th>
                                     <th>Omschrijving</th>
                                     <th style="width:4rem" class="c">Aantal</th>
+                                    @if (_mpr)
+                                    {
+                                        <th style="width:7.5rem" title="De datum die de klant wil">Gevraagd</th>
+                                        <th style="width:7.5rem" title="De datum die wij beloven; hier rekent de planning mee. Een verschuiving vraagt een reden en wordt bewaard.">Toegezegd</th>
+                                        <th style="width:6.5rem" title="Inkopen bij een leverancier, uit eigen voorraad of productie, of een dienst zonder levering">Herkomst</th>
+                                    }
                                     <th style="width:5rem" class="r" title="Inkoopprijs per stuk (kostprijs van het artikel)">Inkoop/st</th>
                                     <th style="width:5rem" class="r" title="Verkoopprijs per stuk (voorstel: de prijs voor de klant: prijsafspraak, anders inkoop + overhead + marge van de klant, anders + @_toeslagTekst)">Verkoop/st</th>
                                     <th style="width:5rem" class="r">Totaal</th>
@@ -196,10 +219,30 @@
                             <tbody>
                                 @foreach (var r in vo.Regels)
                                 {
-                                    <tr @key="r.Id">
+                                    <tr @key="r.Id" class="@(r.Geannuleerd ? "vo-geannuleerd" : r.TeLaat ? "vo-telaat" : "")" title="@(r.Geannuleerd ? "Geannuleerd" : "")">
                                         <td><input value="@r.Code" maxlength="100" @onchange="e => ZetRegel(r, x => x.Code = Tekst(e))" /></td>
                                         <td><input value="@r.Omschrijving" maxlength="400" @onchange="e => ZetRegel(r, x => x.Omschrijving = Tekst(e))" /></td>
-                                        <td><input class="c" value="@Getal(r.Aantal)" @onchange="e => ZetRegel(r, x => x.Aantal = Bedrag(e) ?? x.Aantal)" /></td>
+                                        <td><input class="c" value="@Getal(r.Aantal)" disabled="@r.Geannuleerd" @onchange="e => ZetAantal(r, Bedrag(e))" /></td>
+                                        @if (_mpr)
+                                        {
+                                            <td><input type="date" value="@(r.GevraagdOp?.ToString("yyyy-MM-dd") ?? "")"
+                                                       @onchange="e => ZetRegel(r, x => x.GevraagdOp = DateOnly.TryParse((string?)e.Value, out var d) ? d : null)" /></td>
+                                            <td class="vo-toegezegd">
+                                                @if (r.Levert)
+                                                {
+                                                    <input type="date" value="@(r.ToegezegdOp?.ToString("yyyy-MM-dd") ?? "")" disabled="@r.Geannuleerd"
+                                                           title="@DatumTitel(r)" @onchange="e => ToegezegdGewijzigd(r, e)" />
+                                                    @if (r.TeLaat) { <span class="vo-laat" title="Toegezegd voor vandaag en nog niet alles geleverd">te laat</span> }
+                                                    @if (r.Datums.Count(d => d.Oud is not null) > 0) { <span class="vo-verschoven" title="@DatumTitel(r)">@r.Datums.Count(d => d.Oud is not null)× verschoven</span> }
+                                                }
+                                            </td>
+                                            <td>
+                                                <select value="@r.Herkomst" disabled="@(r.Geannuleerd || r.Inkoop.Count > 0)" title="@(r.Inkoop.Count > 0 ? "Al besteld bij een leverancier" : "")"
+                                                        @onchange="e => ZetRegel(r, x => x.Herkomst = (string?)e.Value ?? x.Herkomst)">
+                                                    @foreach (var h in VerkoopOrderStatus.Herkomsten) { <option value="@h">@VerkoopOrderStatus.HerkomstTekst(h)</option> }
+                                                </select>
+                                            </td>
+                                        }
                                         <td><input class="r" value="@Prijs(r.Inkoopprijs)" @onchange="e => ZetRegel(r, x => x.Inkoopprijs = Bedrag(e))" /></td>
                                         <td><input class="r" value="@Prijs(r.Verkoopprijs)" @onchange="e => ZetRegel(r, x => x.Verkoopprijs = Bedrag(e))" /></td>
                                         <td class="r">@Geld(r.Totaal)</td>
@@ -223,19 +266,28 @@
                                                 <button class="vo-po vo-fa" title="Gefactureerd op factuur @f.Nummer (klik: PDF bekijken en versturen)" @onclick="() => _versturenId = f.KopId">@Getal(f.Aantal)× F @f.Nummer</button>
                                             }
                                         </td>
-                                        <td class="c"><button class="klein rood" title="Regel verwijderen" @onclick="() => WisRegel(r)">✕</button></td>
+                                        <td class="c">
+                                            @if (r.Geannuleerd)
+                                            {
+                                                <button class="klein" title="Annulering terugdraaien" @onclick="() => Annuleer(r, false)">↺</button>
+                                            }
+                                            else
+                                            {
+                                                <button class="klein rood" title="@(KanWissen(r) ? "Regel verwijderen" : "Regel annuleren")" @onclick="() => WisRegel(r)">✕</button>
+                                            }
+                                        </td>
                                     </tr>
                                 }
                                 @if (vo.Regels.Count == 0)
                                 {
-                                    <tr><td colspan="10" class="kiezer-info">Nog geen regels. Voeg een artikel toe, of een vrije regel.</td></tr>
+                                    <tr><td colspan="@(_mpr ? 13 : 10)" class="kiezer-info">Nog geen regels. Voeg een artikel toe, of een vrije regel.</td></tr>
                                 }
                             </tbody>
                             @if (vo.Regels.Count > 0)
                             {
                                 <tfoot>
                                     <tr>
-                                        <td colspan="3" class="r"><b>Totaal excl. btw</b></td>
+                                        <td colspan="@(_mpr ? 6 : 3)" class="r"><b>Totaal excl. btw</b></td>
                                         <td class="r">@Geld(vo.InkoopTotaal)</td>
                                         <td></td>
                                         <td class="r"><b>@Geld(vo.Totaal)</b></td>
@@ -515,6 +567,21 @@
     </div>
 }
 
+@if (_verschuifRegel is { } vr)
+{
+    <div class="cmdk-overlay midden" @onclick="VerschuifAnnuleren">
+        <div class="kiezer afkeur-venster" @onclick:stopPropagation role="dialog" aria-label="Leverdatum verschuiven" data-ctrl-enter>
+            <div class="kiezer-kop"><b>Leverdatum van @vr.Code verschuiven</b></div>
+            <p class="uitleg">Van @Dag(vr.ToegezegdOp) naar @Dag(_verschuifNaar). Waarom? De reden wordt bewaard@(_order?.InkoopOrderId is not null ? " en gaat mee in de melding aan de besteller" : "").</p>
+            <input @bind="_verschuifReden" @bind:event="oninput" maxlength="300" placeholder="Bijvoorbeeld: onderdelen later binnen" autofocus />
+            <div class="bijlagevoet">
+                <button class="klein" @onclick="VerschuifAnnuleren">Annuleren</button>
+                <button class="primair" disabled="@(_verschuifReden.Trim().Length == 0)" @onclick="Verschuif">Verschuiven</button>
+            </div>
+        </div>
+    </div>
+}
+
 <VerkoopFactuurVenster FactuurId="_factuurId" Voorstel="_factuurVoorstel" ExtraRecht="Ik.MagVerkoop" Bewaard="FactuurBewaard" Sluiten="FactuurDicht" />
 <FactuurVersturenVenster FactuurId="_versturenId" ExtraRecht="Ik.MagVerkoop" Sluiten="VersturenDicht" />
 
@@ -535,6 +602,9 @@
     private string? _melding;
     private bool _fout;
     private bool _artZoekOpen, _bevestigOpen;
+    /// <summary>VerkoopOrdersMpr_MariaDB.sql gedraaid: leverdata, herkomst en orders tussen de BV's.</summary>
+    private bool _mpr;
+    private int? _bvFilter;
     private CancellationTokenSource? _zoekStop;
 
     private const int StandaardBv = 5254;
@@ -553,6 +623,7 @@
             try { _bvs = await Facturen.GetFacturerendeBvsAsync(); } catch { }
             if (_bvs.Count == 0) try { _bvs = await Facturen.GetAdministratiesAsync(); } catch { }
             try { var t = await Instellingen.ToeslagOpbouwAsync(); _toeslag = t.Totaal; _toeslagTekst = t.Tekst; } catch { }
+            try { _mpr = await Repo.MprAanwezigAsync(); } catch { }
             await LaadLijst();
             if (OrderUitUrl is int id) await Kies(id);
         }
@@ -620,6 +691,7 @@
     private async Task Wis()
     {
         if (_order is not { } o) return;
+        if (o.InkoopOrderId is int po) { Toon($"Deze order komt uit PO-{po} van {o.Klant}; annuleer de regels in plaats van de order te wissen.", true); return; }
         if (!await Vraag($"Order {o.Ordernummer} van {o.Klant} wissen?")) return;
         try
         {
@@ -644,7 +716,7 @@
     private async Task VrijeRegel()
     {
         if (_order is not { } o) return;
-        var r = new VerkoopOrderRegel { OrderId = o.Id, Volgorde = VolgendeVolgorde, Aantal = 1 };
+        var r = new VerkoopOrderRegel { OrderId = o.Id, Volgorde = VolgendeVolgorde, Aantal = 1, GevraagdOp = o.Leverdatum, Herkomst = VerkoopOrderStatus.HerkomstDienst };
         try { await Repo.BewaarRegelAsync(r); o.Regels.Add(r); VerversLijstregel(); }
         catch (Exception ex) { Toon("Regel toevoegen mislukt: " + ex.Message, true); }
     }
@@ -675,7 +747,7 @@
             var fabriek = (a.CodeFabrikant ?? "").Trim();
             var r = new VerkoopOrderRegel
             {
-                OrderId = o.Id, Volgorde = VolgendeVolgorde, ArtikelId = artikelId, Aantal = 1,
+                OrderId = o.Id, Volgorde = VolgendeVolgorde, ArtikelId = artikelId, Aantal = 1, GevraagdOp = o.Leverdatum,
                 Code = fabriek.Length > 0 ? fabriek : a.Code,
                 Omschrijving = a.OmschrijvingNl ?? "",
                 Inkoopprijs = inkoop,
@@ -692,13 +764,98 @@
         catch (Exception ex) { Toon("Artikel toevoegen mislukt: " + ex.Message, true); }
     }
 
+    /// <summary>Een regel die nergens aan hangt mag weg; anders (besteld, geleverd, gefactureerd of uit een inkooporder) annuleren.</summary>
+    private static bool KanWissen(VerkoopOrderRegel r) => !r.HeeftKoppelingen && r.OrderitemId is null;
+
     private async Task WisRegel(VerkoopOrderRegel r)
     {
         if (_order is not { } o) return;
-        if (r.HeeftKoppelingen) { Toon("Deze regel is al besteld, geleverd of gefactureerd; zet het aantal goed in plaats van hem te wissen.", true); return; }
+        if (!KanWissen(r))
+        {
+            if (_mpr) await Annuleer(r, true);
+            else Toon("Deze regel is al besteld, geleverd of gefactureerd; zet het aantal goed in plaats van hem te wissen.", true);
+            return;
+        }
         try { await Repo.WisRegelAsync(r.Id); o.Regels.Remove(r); VerversLijstregel(); }
         catch (Exception ex) { Toon("Regel verwijderen mislukt: " + ex.Message, true); }
     }
+
+    // ---------- leverdata, aantallen en annuleren (orders tussen de BV's, 19-12-2026) ----------
+
+    /// <summary>Aantal wijzigen; komt de regel uit een inkooporder van de andere BV, dan volgt die en hoort de besteller het.</summary>
+    private async Task ZetAantal(VerkoopOrderRegel r, decimal? nieuw)
+    {
+        if (nieuw is not decimal n || n == r.Aantal || _order is not { } o) return;
+        var oud = r.Aantal;
+        await ZetRegel(r, x => x.Aantal = n);
+        if (r.OrderitemId is not null)
+            await BvOrd.MeldBestellerAsync(o, $"aantal van {r.Code} gewijzigd van {Getal(oud)} naar {Getal(n)}.", Ik.WerknemerId);
+    }
+
+    private async Task Annuleer(VerkoopOrderRegel r, bool aan)
+    {
+        if (_order is not { } o) return;
+        var vraag = aan
+            ? $"Regel {r.Code} ({Getal(r.Aantal)}×) annuleren?" + (r.OrderitemId is not null ? $"\n\nDe inkoopregel van {o.Klant} gaat dan op 0 en de besteller krijgt een melding." : "")
+            : $"Annulering van {r.Code} terugdraaien?";
+        if (!await Vraag(vraag)) return;
+        await ZetRegel(r, x => x.Geannuleerd = aan);
+        if (r.OrderitemId is not null)
+            await BvOrd.MeldBestellerAsync(o, aan ? $"{r.Code} ({Getal(r.Aantal)}×) is geannuleerd." : $"annulering van {r.Code} is teruggedraaid ({Getal(r.Aantal)}×).", Ik.WerknemerId);
+        Toon(aan ? $"{r.Code} geannuleerd." : $"{r.Code} telt weer mee.", false);
+    }
+
+    // verschuiven van een toegezegde datum: eerst een reden
+    private VerkoopOrderRegel? _verschuifRegel;
+    private DateOnly? _verschuifNaar;
+    private string _verschuifReden = "";
+
+    private async Task ToegezegdGewijzigd(VerkoopOrderRegel r, ChangeEventArgs e)
+    {
+        DateOnly? nieuw = DateOnly.TryParse((string?)e.Value, out var d) ? d : null;
+        if (nieuw == r.ToegezegdOp) return;
+        if (r.ToegezegdOp is null) { await ZetToegezegd(r, nieuw, ""); return; }
+        _verschuifRegel = r; _verschuifNaar = nieuw; _verschuifReden = "";
+    }
+
+    private async Task Verschuif()
+    {
+        if (_verschuifRegel is not { } r || _verschuifReden.Trim().Length == 0) return;
+        var naar = _verschuifNaar;
+        _verschuifRegel = null;
+        await ZetToegezegd(r, naar, _verschuifReden.Trim());
+    }
+
+    private async Task VerschuifAnnuleren()
+    {
+        _verschuifRegel = null;
+        if (_order is { } o) await Kies(o.Id);      // het datumveld terug op de oude datum
+    }
+
+    private async Task ZetToegezegd(VerkoopOrderRegel r, DateOnly? datum, string reden)
+    {
+        if (_order is not { } o) return;
+        var oud = r.ToegezegdOp;
+        try
+        {
+            await Repo.ZetToegezegdAsync(r.Id, datum, reden, Ik.WerknemerId);
+            if (r.OrderitemId is not null)
+            {
+                var tekst = oud is null ? $"{r.Code}: levering toegezegd op {Dag(datum)}."
+                          : $"{r.Code}: leverdatum verschoven van {Dag(oud)} naar {Dag(datum)}" + (reden.Length > 0 ? $" ({reden})." : ".");
+                await BvOrd.MeldBestellerAsync(o, tekst, Ik.WerknemerId);
+            }
+            await Kies(o.Id);
+            Toon(datum is null ? $"Toegezegde datum van {r.Code} gewist." : $"{r.Code} toegezegd op {Dag(datum)}." + (o.InkoopOrderId is not null ? " De besteller krijgt een melding." : ""), false);
+        }
+        catch (Exception ex) { Toon("Datum opslaan mislukt: " + ex.Message, true); await Kies(o.Id); }
+    }
+
+    private static string Dag(DateOnly? d) => d?.ToString("dd-MM-yyyy") ?? "geen datum";
+
+    private static string DatumTitel(VerkoopOrderRegel r)
+        => r.Datums.Count == 0 ? "Nog niet verschoven"
+         : string.Join("\n", r.Datums.Select(d => $"{d.Op:dd-MM-yy HH:mm} {d.Door}: {(d.Oud is null ? "toegezegd" : Dag(d.Oud) + " →")} {Dag(d.Nieuw)}{(d.Reden.Length > 0 ? " (" + d.Reden + ")" : "")}"));
 
     private static decimal? Marge(VerkoopOrderRegel r)
         => r.Verkoopprijs is decimal v && v != 0 && r.Inkoopprijs is decimal i ? (v - i) / v : null;

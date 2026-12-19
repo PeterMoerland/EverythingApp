@@ -94,7 +94,9 @@ public static class Menu
                 new MenuItem("Offertes wijzigen", "/projecten/offertes", Icoon: "file-pen"),
                 new MenuItem("Calculaties", "/projecten/calculaties", Icoon: "calculator"),
                 // stond tot 13-11-2026 onder Bestellingen; het adres is gebleven (links en favorieten)
-                new MenuItem("Verkooporders", "/bestellingen/verkooporders", "Verkoop", Icoon: "receipt-text")),
+                new MenuItem("Verkooporders", "/bestellingen/verkooporders", "Verkoop", Icoon: "receipt-text"),
+                // open orderregels per BV op toegezegde datum (orders tussen MDE en MPR, 19-12-2026)
+                new MenuItem("Te leveren", "/bestellingen/televeren", "Verkoop", Icoon: "truck")),
             // De oude Projectplanning (Planning.razor) stond hier tot 25-11-2026; vervangen door het eigen menu Planning
             // (/planbord). Het oude adres /planning opent nu de nieuwe planning.
             new MenuGroep("Rapporten",

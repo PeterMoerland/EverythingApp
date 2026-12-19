@@ -1,0 +1,119 @@
+@page "/bestellingen/televeren"
+@inject IVerkoopOrderRepository Repo
+@inject HuidigeGebruiker Ik
+
+@* Te leveren (orders tussen MDE en MPR, stap 1, 19-12-2026): per BV alle open verkooporderregels op toegezegde datum,
+   te laat in rood, en apart wat nog niet toegezegd is. Straks de invoer voor de productieplanning van MPR (stap 3).
+   Alleen met het recht Verkoop of Directie, zoals Verkooporders. *@
+
+<PageTitle>Te leveren — MDE</PageTitle>
+
+<div class="page">
+    <header class="topbar">
+        <h1>Te leveren</h1>
+        <span class="weeklabel">@Zichtbaar.Count() regel@(Zichtbaar.Count() == 1 ? "" : "s") · @Zichtbaar.Count(r => r.TeLaat) te laat · @Zichtbaar.Count(r => r.ToegezegdOp is null) nog niet toegezegd</span>
+    </header>
+
+    @if (!Ik.MagVerkoop)
+    {
+        <section class="module-placeholder"><p>Dit overzicht is voor wie het recht Verkooporders heeft (Werknemers ▸ Status), en voor Directie.</p></section>
+    }
+    else if (!Repo.Beschikbaar)
+    {
+        <section class="module-placeholder"><p>Dit scherm werkt alleen met de live database.</p></section>
+    }
+    else if (!_mpr)
+    {
+        <section class="module-placeholder"><p>@(_laden ? "Laden…" : "De kolommen voor leverdata ontbreken nog: voer VerkoopOrdersMpr_MariaDB.sql uit.")</p></section>
+    }
+    else
+    {
+        @if (_fout is not null) { <div class="melding fout" @onclick="() => _fout = null">@_fout</div> }
+        <div class="tl-filters">
+            <select value="@(_bv?.ToString() ?? "")" @onchange="e => _bv = int.TryParse((string?)e.Value, out var b) ? b : null">
+                <option value="">Alle BV's</option>
+                @foreach (var b in _regels.Select(r => (r.BvId, r.Bv)).Distinct().OrderBy(x => x.Bv))
+                {
+                    <option value="@b.BvId">@b.Bv</option>
+                }
+            </select>
+            <input placeholder="Klant, VO-nummer, PO of artikel…" @bind="_zoek" @bind:event="oninput" />
+            <button class="klein" @onclick="Laad">↻ Vernieuwen</button>
+        </div>
+
+        @foreach (var groep in Zichtbaar.GroupBy(r => r.Bv).OrderBy(g => g.Key))
+        {
+            <h3 class="wn-kop">@groep.Key</h3>
+            <table class="kiezer-tabel tl-tabel">
+                <thead>
+                    <tr>
+                        <th style="width:7rem">Toegezegd</th>
+                        <th style="width:7rem">Gevraagd</th>
+                        <th style="width:8rem">Order</th>
+                        <th>Klant</th>
+                        <th style="width:8rem">Code</th>
+                        <th>Omschrijving</th>
+                        <th style="width:5rem" class="r">Open</th>
+                        <th style="width:7rem">Herkomst</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @{ var nogNiet = false; }
+                    @foreach (var r in groep)
+                    {
+                        @if (r.ToegezegdOp is null && !nogNiet)
+                        {
+                            nogNiet = true;
+                            <tr class="tl-tussenkop"><td colspan="8">Nog niet toegezegd</td></tr>
+                        }
+                        <tr class="@(r.TeLaat ? "tl-telaat" : "")">
+                            <td>@(r.ToegezegdOp?.ToString("dd-MM-yyyy") ?? "—")@if (r.TeLaat) { <span class="vo-laat">te laat</span> }</td>
+                            <td>@(r.GevraagdOp?.ToString("dd-MM-yyyy") ?? "—")</td>
+                            <td><a href="bestellingen/verkooporders?order=@r.OrderId">@r.Ordernummer</a></td>
+                            <td>@r.Klant@if (r.PoKlant.Length > 0) { <small class="zij-extra"> · @r.PoKlant</small> }</td>
+                            <td>@r.Code</td>
+                            <td>@r.Omschrijving</td>
+                            <td class="r">@Getal(r.Open)@if (r.Geleverd > 0) { <small class="zij-extra"> van @Getal(r.Aantal)</small> }</td>
+                            <td>@VerkoopOrderStatus.HerkomstTekst(r.Herkomst)</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+        @if (!Zichtbaar.Any())
+        {
+            <p class="kiezer-info">@(_laden ? "Laden…" : "Niets te leveren.")</p>
+        }
+    }
+</div>
+
+@code {
+    private bool _mpr, _laden = true;
+    private List<TeLeverenRegel> _regels = new();
+    private int? _bv;
+    private string _zoek = "";
+    private string? _fout;
+
+    private IEnumerable<TeLeverenRegel> Zichtbaar => _regels
+        .Where(r => _bv is null || r.BvId == _bv)
+        .Where(r => _zoek.Trim().Length == 0
+                    || $"{r.Ordernummer} {r.Klant} {r.PoKlant} {r.Code} {r.Omschrijving}".Contains(_zoek.Trim(), StringComparison.OrdinalIgnoreCase));
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Ik.ZorgGeladenAsync();
+        if (!Ik.MagVerkoop || !Repo.Beschikbaar) { _laden = false; return; }
+        try { _mpr = await Repo.MprAanwezigAsync(); } catch { }
+        if (_mpr) await Laad();
+        _laden = false;
+    }
+
+    private async Task Laad()
+    {
+        try { _regels = await Repo.TeLeverenAsync(); _fout = null; }
+        catch (Exception ex) { _fout = "Laden mislukt: " + ex.Message; }
+    }
+
+    private static readonly System.Globalization.CultureInfo Nl = new("nl-NL");
+    private static string Getal(decimal w) => w.ToString("0.###", Nl);
+}

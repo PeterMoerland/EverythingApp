@@ -3213,6 +3213,21 @@ html[data-thema="donker"] .nc-lev-po td { background: #1b2533; }
 .vo-regels input { width: 100%; box-sizing: border-box; }
 .vo-regels .vo-lev { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 7rem; color: #5b6878; }
 .vo-verlies { color: #c92a2a; font-weight: 600; }
+/* orders tussen de BV's (19-12-2026): leverdata, te laat, geannuleerd, Te leveren */
+.vo-regels .vo-toegezegd { white-space: nowrap; }
+.vo-laat { display: inline-block; margin-left: .3rem; padding: 0 .35rem; border-radius: 4px; font-size: .72rem; background: #c92a2a; color: #fff; }
+.vo-verschoven { display: inline-block; margin-left: .3rem; font-size: .72rem; color: #b26a00; cursor: help; }
+.vo-regels tr.vo-geannuleerd td { opacity: .55; }
+.vo-regels tr.vo-geannuleerd input { text-decoration: line-through; }
+.vo-regels tr.vo-telaat td:first-child { box-shadow: inset 3px 0 0 #c92a2a; }
+.vo-vanbv, .vo-nogtoezeggen { margin: .2rem 0 .4rem; }
+.vo-nogtoezeggen { color: #b26a00; }
+.bv-doorgezet { margin: .4rem 0; padding: .4rem .6rem; border-left: 3px solid #1971c2; background: rgba(25, 113, 194, .08); border-radius: 4px; }
+.tl-filters { display: flex; gap: .5rem; align-items: center; margin-bottom: .6rem; flex-wrap: wrap; }
+.tl-filters input { min-width: 18rem; }
+.tl-tabel { margin-bottom: 1rem; }
+.tl-tabel tr.tl-telaat td { color: #c92a2a; }
+.tl-tabel tr.tl-tussenkop td { font-weight: 600; background: rgba(178, 106, 0, .1); color: #b26a00; }
 .vo-bevestigd { margin: -.2rem 0 .6rem; color: #2f7d4f; }
 html[data-thema="donker"] .vo-regels .vo-lev { color: #9fb0c4; }
 html[data-thema="donker"] .vo-bevestigd { color: #6fcf97; }

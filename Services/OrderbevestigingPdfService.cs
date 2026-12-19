@@ -91,10 +91,14 @@ public class OrderbevestigingPdfService
         sb.Append("<table class='regels'><thead><tr>");
         sb.Append($"<th>{T("Omschrijving", "Description")}</th><th class='r'>{T("Aantal", "Qty")}</th>");
         sb.Append($"<th class='r'>{T("Prijs", "Price")}</th><th class='r'>{T("Bedrag", "Amount")}</th></tr></thead><tbody>");
-        foreach (var r in o.Regels)
+        // Leverdatum per regel (19-12-2026) zodra een regel een toegezegde datum heeft: die datum, anders "datum volgt".
+        var perRegel = o.Regels.Any(r => r.ToegezegdOp is not null);
+        foreach (var r in o.Regels.Where(r => !r.Geannuleerd))
         {
             var oms = H(r.Omschrijving).Replace("\n", "<br>");
             if (r.Code.Length > 0) oms = $"<div class='klein'>{H(r.Code)}</div>" + oms;
+            if (perRegel && r.Levert)
+                oms += $"<div class='klein'>{T("Levering", "Delivery")}: {(r.ToegezegdOp is DateOnly td ? td.ToString("dd-MM-yyyy") : T("datum volgt", "date to follow"))}</div>";
             if (r.Verkoopprijs is null && r.Aantal == 0)
             {
                 sb.Append($"<tr class='tekst'><td colspan='4'>{oms}</td></tr>");
@@ -106,7 +110,7 @@ public class OrderbevestigingPdfService
         sb.Append("</tbody></table>");
 
         // ---- totalen (btw zoals de factuur: afgekapt op centen) ----
-        var ex = o.Regels.Sum(r => r.Totaal);
+        var ex = o.Regels.Sum(r => r.Totaal);     // een geannuleerde regel heeft totaal 0
         sb.Append("<table class='totalen'>");
         if (o.BtwVerlegd)
         {

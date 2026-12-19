@@ -266,6 +266,32 @@ naar externe tools verwijzen (MotionLab-registernamen, EtherCAT-begrippen).
   in gebruikerstaal voor collega's, met "(verzoek van Naam)" als een collega erom vroeg. Technisch onderhoud (build,
   CLAUDE.md, scripts) hoort er niet in. De app toont het bestand op `/nieuw` (Wat is er nieuw).
 
+## Orders tussen MDE en MPR, stap 1 (19-12-2026)
+
+Voorstel als Claude Doc ("Voorstel orders tussen MDE en MPR, stap 1", https://claude.ai/artifact/ENZonEXi3QfjxYRjNieNkK).
+Besluiten Peter: vanzelf doorzetten bij Besteld; de rol Verkoop (bestaand recht `Werknemers.Verkoop`) zet de toegezegde datum en
+MDE ziet hem meteen; interne prijs = prijsafspraak; na doorzetten alleen wijzigen via MPR; projecten van MDE blijven via PO klant.
+Script **`VerkoopOrdersMpr_MariaDB.sql`** (alleen toevoegen): `VerkoopOrderRegels.GevraagdOp/ToegezegdOp/Herkomst/Geannuleerd/
+OrderitemID`, `VerkoopOrders.InkoopOrderID`, tabel `VerkoopOrderDatums` (historie toezeggingen). Zonder het script werkt alles
+zoals voorheen (`IVerkoopOrderRepository.MprAanwezigAsync`, pas onthouden als het waar is).
+- **Doorzetten** (`Services/BvOrders.cs`): leverancier met `Relations.Werkmaatschappij` en niet de eigen BV → bij Volgende naar
+  Wacht op levering (en bij de Directie-statusknop naar 4) maakt `DoorzettenAsync` een VO bij de leverancier-BV: klant = `Orders.BvID`,
+  PO klant "PO-nnn", regels met MDE_ID → herkomst voorraad, zonder → dienst, gevraagd = `Agreed date of delivery`, prijs via
+  `Prijsafspraken.PrijzenVoorKlantAsync` (melding noemt artikelen zonder afspraak). Eenmalig per PO (`VanInkoopAsync`). Melding
+  `verkooporder` (bel → de VO) aan iedereen met het recht Verkoop (rechten zijn niet per BV; ook Michiel krijgt hem).
+- **Slot in Bestellingen**: `_naarBv` (in `LaadFlow`), blok "Doorgezet naar … als VO-…", `OpSlot()` weigert `BewaarRegel`/`VerwijderRegel`.
+  Kop en status blijven te wijzigen (annuleren van de hele PO wordt niet naar MPR doorgegeven).
+- **MPR → MDE**: `ZetToegezegdAsync` schrijft historie en zet `Orderitems.Agreed date of delivery`; `BewaarRegelAsync` zet bij een
+  regel met OrderitemID `Quantity ordered` (0 bij geannuleerd) en het totaal zoals `Orderregel.Bereken`. `MeldBestellerAsync`
+  (melding `levertoezegging`, bel → de PO) aan `Orders.Created by`.
+- **Verkooporders**: kolommen Gevraagd/Toegezegd/Herkomst (alleen met het script), te laat, "n× verschoven" (wolkje = historie),
+  reden-venster bij verschuiven, ✕ = annuleren als de regel gekoppeld is (↺ terug), BV-filter in de lijst, wissen van een VO uit
+  een PO geweigerd. `TeBestellen` alleen bij herkomst inkopen; `Levert` niet bij dienst. Orderbevestiging: leverdatum per regel
+  zodra een regel een toegezegde datum heeft.
+- **Te leveren** (`Components/Pages/TeLeveren.razor`, `/bestellingen/televeren`, menu Projecten, recht Verkoop): `TeLeverenAsync`.
+- **Niet getest**: alleen gebouwd. Lokaal geen aanmelding, dus de schermen zijn niet in de browser bekeken; doorzetten,
+  toezeggen en het slot niet tegen de database (script nog niet gedraaid). Productieplanning en bestelmomenten = stap 3 en 4.
+
 ## Inloggen dichtgezet, WorkshopFlow, bestelling annuleren (16-12-2026)
 - **Domeincontrole bij Google-login** (melding Arie): `ctx.Fail` in `OnCreatingTicket` wordt door de OAuth-handler genegeerd.
   De controle zit nu in `OnTicketReceived` in `Program.cs`: verkeerd domein = redirect naar `/geen-toegang` + `HandleResponse()`

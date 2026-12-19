@@ -20,6 +20,7 @@
 @inject IConfiguration Config
 @inject Jlc3dpPo JlcPo
 @inject ExterneOrders Extern
+@inject BvOrders BvOrd
 
 <div class="page">
     <header class="topbar">
@@ -222,6 +223,11 @@
                             <div class="volgende-uitleg">@BestelFlow.Uitleg(fu)</div>
                         }
                     </div>
+                    @if (_naarBv is { } nb)
+                    {
+                        <p class="bv-doorgezet">Doorgezet naar @nb.Bv als <a href="bestellingen/verkooporders?order=@nb.Id">@nb.Ordernummer</a>.
+                            Aantallen en data wijzigen alleen nog via @nb.Bv; de toegezegde datum komt hier vanzelf op de regels.</p>
+                    }
                     @if (_afkeurOpen)
                     {
                         <div class="cmdk-overlay midden" @onclick="() => _afkeurOpen = false">
@@ -1656,10 +1662,38 @@
     private async Task LaadFlow()
     {
         _flow = null;
+        _naarBv = null;
         if (_orderId is int id)
         {
             try { _flow = await Repo.FlowInfoAsync(id); } catch { }
+            try { if (await BvOrd.VanInkoopAsync(id) is { } vo) _naarBv = new(vo.Id, vo.Ordernummer, BvNaam(vo)); } catch { }
         }
+    }
+
+    // ---- bestelling bij een eigen BV (MPR): bij Besteld vanzelf een verkooporder daar (BvOrders, 19-12-2026) ----
+    private record NaarBv(int Id, string Ordernummer, string Bv);
+    private NaarBv? _naarBv;
+
+    private string BvNaam(VerkoopOrder vo) => _flow?.Leverancier is { Length: > 0 } l ? l : "de andere BV";
+
+    /// <summary>Na Besteld: is de leverancier een eigen BV, dan de verkooporder daar maken. Geeft een zin voor de melding.</summary>
+    private async Task<string> Doorzetten(int id)
+    {
+        try
+        {
+            if (await BvOrd.DoorzettenAsync(id, Ik.WerknemerId) is { } vo)
+                return $" Doorgezet naar {(_flow?.Leverancier is { Length: > 0 } l ? l : "de andere BV")} als {vo.Ordernummer}.";
+        }
+        catch (Exception ex) { return " Let op: doorzetten naar de andere BV mislukt: " + ex.Message; }
+        return "";
+    }
+
+    /// <summary>Regels van een bestelling die bij een eigen BV ligt, wijzigen alleen via die BV (besluit 19-12-2026).</summary>
+    private bool OpSlot()
+    {
+        if (_naarBv is not { } nb) return false;
+        Toon($"Deze bestelling ligt bij {nb.Bv} als {nb.Ordernummer}; wijzigen gaat via {nb.Bv}.", true);
+        return true;
     }
 
     /// <summary>Een bestelling openen die (nog) niet in de lijst staat, bv. vanuit de bel.</summary>
@@ -1776,7 +1810,8 @@
                     await Repo.ZetStatusAsync(id, BestelFlow.InBestelling, BestelFlow.WachtOpLevering, ik.Id);
                     if (info.DirectGeleverd)      // leverancier levert meteen (DirectGeleverdBijBestellen): meteen gereed
                         await Repo.ZetStatusAsync(id, BestelFlow.WachtOpLevering, BestelFlow.Gereed, ik.Id);
-                    Toon(info.DirectGeleverd ? "Besteld en meteen geleverd (gereed)." : "Besteld; wacht op levering.", false);
+                    var bvZin = await Doorzetten(id);
+                    Toon((info.DirectGeleverd ? "Besteld en meteen geleverd (gereed)." : "Besteld; wacht op levering.") + bvZin, bvZin.StartsWith(" Let op"));
                     break;
 
                 case BestelFlow.WachtOpLevering:
@@ -1920,12 +1955,13 @@
             var van = _status;
             await Repo.ZetStatusAsync(_orderId.Value, _status, s.Id, Ik.WerknemerId);
             await MeldStatusTerug(_orderId.Value, van, s);
+            var bvZin = s.Id == BestelFlow.WachtOpLevering ? await Doorzetten(_orderId.Value) : "";
             _status = s.Id;
             _velden = await Repo.GetVeldenAsync(_orderId.Value);
             await LaadFlow();
             await Laad();
             Signaal.Geef();
-            Toon($"Status staat nu op {s.Omschrijving}.", false);
+            Toon($"Status staat nu op {s.Omschrijving}." + bvZin, bvZin.StartsWith(" Let op"));
         }
         catch (Exception ex) { Toon("Status wijzigen mislukt: " + ex.Message, true); }
     }
@@ -2052,6 +2088,7 @@
         await _regelSlot.WaitAsync();       // na elkaar: twee velden snel achter elkaar in de lege regel mogen geen twee regels geven
         try
         {
+            if (OpSlot()) { await LaadRegels(); return; }
             var wasKlaar = regel.Id == 0 && ReferenceEquals(regel, _klaar);
             if (wasKlaar)
             {
@@ -2288,6 +2325,7 @@
     private async Task VerwijderRegel(Orderregel regel)
     {
         // Een lege regel (bv. per ongeluk "+ Regel") gaat zonder vraag weg (wens gebruiker 5-11-2026).
+        if (OpSlot()) return;
         var wat = string.IsNullOrWhiteSpace(regel.Artikelcode) ? "deze regel" : regel.Artikelcode;
         if (!IsLeeg(regel) && !await Bevestig($"'{wat}' van deze bestelling verwijderen?")) return;
 

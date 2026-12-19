@@ -5,6 +5,12 @@ app staat hij meestal dezelfde of de volgende werkdag. Ideeën of fouten? Gebrui
 
 Opbouw van een regel: `- **Onderdeel** — Nieuw/Verbeterd/Opgelost: wat er veranderd is (verzoek van …)`.
 
+## 19-12-2026
+
+- **Bestellingen** — Nieuw: een bestelling bij M-Pede Robotics (of een andere eigen BV) wordt bij Besteld vanzelf een verkooporder bij die BV, met dezelfde artikelen, aantallen en gewenste data en de prijs uit de prijsafspraak. Daarna wijzig je aantallen en data alleen nog via die BV; de bestelling toont bij welke verkooporder hij ligt.
+- **Verkooporders** — Nieuw: per regel een gevraagde en een toegezegde leverdatum, en de herkomst (inkopen, uit voorraad of dienst). Een toegezegde datum verschuiven vraagt een reden en wordt bewaard. Komt de order van de andere BV, dan krijgt de besteller een melding bij een toezegging, verschuiving, ander aantal of annulering, en neemt de inkoopregel de datum en het aantal vanzelf over. Een regel die al besteld of geleverd is annuleer je in plaats van hem te wissen. De orderbevestiging toont de leverdatum per regel.
+- **Projecten ▸ Te leveren** — Nieuw: alle open orderregels per BV op toegezegde datum, met te laat in rood en apart wat nog niet toegezegd is.
+
 ## 18-12-2026
 
 - **Projecten ▸ Project uren overzicht** — Nieuw: de geboekte uren van een project, per werkorder, zoals het scherm Uren overzicht in Access maar een laag dieper. Kies de klant en het project, vink werkorders aan of uit en filter op werknemer en periode; elke werkorder heeft een subtotaal. Met "Kopiëren voor Excel" of "Afdrukken" maak je er een overzicht voor de klant van (verzoek van Arjen).

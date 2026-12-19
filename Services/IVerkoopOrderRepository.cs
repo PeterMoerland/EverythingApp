@@ -22,6 +22,26 @@ public static class VerkoopOrderStatus
 
     /// <summary>VerkoopOrderKoppelingen.Soort: bestelregel (Orderitems), pakbonregel (PakbonItem), factuurregel (InvoiceHours).</summary>
     public const string SoortInkoop = "inkoop", SoortPakbon = "pakbon", SoortFactuur = "factuur";
+
+    /// <summary>
+    /// VerkoopOrderRegels.Herkomst (VerkoopOrdersMpr_MariaDB.sql, 19-12-2026): inkopen bij een leverancier (zoals tot nu toe),
+    /// uit eigen voorraad of productie (MPR levert robots), of een dienst zonder levering (verzendkosten).
+    /// </summary>
+    public const string HerkomstInkopen = "inkopen", HerkomstVoorraad = "voorraad", HerkomstDienst = "dienst";
+    public static readonly string[] Herkomsten = { HerkomstInkopen, HerkomstVoorraad, HerkomstDienst };
+    public static string HerkomstTekst(string h) => h switch { HerkomstVoorraad => "uit voorraad", HerkomstDienst => "dienst", _ => "inkopen" };
+}
+
+/// <summary>Een verschoven toegezegde datum (VerkoopOrderDatums): oud, nieuw, reden, wie en wanneer.</summary>
+public record VerkoopDatumWijziging(int RegelId, DateOnly? Oud, DateOnly? Nieuw, string Reden, DateTime Op, string Door);
+
+/// <summary>Een open orderregel voor het scherm Te leveren (per BV, op toegezegde datum).</summary>
+public record TeLeverenRegel(int OrderId, string Ordernummer, int BvId, string Bv, int KlantId, string Klant, string PoKlant,
+                             int RegelId, string Code, string Omschrijving, decimal Aantal, decimal Geleverd,
+                             DateOnly? GevraagdOp, DateOnly? ToegezegdOp, string Herkomst, int? InkoopOrderId)
+{
+    public decimal Open => Math.Max(0, Aantal - Geleverd);
+    public bool TeLaat => ToegezegdOp is DateOnly d && d < DateOnly.FromDateTime(DateTime.Today);
 }
 
 public class VerkoopOrder
@@ -53,6 +73,8 @@ public class VerkoopOrder
     public string BevestigdDoor { get; set; } = "";
     public string BevestigdAan { get; set; } = "";
     public List<VerkoopOrderRegel> Regels { get; set; } = new();
+    /// <summary>De inkooporder van de andere BV waar deze order uit komt (Orders.Order-id), anders null.</summary>
+    public int? InkoopOrderId { get; set; }
 
     /// <summary>Alleen in de lijst (zonder regels geladen).</summary>
     public decimal LijstTotaal { get; set; }
@@ -83,22 +105,41 @@ public class VerkoopOrderRegel
     /// <summary>Factuurregels voor deze regel (stap 3), zolang de factuur bestaat.</summary>
     public List<VerkoopKoppeling> Facturen { get; set; } = new();
 
-    public decimal Totaal => Math.Round(Aantal * (Verkoopprijs ?? 0), 2);
+    /// <summary>De datum die de klant wil (uit zijn PO).</summary>
+    public DateOnly? GevraagdOp { get; set; }
+    /// <summary>De datum die de leverende BV belooft; leeg = nog niet toegezegd. Hier rekent de planning mee.</summary>
+    public DateOnly? ToegezegdOp { get; set; }
+    public string Herkomst { get; set; } = VerkoopOrderStatus.HerkomstInkopen;
+    public bool Geannuleerd { get; set; }
+    /// <summary>De inkoopregel bij de andere BV waar deze regel uit komt (Orderitems.Orderitem-id), anders null.</summary>
+    public int? OrderitemId { get; set; }
+    /// <summary>Eerdere toegezegde datums, nieuwste eerst.</summary>
+    public List<VerkoopDatumWijziging> Datums { get; set; } = new();
+
+    public decimal Totaal => Geannuleerd ? 0 : Math.Round(Aantal * (Verkoopprijs ?? 0), 2);
     public decimal Besteld => Inkoop.Sum(i => i.Aantal);
-    /// <summary>Nog te bestellen (nooit negatief).</summary>
-    public decimal TeBestellen => Math.Max(0, Aantal - Besteld);
+    /// <summary>Nog te bestellen bij een leverancier (nooit negatief); alleen bij herkomst inkopen.</summary>
+    public decimal TeBestellen => Geannuleerd || Herkomst != VerkoopOrderStatus.HerkomstInkopen ? 0 : Math.Max(0, Aantal - Besteld);
     /// <summary>Wat de leverancier(s) al bij MDE geleverd hebben.</summary>
     public decimal Binnen => Inkoop.Sum(i => Math.Min(i.Geleverd, i.Aantal));
     public decimal Geleverd => Leveringen.Sum(l => l.Aantal);
-    public decimal TeLeveren => Math.Max(0, Aantal - Geleverd);
+    public decimal TeLeveren => Geannuleerd ? 0 : Math.Max(0, Aantal - Geleverd);
     public decimal Gefactureerd => Facturen.Sum(f => f.Aantal);
     /// <summary>Wat nog gefactureerd kan worden (tot het orderaantal).</summary>
-    public decimal TeFactureren => Math.Max(0, Aantal - Gefactureerd);
-    /// <summary>Een regel zonder artikel (bv. verzendkosten) gaat niet over een pakbon.</summary>
-    public bool Levert => ArtikelId is not null;
+    public decimal TeFactureren => Geannuleerd ? 0 : Math.Max(0, Aantal - Gefactureerd);
+    /// <summary>Een regel zonder artikel (bv. verzendkosten) of een dienst gaat niet over een pakbon.</summary>
+    public bool Levert => ArtikelId is not null && Herkomst != VerkoopOrderStatus.HerkomstDienst;
     public bool HeeftKoppelingen => Inkoop.Count + Leveringen.Count + Facturen.Count > 0;
-    /// <summary>Alles geleverd (of niets te leveren) en alles gefactureerd.</summary>
-    public bool Klaar => (!Levert || Geleverd >= Aantal) && Gefactureerd >= Aantal;
+    /// <summary>Alles geleverd (of niets te leveren) en alles gefactureerd, of geannuleerd.</summary>
+    public bool Klaar => Geannuleerd || ((!Levert || Geleverd >= Aantal) && Gefactureerd >= Aantal);
+
+    /// <summary>open, toegezegd, deels geleverd, geleverd of geannuleerd (afgeleid, niet bewaard).</summary>
+    public string Stand => Geannuleerd ? "geannuleerd"
+        : Levert && Geleverd >= Aantal ? "geleverd"
+        : Levert && Geleverd > 0 ? "deels geleverd"
+        : ToegezegdOp is not null ? "toegezegd" : "open";
+    /// <summary>Toegezegd voor vandaag en nog niet alles geleverd.</summary>
+    public bool TeLaat => !Geannuleerd && Levert && Geleverd < Aantal && ToegezegdOp is DateOnly d && d < DateOnly.FromDateTime(DateTime.Today);
 }
 
 /// <summary>
@@ -150,6 +191,22 @@ public interface IVerkoopOrderRepository
     /// <summary>Het gewone adres van de klant voor de orderbevestiging (niet het factuuradres).</summary>
     Task<FactuurAdres> KlantAdresAsync(int klantId);
     Task<FactuurAfzender> AfzenderAsync(int bvId);
+
+    // ---- orders tussen de BV's (VerkoopOrdersMpr_MariaDB.sql, 19-12-2026) ----
+
+    /// <summary>Zijn de kolommen voor leverdata, herkomst en de koppeling met de andere BV er (script gedraaid)?</summary>
+    Task<bool> MprAanwezigAsync();
+    /// <summary>
+    /// Toegezegde datum van een regel zetten; een wijziging van een bestaande datum komt in de historie (VerkoopOrderDatums).
+    /// Hangt de regel aan een inkoopregel van de andere BV, dan krijgt die de datum als afgesproken leverdatum.
+    /// </summary>
+    Task ZetToegezegdAsync(int regelId, DateOnly? datum, string reden, int? door);
+    /// <summary>Open regels van open orders (niet geannuleerd, nog niet alles geleverd), voor het scherm Te leveren.</summary>
+    Task<List<TeLeverenRegel>> TeLeverenAsync();
+    /// <summary>De verkooporder die uit deze inkooporder (Orders.Order-id) gemaakt is, of null.</summary>
+    Task<VerkoopOrder?> VanInkoopAsync(int inkoopOrderId);
+    /// <summary>Herkomst en koppeling vastleggen op een nieuwe order uit een inkooporder.</summary>
+    Task ZetInkoopOrderAsync(int verkoopOrderId, int inkoopOrderId);
 }
 
 public class GeenVerkoopOrderRepository : IVerkoopOrderRepository
@@ -168,6 +225,11 @@ public class GeenVerkoopOrderRepository : IVerkoopOrderRepository
         => throw new InvalidOperationException("Er is geen database.");
     public Task<FactuurAdres> KlantAdresAsync(int klantId) => Task.FromResult(new FactuurAdres());
     public Task<FactuurAfzender> AfzenderAsync(int bvId) => Task.FromResult(new FactuurAfzender());
+    public Task<bool> MprAanwezigAsync() => Task.FromResult(false);
+    public Task ZetToegezegdAsync(int regelId, DateOnly? datum, string reden, int? door) => Task.CompletedTask;
+    public Task<List<TeLeverenRegel>> TeLeverenAsync() => Task.FromResult(new List<TeLeverenRegel>());
+    public Task<VerkoopOrder?> VanInkoopAsync(int inkoopOrderId) => Task.FromResult<VerkoopOrder?>(null);
+    public Task ZetInkoopOrderAsync(int verkoopOrderId, int inkoopOrderId) => Task.CompletedTask;
 }
 
 /// <summary>
@@ -206,12 +268,15 @@ public class GeheugenVerkoopOrderRepository : IVerkoopOrderRepository
             Leverdatum = o.Leverdatum, Engels = o.Engels, BtwVerlegd = o.BtwVerlegd, Status = o.Status, Opmerking = o.Opmerking,
             AangemaaktOp = o.AangemaaktOp, AangemaaktDoor = o.AangemaaktDoor, BevestigdOp = o.BevestigdOp,
             BevestigdDoor = o.BevestigdDoor, BevestigdAan = o.BevestigdAan, ProjectId = o.ProjectId, Project = o.Project,
+            InkoopOrderId = o.InkoopOrderId,
         };
         k.Regels = o.Regels.OrderBy(r => r.Volgorde).ThenBy(r => r.Id).Select(r => new VerkoopOrderRegel
         {
             Id = r.Id, OrderId = r.OrderId, Volgorde = r.Volgorde, ArtikelId = r.ArtikelId, Code = r.Code, Omschrijving = r.Omschrijving,
             Aantal = r.Aantal, Inkoopprijs = r.Inkoopprijs, Verkoopprijs = r.Verkoopprijs, LeverancierId = r.LeverancierId, Leverancier = r.Leverancier,
             Inkoop = r.Inkoop.ToList(), Leveringen = r.Leveringen.ToList(), Facturen = r.Facturen.ToList(),
+            GevraagdOp = r.GevraagdOp, ToegezegdOp = r.ToegezegdOp, Herkomst = r.Herkomst, Geannuleerd = r.Geannuleerd,
+            OrderitemId = r.OrderitemId, Datums = r.Datums.ToList(),
         }).ToList();
         return k;
     }
@@ -234,7 +299,7 @@ public class GeheugenVerkoopOrderRepository : IVerkoopOrderRepository
     public Task BewaarKopAsync(VerkoopOrder kop)
     {
         if (!_orders.TryGetValue(kop.Id, out var o)) throw new InvalidOperationException("Order bestaat niet meer.");
-        o.ContactId = kop.ContactId; o.Contact = kop.Contact; o.BvId = kop.BvId; o.PoKlant = kop.PoKlant;
+        o.ContactId = kop.ContactId; o.Contact = kop.Contact; o.BvId = kop.BvId; o.PoKlant = kop.PoKlant; o.InkoopOrderId ??= kop.InkoopOrderId;
         o.Omschrijving = kop.Omschrijving; o.Leverdatum = kop.Leverdatum; o.Engels = kop.Engels; o.BtwVerlegd = kop.BtwVerlegd;
         o.Status = kop.Status; o.Opmerking = kop.Opmerking;
         return Task.CompletedTask;
@@ -298,13 +363,44 @@ public class GeheugenVerkoopOrderRepository : IVerkoopOrderRepository
 
     public async Task<FactuurAfzender> AfzenderAsync(int bvId)
         => _lezen is not null ? await _lezen.AfzenderAsync(bvId) : new FactuurAfzender { Id = bvId, Naam = "MDE (test)" };
+
+    public Task<bool> MprAanwezigAsync() => Task.FromResult(true);
+
+    public Task ZetToegezegdAsync(int regelId, DateOnly? datum, string reden, int? door)
+    {
+        foreach (var o in _orders.Values)
+            lock (o)
+                if (o.Regels.FirstOrDefault(r => r.Id == regelId) is { } r && r.ToegezegdOp != datum)
+                {
+                    if (r.ToegezegdOp is not null)
+                        r.Datums.Insert(0, new VerkoopDatumWijziging(regelId, r.ToegezegdOp, datum, reden, DateTime.Now, door is null ? "" : $"werknemer {door}"));
+                    r.ToegezegdOp = datum;
+                }
+        return Task.CompletedTask;
+    }
+
+    public Task<List<TeLeverenRegel>> TeLeverenAsync()
+        => Task.FromResult(_orders.Values.Where(o => o.Status == VerkoopOrderStatus.Open)
+            .SelectMany(o => o.Regels.Where(r => r.Levert && !r.Geannuleerd && r.Geleverd < r.Aantal)
+                .Select(r => new TeLeverenRegel(o.Id, o.Ordernummer, o.BvId, o.BvId == 5254 ? "MDE Automation" : $"BV {o.BvId}", o.KlantId, o.Klant,
+                    o.PoKlant, r.Id, r.Code, r.Omschrijving, r.Aantal, r.Geleverd, r.GevraagdOp, r.ToegezegdOp, r.Herkomst, o.InkoopOrderId)))
+            .ToList());
+
+    public Task<VerkoopOrder?> VanInkoopAsync(int inkoopOrderId)
+        => Task.FromResult(_orders.Values.FirstOrDefault(o => o.InkoopOrderId == inkoopOrderId) is { } o ? Kopie(o) : null);
+
+    public Task ZetInkoopOrderAsync(int verkoopOrderId, int inkoopOrderId)
+    {
+        if (_orders.TryGetValue(verkoopOrderId, out var o)) o.InkoopOrderId = inkoopOrderId;
+        return Task.CompletedTask;
+    }
 }
 
 public class MySqlVerkoopOrderRepository : IVerkoopOrderRepository
 {
     private readonly string _cs;
     private readonly IProjectRepository _projecten;
-    private bool _tabel;
+    private bool _tabel, _mpr;
 
     public MySqlVerkoopOrderRepository(string connectionString, IProjectRepository projecten)
     {
@@ -341,6 +437,28 @@ public class MySqlVerkoopOrderRepository : IVerkoopOrderRepository
         catch { }
         return _tabel;
     }
+
+    /// <summary>VerkoopOrdersMpr_MariaDB.sql gedraaid? Pas onthouden als het zo is.</summary>
+    public async Task<bool> MprAanwezigAsync()
+    {
+        if (_mpr) return true;
+        try
+        {
+            await using var cn = await OpenAsync();
+            await using var cmd = new MySqlCommand(
+                "SELECT (SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() " +
+                "         AND TABLE_NAME = 'VerkoopOrderRegels' AND COLUMN_NAME IN ('GevraagdOp', 'ToegezegdOp', 'Herkomst', 'Geannuleerd', 'OrderitemID')) " +
+                "     + (SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() " +
+                "         AND TABLE_NAME = 'VerkoopOrders' AND COLUMN_NAME = 'InkoopOrderID') " +
+                "     + (SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'VerkoopOrderDatums')", cn);
+            _mpr = Convert.ToInt32(await cmd.ExecuteScalarAsync()) == 7;
+        }
+        catch { }
+        return _mpr;
+    }
+
+    private static DateOnly? DT(MySqlDataReader r, int i) => r.IsDBNull(i) ? null : DateOnly.FromDateTime(Convert.ToDateTime(r.GetValue(i)));
+    private static object Datum(DateOnly? d) => d is DateOnly x ? x.ToDateTime(TimeOnly.MinValue) : DBNull.Value;
 
     private const string Kop =
         "SELECT o.`VerkoopOrderID`, o.`Ordernummer`, o.`KlantID`, COALESCE(k.`name`, ''), o.`ContactID`, " +
@@ -411,22 +529,56 @@ public class MySqlVerkoopOrderRepository : IVerkoopOrderRepository
             if (await r.ReadAsync()) o = LeesKop(r);
         }
         if (o is null) return null;
+        var mpr = await MprAanwezigAsync();
+        if (mpr)
+        {
+            await using var cmd = new MySqlCommand("SELECT `InkoopOrderID` FROM `VerkoopOrders` WHERE `VerkoopOrderID` = @id", cn);
+            cmd.Parameters.AddWithValue("@id", id);
+            var v = await cmd.ExecuteScalarAsync();
+            o.InkoopOrderId = v is null or DBNull ? null : Convert.ToInt32(v);
+        }
 
         await using (var cmd = new MySqlCommand(
             "SELECT g.`RegelID`, g.`VerkoopOrderID`, g.`Volgorde`, g.`ArtikelID`, COALESCE(g.`Code`, ''), COALESCE(g.`Omschrijving`, ''), " +
             "       g.`Aantal`, g.`Inkoopprijs`, g.`Verkoopprijs`, g.`LeverancierID`, COALESCE(l.`name`, '') " +
+            (mpr ? ", g.`GevraagdOp`, g.`ToegezegdOp`, g.`Herkomst`, g.`Geannuleerd`, g.`OrderitemID` " : "") +
             "  FROM `VerkoopOrderRegels` g LEFT JOIN `Relations` l ON l.`id_supplier` = g.`LeverancierID` " +
             " WHERE g.`VerkoopOrderID` = @id ORDER BY g.`Volgorde`, g.`RegelID`", cn))
         {
             cmd.Parameters.AddWithValue("@id", id);
             await using var r = await cmd.ExecuteReaderAsync();
             while (await r.ReadAsync())
-                o.Regels.Add(new VerkoopOrderRegel
+            {
+                var g = new VerkoopOrderRegel
                 {
                     Id = r.GetInt32(0), OrderId = r.GetInt32(1), Volgorde = r.GetInt32(2), ArtikelId = IN(r, 3), Code = S(r, 4),
                     Omschrijving = S(r, 5), Aantal = DN(r, 6) ?? 0, Inkoopprijs = DN(r, 7), Verkoopprijs = DN(r, 8),
                     LeverancierId = IN(r, 9), Leverancier = S(r, 10),
-                });
+                };
+                if (mpr)
+                {
+                    g.GevraagdOp = DT(r, 11); g.ToegezegdOp = DT(r, 12);
+                    g.Herkomst = VerkoopOrderStatus.Herkomsten.Contains(S(r, 13)) ? S(r, 13) : VerkoopOrderStatus.HerkomstInkopen;
+                    g.Geannuleerd = B(r, 14); g.OrderitemId = IN(r, 15);
+                }
+                else if (g.ArtikelId is null) g.Herkomst = VerkoopOrderStatus.HerkomstDienst;
+                o.Regels.Add(g);
+            }
+        }
+
+        if (mpr && o.Regels.Count > 0)
+        {
+            await using var cmd = new MySqlCommand(
+                "SELECT d.`RegelID`, d.`Oud`, d.`Nieuw`, COALESCE(d.`Reden`, ''), d.`Op`, COALESCE(w.`NaamVoluit`, '') " +
+                "  FROM `VerkoopOrderDatums` d JOIN `VerkoopOrderRegels` g ON g.`RegelID` = d.`RegelID` " +
+                "  LEFT JOIN `Werknemers` w ON w.`Werknemer-id` = d.`Door` " +
+                " WHERE g.`VerkoopOrderID` = @id ORDER BY d.`Op` DESC, d.`DatumID` DESC", cn);
+            cmd.Parameters.AddWithValue("@id", id);
+            var perRegel = o.Regels.ToDictionary(x => x.Id);
+            await using var r = await cmd.ExecuteReaderAsync();
+            while (await r.ReadAsync())
+                if (perRegel.TryGetValue(r.GetInt32(0), out var g))
+                    g.Datums.Add(new VerkoopDatumWijziging(g.Id, DT(r, 1), DT(r, 2), S(r, 3), r.GetDateTime(4), S(r, 5)));
         }
 
         // Inkoop per regel: alleen bestelregels die nog bestaan, in een bestelling die niet geannuleerd is.
@@ -607,14 +759,24 @@ public class MySqlVerkoopOrderRepository : IVerkoopOrderRepository
 
     public async Task<int> BewaarRegelAsync(VerkoopOrderRegel g)
     {
+        var mpr = await MprAanwezigAsync();
         await using var cn = await OpenAsync();
+        // De toegezegde datum gaat bij een bestaande regel via ZetToegezegdAsync (historie); bij een nieuwe regel mee.
         await using var cmd = new MySqlCommand(g.Id <= 0
             ? "INSERT INTO `VerkoopOrderRegels` (`VerkoopOrderID`, `Volgorde`, `ArtikelID`, `Code`, `Omschrijving`, `Aantal`, " +
-              "  `Inkoopprijs`, `Verkoopprijs`, `LeverancierID`) " +
-              "VALUES (@order, @volg, @art, @code, @oms, @aantal, @inkoop, @verkoop, @lev); SELECT LAST_INSERT_ID();"
+              "  `Inkoopprijs`, `Verkoopprijs`, `LeverancierID`" +
+              (mpr ? ", `GevraagdOp`, `ToegezegdOp`, `Herkomst`, `Geannuleerd`, `OrderitemID`" : "") + ") " +
+              "VALUES (@order, @volg, @art, @code, @oms, @aantal, @inkoop, @verkoop, @lev" +
+              (mpr ? ", @gevraagd, @toegezegd, @herkomst, @geannuleerd, @orderitem" : "") + "); SELECT LAST_INSERT_ID();"
             : "UPDATE `VerkoopOrderRegels` SET `Volgorde` = @volg, `ArtikelID` = @art, `Code` = @code, `Omschrijving` = @oms, " +
               "       `Aantal` = @aantal, `Inkoopprijs` = @inkoop, `Verkoopprijs` = @verkoop, `LeverancierID` = @lev " +
+              (mpr ? ", `GevraagdOp` = @gevraagd, `Herkomst` = @herkomst, `Geannuleerd` = @geannuleerd " : "") +
               " WHERE `RegelID` = @id; SELECT @id;", cn);
+        cmd.Parameters.AddWithValue("@gevraagd", Datum(g.GevraagdOp));
+        cmd.Parameters.AddWithValue("@toegezegd", Datum(g.ToegezegdOp));
+        cmd.Parameters.AddWithValue("@herkomst", VerkoopOrderStatus.Herkomsten.Contains(g.Herkomst) ? g.Herkomst : VerkoopOrderStatus.HerkomstInkopen);
+        cmd.Parameters.AddWithValue("@geannuleerd", g.Geannuleerd ? 1 : 0);
+        cmd.Parameters.AddWithValue("@orderitem", (object?)g.OrderitemId ?? DBNull.Value);
         cmd.Parameters.AddWithValue("@order", g.OrderId);
         cmd.Parameters.AddWithValue("@volg", g.Volgorde);
         cmd.Parameters.AddWithValue("@art", (object?)g.ArtikelId ?? DBNull.Value);
@@ -625,7 +787,21 @@ public class MySqlVerkoopOrderRepository : IVerkoopOrderRepository
         cmd.Parameters.AddWithValue("@verkoop", (object?)g.Verkoopprijs ?? DBNull.Value);
         cmd.Parameters.AddWithValue("@lev", (object?)g.LeverancierId ?? DBNull.Value);
         cmd.Parameters.AddWithValue("@id", g.Id);
+        var nieuw = g.Id <= 0;
         g.Id = Convert.ToInt32(await cmd.ExecuteScalarAsync());
+
+        // Besluit 19-12-2026: een order van de andere BV wijzigt alleen via de leverende BV, en de inkoopregel volgt
+        // (aantal, en 0 bij annuleren). Het totaal zoals Orderregel.Bereken: aantal × (prijs, anders schatting) × (1 − korting).
+        if (mpr && !nieuw && g.OrderitemId is int oi)
+        {
+            await using var volg = new MySqlCommand(
+                "UPDATE `Orderitems` SET `Quantity ordered` = @aantal, " +
+                "       `Totalprice` = @aantal * COALESCE(`Grossprice per VE`, `Schattingsprijs per VE`, 0) * (1 - COALESCE(`Discount`, 0)) " +
+                " WHERE `Orderitem-id` = @oi AND `Quantity ordered` <> @aantal", cn);
+            volg.Parameters.AddWithValue("@aantal", g.Geannuleerd ? 0 : g.Aantal);
+            volg.Parameters.AddWithValue("@oi", oi);
+            await volg.ExecuteNonQueryAsync();
+        }
         return g.Id;
     }
 
@@ -715,5 +891,103 @@ public class MySqlVerkoopOrderRepository : IVerkoopOrderRepository
             Id = r.GetInt32(0), Afkorting = S(r, 1), Naam = S(r, 2), Adres = S(r, 3), Postcode = S(r, 4), Plaats = S(r, 5),
             Email = S(r, 6), Btw = S(r, 7), Kvk = S(r, 8), Iban = S(r, 9), Bic = S(r, 10),
         };
+    }
+
+    public async Task ZetToegezegdAsync(int regelId, DateOnly? datum, string reden, int? door)
+    {
+        if (!await MprAanwezigAsync()) throw new InvalidOperationException("Voer eerst VerkoopOrdersMpr_MariaDB.sql uit.");
+        await using var cn = await OpenAsync();
+        DateOnly? oud;
+        int? orderitem;
+        await using (var lees = new MySqlCommand("SELECT `ToegezegdOp`, `OrderitemID` FROM `VerkoopOrderRegels` WHERE `RegelID` = @id", cn))
+        {
+            lees.Parameters.AddWithValue("@id", regelId);
+            await using var r = await lees.ExecuteReaderAsync();
+            if (!await r.ReadAsync()) throw new InvalidOperationException("De regel bestaat niet meer.");
+            oud = DT(r, 0); orderitem = IN(r, 1);
+        }
+        if (oud == datum) return;
+
+        await using var tx = await cn.BeginTransactionAsync();
+        await using (var upd = new MySqlCommand("UPDATE `VerkoopOrderRegels` SET `ToegezegdOp` = @d WHERE `RegelID` = @id", cn, tx))
+        {
+            upd.Parameters.AddWithValue("@d", Datum(datum));
+            upd.Parameters.AddWithValue("@id", regelId);
+            await upd.ExecuteNonQueryAsync();
+        }
+        // Elke toezegging en verschuiving komt in de historie (ook de eerste, zodat te zien is wie wanneer toezegde).
+        await using (var his = new MySqlCommand(
+            "INSERT INTO `VerkoopOrderDatums` (`RegelID`, `Oud`, `Nieuw`, `Reden`, `Op`, `Door`) VALUES (@id, @oud, @nieuw, @reden, NOW(), @door)", cn, tx))
+        {
+            his.Parameters.AddWithValue("@id", regelId);
+            his.Parameters.AddWithValue("@oud", Datum(oud));
+            his.Parameters.AddWithValue("@nieuw", Datum(datum));
+            his.Parameters.AddWithValue("@reden", Kort(reden, 300));
+            his.Parameters.AddWithValue("@door", (object?)door ?? DBNull.Value);
+            await his.ExecuteNonQueryAsync();
+        }
+        // De inkoopregel van de andere BV krijgt de toegezegde datum als afgesproken leverdatum.
+        if (orderitem is int oi && datum is not null)
+        {
+            await using var volg = new MySqlCommand(
+                "UPDATE `Orderitems` SET `Agreed date of delivery` = @d WHERE `Orderitem-id` = @oi", cn, tx);
+            volg.Parameters.AddWithValue("@d", Datum(datum));
+            volg.Parameters.AddWithValue("@oi", oi);
+            await volg.ExecuteNonQueryAsync();
+        }
+        await tx.CommitAsync();
+    }
+
+    public async Task<List<TeLeverenRegel>> TeLeverenAsync()
+    {
+        var lijst = new List<TeLeverenRegel>();
+        if (!await MprAanwezigAsync()) return lijst;
+        await using var cn = await OpenAsync();
+        await using var cmd = new MySqlCommand(
+            "SELECT * FROM (" +
+            "SELECT o.`VerkoopOrderID`, o.`Ordernummer`, o.`BvID`, COALESCE(NULLIF(TRIM(bv.`Afkorting`), ''), bv.`name`, '') AS bvnaam, " +
+            "       o.`KlantID`, COALESCE(k.`name`, '') AS klant, COALESCE(o.`PoKlant`, '') AS po, " +
+            "       g.`RegelID`, COALESCE(g.`Code`, '') AS code, COALESCE(g.`Omschrijving`, '') AS oms, g.`Aantal` AS aantal, " +
+            "       COALESCE((SELECT SUM(pi.`Aantal`) FROM `VerkoopOrderKoppelingen` kk " +
+            "                  JOIN `PakbonItem` pi ON pi.`PakbonItemID` = kk.`DoelID` " +
+            "                  JOIN `Pakbonnen` pb ON pb.`PakbonID` = pi.`PakbonID` AND COALESCE(pb.`Deleted`, 0) = 0 " +
+            "                 WHERE kk.`RegelID` = g.`RegelID` AND kk.`Soort` = 'pakbon'), 0) AS geleverd, " +
+            "       g.`GevraagdOp`, g.`ToegezegdOp`, g.`Herkomst`, o.`InkoopOrderID`, g.`Volgorde` " +
+            "  FROM `VerkoopOrderRegels` g " +
+            "  JOIN `VerkoopOrders` o ON o.`VerkoopOrderID` = g.`VerkoopOrderID` " +
+            "  LEFT JOIN `Relations` k ON k.`id_supplier` = o.`KlantID` " +
+            "  LEFT JOIN `Relations` bv ON bv.`id_supplier` = o.`BvID` " +
+            " WHERE o.`Status` = 'open' AND g.`Geannuleerd` = 0 AND g.`ArtikelID` IS NOT NULL AND g.`Herkomst` <> 'dienst' " +
+            ") t WHERE t.geleverd < t.aantal " +
+            " ORDER BY t.`ToegezegdOp` IS NULL, t.`ToegezegdOp`, t.`GevraagdOp`, t.`Ordernummer`, t.`Volgorde`", cn);
+        await using var r = await cmd.ExecuteReaderAsync();
+        while (await r.ReadAsync())
+            lijst.Add(new TeLeverenRegel(r.GetInt32(0), S(r, 1), r.GetInt32(2), S(r, 3), r.GetInt32(4), S(r, 5), S(r, 6),
+                r.GetInt32(7), S(r, 8), S(r, 9), DN(r, 10) ?? 0, DN(r, 11) ?? 0, DT(r, 12), DT(r, 13), S(r, 14), IN(r, 15)));
+        return lijst;
+    }
+
+    public async Task<VerkoopOrder?> VanInkoopAsync(int inkoopOrderId)
+    {
+        if (!await MprAanwezigAsync()) return null;
+        int? id;
+        await using (var cn = await OpenAsync())
+        await using (var cmd = new MySqlCommand(
+            "SELECT `VerkoopOrderID` FROM `VerkoopOrders` WHERE `InkoopOrderID` = @i ORDER BY `VerkoopOrderID` LIMIT 1", cn))
+        {
+            cmd.Parameters.AddWithValue("@i", inkoopOrderId);
+            var v = await cmd.ExecuteScalarAsync();
+            id = v is null or DBNull ? null : Convert.ToInt32(v);
+        }
+        return id is int x ? await GetAsync(x) : null;
+    }
+
+    public async Task ZetInkoopOrderAsync(int verkoopOrderId, int inkoopOrderId)
+    {
+        await using var cn = await OpenAsync();
+        await using var cmd = new MySqlCommand("UPDATE `VerkoopOrders` SET `InkoopOrderID` = @i WHERE `VerkoopOrderID` = @id", cn);
+        cmd.Parameters.AddWithValue("@i", inkoopOrderId);
+        cmd.Parameters.AddWithValue("@id", verkoopOrderId);
+        await cmd.ExecuteNonQueryAsync();
     }
 }
