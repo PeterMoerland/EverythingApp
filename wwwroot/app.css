@@ -3234,6 +3234,14 @@ html[data-thema="donker"] .nc-lev-po td { background: #1b2533; }
 .tl-filters { display: flex; gap: .5rem; align-items: center; margin-bottom: .6rem; flex-wrap: wrap; }
 .tl-filters input { min-width: 18rem; }
 .tl-tabel { margin-bottom: 1rem; }
+/* productieplanning MPR (stap 3, 21-12-2026) */
+.pp-tabel { margin-bottom: .8rem; }
+.pp-tabel tr.pp-telaat td { color: #c92a2a; }
+.pp-tabel tr.pp-vervallen td { opacity: .5; }
+.pp-tabel .pp-getal { width: 5rem; }
+.pp-typen { margin-top: 1rem; }
+.pp-typen summary { cursor: pointer; font-weight: 600; margin-bottom: .4rem; }
+.pp-zoek { min-width: 16rem; margin-bottom: .4rem; }
 .tl-tabel tr.tl-telaat td { color: #c92a2a; }
 .tl-tabel tr.tl-tussenkop td { font-weight: 600; background: rgba(178, 106, 0, .1); color: #b26a00; }
 .vo-bevestigd { margin: -.2rem 0 .6rem; color: #2f7d4f; }

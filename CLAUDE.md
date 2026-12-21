@@ -266,6 +266,32 @@ naar externe tools verwijzen (MotionLab-registernamen, EtherCAT-begrippen).
   in gebruikerstaal voor collega's, met "(verzoek van Naam)" als een collega erom vroeg. Technisch onderhoud (build,
   CLAUDE.md, scripts) hoort er niet in. De app toont het bestand op `/nieuw` (Wat is er nieuw).
 
+## Orders tussen MDE en MPR, stap 3: productieplanning (21-12-2026)
+
+Voorstel als Claude Doc (https://claude.ai/artifact/9fQ97KbpUQBExT5Xm7rvVt). Besluiten Peter: per serie, op het planbord,
+doorlooptijd per type, halffabricaten mee plannen. Niet gekozen (zelf ingevuld): gewenste voorraad = getallen in het scherm;
+rechten = kijken iedereen, plannen met `Ik.MagPlannen` (recht Planner of Directie, zoals het planbord).
+Script **`Productieplanning_MariaDB.sql`**: `Productieorders` (Nummer PR-jjjj-nnn, ProductNameID, BvID, Aantal, StartOp, KlaarOp,
+Status gepland/gestart/klaar/vervallen, OuderID, PlanbordRijID), `ProductieorderRegels` (VerkoopOrderRegelID, Aantal),
+`Producten.ProductieorderID`, `ProductNameExtra.GewensteVoorraad/DoorlooptijdDagen/DagenPerStuk` (upsert; de Toon-kolommen
+hebben defaults). `Services/Productieplanning.cs`, scherm `Components/Pages/ProductieplanningPagina.razor`
+(`/producten/productieplanning`, menu Producten ▸ Overzichten).
+- **Vraag**: VO-regels open, niet geannuleerd, herkomst voorraad, BV = MPR (Relations.Afkorting 'MPR'), artikel → type via
+  ProductNameExtra.ArtikelID; min geleverd (pakbonnen) en min gedekt (ProductieorderRegels van niet-vervallen orders).
+- **Voorstellen**: per type eerst vrij (exemplaren zonder klant, regel van de pakbon, niet van een lopende productieorder) +
+  lopende voorraadorders (zonder regels en zonder ouder) toewijzen aan de regels op datum; rest = voorstel per regel; daarna
+  tekort t.o.v. GewensteVoorraad. Start = uiterlijk min doorlooptijd (werkdagen; standaard 10); voor vandaag = te laat.
+- **Maken**: order + regels + planbordrij (groep "Productie MPR" bovenaan, aangemaakt als hij ontbreekt) + balk "To Do"
+  8:00–17:00; halffabricaten via ProductSamenstelling recursief (max 4 niveaus), wat niet uit het overschot boven de gewenste
+  voorraad komt (overschot binnen één ronde afgeboekt, niet gereserveerd tussen rondes), klaar een werkdag voor de start van de ouder.
+- **Planbord**: `OrdersAsync` neemt eerst de eerste balk van elke rij over als start/klaar (`NeemPlanbordOverAsync`).
+- **Starten**: `NieuweProductenAsync`, daarna rechtstreeks KlantID (klant van de regel, anders leeg; de repo zet anders MDE),
+  ProductieorderID en status PROD; historie. **Klaar**: alle exemplaren OK of GELEVERD (bij het laden). **Vervallen**: alleen
+  gepland, met geplande kinderen; planbordrijen weg.
+- **Te leveren**: kolom Productie (`DekkingAsync`).
+- **Niet**: voortgang per opbouwfase (nu per productstatus); reservering van halffabricaten; capaciteit. **Niet getest**: alleen
+  gebouwd; script nog niet gedraaid, lokaal geen aanmelding.
+
 ## Zoeken in bestelregels: pijltjes en blok met project en besteller (21-12-2026, wens Peter)
 
 `Components/BestelZoekVenster.razor`: gekozen regel = index (`_gekozen`), toetsen op `.brz-lijst` (tabindex, `preventDefault`

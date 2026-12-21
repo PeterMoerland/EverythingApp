@@ -1,0 +1,237 @@
+@page "/producten/productieplanning"
+@inject Productieplanning Planning
+@inject HuidigeGebruiker Ik
+@inject IJSRuntime JS
+
+@* Productieplanning MPR (orders tussen MDE en MPR, stap 3, 21-12-2026): voorstellen per type uit de orderregels en de gewenste
+   voorraad, de productieorders (per serie, halffabricaten eronder) en per type de gewenste voorraad en doorlooptijd.
+   Kijken mag iedereen; maken, starten, laten vervallen en instellen met het recht Planner of Directie (zoals het planbord). *@
+
+<PageTitle>Productieplanning — MDE</PageTitle>
+
+<div class="page">
+    <header class="topbar">
+        <h1>Productieplanning</h1>
+        <span class="weeklabel">@_voorstellen.Count voorstel@(_voorstellen.Count == 1 ? "" : "len") · @_orders.Count(o => o.Status is Productieplanning.Gepland or Productieplanning.Gestart) lopende productieorder@(_orders.Count(o => o.Status is Productieplanning.Gepland or Productieplanning.Gestart) == 1 ? "" : "s")</span>
+    </header>
+
+    @if (!Planning.Database)
+    {
+        <section class="module-placeholder"><p>Dit scherm werkt alleen met de live database.</p></section>
+    }
+    else if (!_aanwezig)
+    {
+        <section class="module-placeholder"><p>@(_laden ? "Laden…" : "De tabellen voor de productieplanning ontbreken nog: voer Productieplanning_MariaDB.sql uit.")</p></section>
+    }
+    else
+    {
+        @if (_melding is not null)
+        {
+            <div class="melding @(_fout ? "fout" : "ok")" @onclick="() => _melding = null">@_melding</div>
+        }
+
+        <h3 class="wn-kop">Voorstellen</h3>
+        <p class="uitleg">Wat er nog gebouwd moet worden voor toegezegde orderregels (uit voorraad) en voor de gewenste voorraad, na aftrek van vrije exemplaren en lopende productieorders. Halffabricaten komen vanzelf mee als je een productieorder maakt.</p>
+        @if (_voorstellen.Count == 0)
+        {
+            <p class="kiezer-info">@(_laden ? "Laden…" : "Niets te bouwen: orders en voorraad zijn gedekt.")</p>
+        }
+        else
+        {
+            <table class="kiezer-tabel pp-tabel">
+                <thead><tr><th>Type</th><th class="r">Aantal</th><th>Voor</th><th>Uiterlijk klaar</th><th>Start</th><th>Klaar</th><th></th></tr></thead>
+                <tbody>
+                    @foreach (var v in _voorstellen)
+                    {
+                        <tr class="@(v.TeLaat ? "pp-telaat" : "")">
+                            <td><b>@v.Type</b></td>
+                            <td class="r">@v.Aantal</td>
+                            <td>@v.Voor</td>
+                            <td>@(v.Uiterlijk?.ToString("dd-MM-yyyy") ?? "—")</td>
+                            <td>@v.Start.ToString("dd-MM-yyyy")</td>
+                            <td>@v.Klaar.ToString("dd-MM-yyyy")@if (v.TeLaat) { <span class="vo-laat" title="Met de doorlooptijd is hij pas na de uiterlijke datum klaar">te laat</span> }</td>
+                            <td class="r">
+                                @if (MagPlannen)
+                                {
+                                    <button class="klein primair" disabled="@_bezig" @onclick="() => Maak(v)">Maak productieorder</button>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+
+        <h3 class="wn-kop">Productieorders</h3>
+        @if (_orders.Count == 0)
+        {
+            <p class="kiezer-info">@(_laden ? "Laden…" : "Nog geen productieorders.")</p>
+        }
+        else
+        {
+            <table class="kiezer-tabel pp-tabel">
+                <thead><tr><th>Nummer</th><th>Type</th><th class="r">Aantal</th><th>Voor</th><th>Start</th><th>Klaar</th><th>Status</th><th>Voortgang</th><th></th></tr></thead>
+                <tbody>
+                    @foreach (var o in Gesorteerd())
+                    {
+                        var (order, niveau) = o;
+                        <tr class="pp-@order.Status">
+                            <td style="padding-left:@(0.5 + niveau * 1.2)rem">@(niveau > 0 ? "↳ " : "")<b>@order.Nummer</b></td>
+                            <td>@order.Type</td>
+                            <td class="r">@order.Aantal</td>
+                            <td>@order.Voor</td>
+                            <td>@(order.StartOp?.ToString("dd-MM-yyyy") ?? "—")</td>
+                            <td>@(order.KlaarOp?.ToString("dd-MM-yyyy") ?? "—")</td>
+                            <td><span class="stand-chip @Kleur(order.Status)">@order.Status</span></td>
+                            <td class="zij-extra">@order.Voortgang</td>
+                            <td class="r">
+                                @if (MagPlannen && order.Status == Productieplanning.Gepland)
+                                {
+                                    <button class="klein" disabled="@_bezig" title="Exemplaren aanmaken (serienummers), status In productie" @onclick="() => Start(order)">Starten</button>
+                                    <button class="klein rood" disabled="@_bezig" title="Laten vervallen, met de geplande halffabricaten eronder" @onclick="() => Verval(order)">Vervallen</button>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+            <p class="uitleg">De balken staan op het <a href="planbord">planbord</a> in de groep Productie MPR; schuif je daar een balk, dan neemt dit scherm de nieuwe data over.</p>
+        }
+
+        <details class="pp-typen">
+            <summary>Gewenste voorraad en doorlooptijd per type</summary>
+            <p class="uitleg">Doorlooptijd in werkdagen voor het eerste exemplaar, plus extra werkdagen per volgend exemplaar. Leeg = @Productieplanning.StandaardDoorlooptijd werkdagen. Gewenste voorraad leeg = niet op voorraad bouwen.</p>
+            <input class="pp-zoek" placeholder="Zoek type…" @bind="_typeZoek" @bind:event="oninput" />
+            <table class="kiezer-tabel pp-tabel">
+                <thead><tr><th>Type</th><th>Omschrijving</th><th class="r">Vrij</th><th class="r">Gewenste voorraad</th><th class="r">Doorlooptijd</th><th class="r">Per extra stuk</th><th>Stuklijst</th></tr></thead>
+                <tbody>
+                    @foreach (var t in _typen.Values.Where(t => _typeZoek.Trim().Length == 0 || $"{t.Naam} {t.Omschrijving}".Contains(_typeZoek.Trim(), StringComparison.OrdinalIgnoreCase)))
+                    {
+                        <tr>
+                            <td><b>@t.Naam</b></td>
+                            <td>@t.Omschrijving</td>
+                            <td class="r">@t.Vrij</td>
+                            <td class="r"><input class="r pp-getal" value="@t.GewensteVoorraad" disabled="@(!MagPlannen)" @onchange="e => ZetType(t, e, 0)" /></td>
+                            <td class="r"><input class="r pp-getal" value="@t.DoorlooptijdDagen" placeholder="@Productieplanning.StandaardDoorlooptijd" disabled="@(!MagPlannen)" @onchange="e => ZetType(t, e, 1)" /></td>
+                            <td class="r"><input class="r pp-getal" value="@t.DagenPerStuk?.ToString("0.##")" disabled="@(!MagPlannen)" @onchange="e => ZetType(t, e, 2)" /></td>
+                            <td class="zij-extra">@string.Join(", ", t.Stuklijst.Select(s => $"{s.Aantal}× {(_typen.TryGetValue(s.Onderdeel, out var o) ? o.Naam : "#" + s.Onderdeel)}"))</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </details>
+    }
+</div>
+
+@code {
+    private bool _aanwezig, _laden = true, _bezig, _fout;
+    private string? _melding;
+    private string _typeZoek = "";
+    private Dictionary<int, Productieplanning.Producttype> _typen = new();
+    private List<Productieplanning.Voorstel> _voorstellen = new();
+    private List<Productieplanning.Productieorder> _orders = new();
+
+    private bool MagPlannen => Ik.MagPlannen;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Ik.ZorgGeladenAsync();
+        try
+        {
+            _aanwezig = await Planning.AanwezigAsync();
+            if (_aanwezig) await Laad();
+        }
+        catch (Exception ex) { Toon("Laden mislukt: " + ex.Message, true); }
+        finally { _laden = false; }
+    }
+
+    private async Task Laad()
+    {
+        _orders = await Planning.OrdersAsync();
+        _typen = await Planning.TypenAsync();
+        _voorstellen = await Planning.VoorstellenAsync(_typen);
+    }
+
+    /// <summary>Productieorders met hun halffabricaten direct eronder (ingesprongen).</summary>
+    private IEnumerable<(Productieplanning.Productieorder, int)> Gesorteerd()
+    {
+        var kinderen = _orders.Where(o => o.OuderId is not null).ToLookup(o => o.OuderId!.Value);
+        var ids = _orders.Select(o => o.Id).ToHashSet();
+        IEnumerable<(Productieplanning.Productieorder, int)> Boom(Productieplanning.Productieorder o, int n)
+        {
+            yield return (o, n);
+            foreach (var k in kinderen[o.Id]) foreach (var x in Boom(k, n + 1)) yield return x;
+        }
+        foreach (var o in _orders.Where(o => o.OuderId is null || !ids.Contains(o.OuderId.Value)))
+            foreach (var x in Boom(o, 0)) yield return x;
+    }
+
+    private async Task Maak(Productieplanning.Voorstel v)
+    {
+        if (_bezig || !MagPlannen) return;
+        _bezig = true;
+        try
+        {
+            var n = await Planning.MaakAsync(v, Ik.WerknemerId);
+            await Laad();
+            Toon(n == 1 ? $"Productieorder voor {v.Aantal}× {v.Type} gemaakt en op het planbord gezet."
+                        : $"Productieorder voor {v.Aantal}× {v.Type} gemaakt, met {n - 1} voor halffabricaten; alles staat op het planbord.", false);
+        }
+        catch (Exception ex) { Toon("Productieorder maken mislukt: " + ex.Message, true); }
+        finally { _bezig = false; }
+    }
+
+    private async Task Start(Productieplanning.Productieorder o)
+    {
+        if (_bezig || !MagPlannen) return;
+        if (!await Vraag($"{o.Nummer} starten? Er worden {o.Aantal} exemplaren {o.Type} aangemaakt, met serienummers.")) return;
+        _bezig = true;
+        try { var tekst = await Planning.StartAsync(o.Id, Ik.WerknemerId); await Laad(); Toon(tekst, false); }
+        catch (Exception ex) { Toon("Starten mislukt: " + ex.Message, true); }
+        finally { _bezig = false; }
+    }
+
+    private async Task Verval(Productieplanning.Productieorder o)
+    {
+        if (_bezig || !MagPlannen) return;
+        if (!await Vraag($"{o.Nummer} laten vervallen? Geplande halffabricaatorders eronder vervallen mee, en de balken gaan van het planbord.")) return;
+        _bezig = true;
+        try { var tekst = await Planning.VervalAsync(o.Id); await Laad(); Toon(tekst, false); }
+        catch (Exception ex) { Toon("Vervallen mislukt: " + ex.Message, true); }
+        finally { _bezig = false; }
+    }
+
+    /// <summary>Veld 0 = gewenste voorraad, 1 = doorlooptijd, 2 = per extra stuk.</summary>
+    private async Task ZetType(Productieplanning.Producttype t, ChangeEventArgs e, int veld)
+    {
+        if (!MagPlannen) return;
+        var tekst = ((string?)e.Value ?? "").Trim().Replace(',', '.');
+        decimal? getal = decimal.TryParse(tekst, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out var g) && g >= 0 ? g : null;
+        switch (veld)
+        {
+            case 0: t.GewensteVoorraad = getal is decimal a ? (int)a : null; break;
+            case 1: t.DoorlooptijdDagen = getal is decimal b ? (int)b : null; break;
+            default: t.DagenPerStuk = getal; break;
+        }
+        try
+        {
+            await Planning.BewaarTypeAsync(t.Id, t.GewensteVoorraad, t.DoorlooptijdDagen, t.DagenPerStuk);
+            _voorstellen = await Planning.VoorstellenAsync(_typen);
+            Toon($"{t.Naam} bewaard.", false);
+        }
+        catch (Exception ex) { Toon("Bewaren mislukt: " + ex.Message, true); }
+    }
+
+    private static string Kleur(string s) => s switch
+    {
+        Productieplanning.Gestart => "s-blauw", Productieplanning.Klaar => "s-groen", Productieplanning.Vervallen => "s-grijs", _ => "",
+    };
+
+    private async Task<bool> Vraag(string tekst)
+    {
+        try { return await JS.InvokeAsync<bool>("mdeBevestig", tekst); }
+        catch { return false; }
+    }
+
+    private void Toon(string tekst, bool fout) { _melding = tekst; _fout = fout; }
+}

@@ -178,7 +178,9 @@ public static class Menu
                 new MenuItem("Opbouw", Icoon: "hammer"),
                 new MenuItem("Samenstelling", Icoon: "component")),
             new MenuGroep("Overzichten",
-                new MenuItem("Todo-overzicht", "/producten/todo", Icoon: "list-checks"))),
+                new MenuItem("Todo-overzicht", "/producten/todo", Icoon: "list-checks"),
+                // productieorders MPR uit orderregels en gewenste voorraad (orders tussen MDE en MPR, stap 3, 21-12-2026)
+                new MenuItem("Productieplanning", "/producten/productieplanning", Icoon: "factory"))),
 
         // Productie: halffabricaten (prints, motoren, kabels) opbouwen, uitlezen,
         // programmeren en testen; producten opbouwen en duurtesten — gekoppeld aan
