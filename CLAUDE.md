@@ -275,7 +275,8 @@ Script **`PakbonLeveren_MariaDB.sql`**: `Pakbonnen.BvID`, tabellen `PakbonItemPr
 `PakbonItemVoorraad`, ProductStatus "Geleverd" (GELEVERD), `FacturenInkomend.VerkoopFactuurID`. Zonder script doet
 `Services/PakbonLevering.cs` niets (`AanwezigAsync`); met `Pakbon:Geheugen` of `Verkoop:Geheugen` schrijft het niets.
 - **Producttype van een regel** = `ProductNameExtra.ArtikelID` (19-12: 12 typen gekoppeld). Vrije exemplaren: niet gewist, geen
-  ouder, status niet FAILED/GELEVERD, niet op een pakbon die niet gewist is. `Producten.SerieNummer` is int.
+  ouder, status niet FAILED/GELEVERD, niet op een pakbon die niet gewist is, en KlantID leeg of gelijk aan de klant van de
+  order (wens Peter 21-12-2026: alle 53 MPR-1-exemplaren hadden al een klant). `Producten.SerieNummer` is int.
 - **Pakbon uit verkooporder** (`VerkoopAfhandeling.MaakPakbonAsync` geeft nu `(Id, Let)`; `Keuze.Exemplaren`): BvID op de pakbon,
   per regel `LeverRegelAsync`: exemplaren koppelen (KlantID, status Geleverd, historie "Geleverd aan … met PS-n") en bij herkomst
   voorraad uitboeken op de plek met de meeste voorraad bij de BV (`LokatieBoom.Bv`), event 3 PICKING, zonder aantalcontrole.

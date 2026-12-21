@@ -555,7 +555,7 @@
                                             <div class="vo-sn-kop @(gekozen.Count == k.Aantal ? "" : "vo-let")">Serienummers: @gekozen.Count van @Getal(k.Aantal) gekozen</div>
                                             @if (vrij.Count == 0)
                                             {
-                                                <span class="vo-let">Geen vrije exemplaren van dit type (gereed, niet ingebouwd, nog niet geleverd).</span>
+                                                <span class="vo-let">Geen vrije exemplaren van dit type (niet ingebouwd, nog niet geleverd, zonder klant of voor deze klant).</span>
                                             }
                                             <div class="vo-sn-lijst">
                                                 @foreach (var ex in vrij)
@@ -1149,7 +1149,7 @@
             {
                 if (typen.TryGetValue(r.ArtikelId!.Value, out var type))
                 {
-                    _afVrij[r.Id] = await Levering.VrijeExemplarenAsync(type);
+                    _afVrij[r.Id] = await Levering.VrijeExemplarenAsync(type, o.KlantId);
                     _afGekozen[r.Id] = new();
                 }
                 if (r.Herkomst == VerkoopOrderStatus.HerkomstVoorraad)

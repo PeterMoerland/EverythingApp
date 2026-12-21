@@ -108,9 +108,10 @@ public class PakbonLevering
 
     /// <summary>
     /// Exemplaren van dit type die geleverd kunnen worden: niet gewist, niet ingebouwd, niet afgekeurd, niet al geleverd
-    /// (status Geleverd of op een pakbon die niet gewist is). Hoogste serienummer eerst.
+    /// (status Geleverd of op een pakbon die niet gewist is), en zonder klant of met deze klant (wens Peter 21-12-2026: een
+    /// exemplaar dat voor een andere klant gebouwd is of daar al staat, hoort niet in de keuze). Hoogste serienummer eerst.
     /// </summary>
-    public async Task<List<Exemplaar>> VrijeExemplarenAsync(int productNameId)
+    public async Task<List<Exemplaar>> VrijeExemplarenAsync(int productNameId, int? klantId)
     {
         var lijst = new List<Exemplaar>();
         if (!await AanwezigAsync()) return lijst;
@@ -119,12 +120,14 @@ public class PakbonLevering
             "SELECT p.`ProductenID`, COALESCE(CAST(p.`SerieNummer` AS CHAR), ''), COALESCE(s.`Status`, '') " +
             "  FROM `Producten` p LEFT JOIN `ProductStatus` s ON s.`ProductStatusID` = p.`ProductStatusID` " +
             " WHERE p.`ProductNameID` = @n AND COALESCE(p.`isDeleted`, 0) = 0 AND p.`ParentProductenID` IS NULL " +
+            "   AND (p.`KlantID` IS NULL OR p.`KlantID` = @k) " +
             "   AND UPPER(COALESCE(s.`StatusShort`, '')) NOT IN ('FAILED', 'GELEVERD') " +
             "   AND NOT EXISTS (SELECT 1 FROM `PakbonItemProducten` x JOIN `PakbonItem` pi ON pi.`PakbonItemID` = x.`PakbonItemID` " +
             "                   JOIN `Pakbonnen` pb ON pb.`PakbonID` = pi.`PakbonID` AND COALESCE(pb.`Deleted`, 0) = 0 " +
             "                  WHERE x.`ProductenID` = p.`ProductenID`) " +
             " ORDER BY p.`SerieNummer` DESC LIMIT 200", cn);
         cmd.Parameters.AddWithValue("@n", productNameId);
+        cmd.Parameters.AddWithValue("@k", (object?)klantId ?? DBNull.Value);
         await using var r = await cmd.ExecuteReaderAsync();
         while (await r.ReadAsync()) lijst.Add(new Exemplaar(r.GetInt32(0), S(r, 1), S(r, 2)));
         return lijst;

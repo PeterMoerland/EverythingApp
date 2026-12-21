@@ -7,7 +7,7 @@ Opbouw van een regel: `- **Onderdeel** — Nieuw/Verbeterd/Opgelost: wat er vera
 
 ## 21-12-2026
 
-- **Verkooporders ▸ Pakbon** — Nieuw: bij een regel met een producttype (robot, machine, halffabricaat) kies je de serienummers die meegaan; dat is verplicht. Het exemplaar krijgt de klant als eigenaar en de nieuwe status Geleverd. Een regel "uit voorraad" wordt bij de BV van de order uitgeboekt; is er te weinig, dan zie je een waarschuwing en gaat de levering toch door. De afzender op de pakbon is de BV van de order.
+- **Verkooporders ▸ Pakbon** — Nieuw: bij een regel met een producttype (robot, machine, halffabricaat) kies je de serienummers die meegaan; dat is verplicht. Je ziet alleen exemplaren zonder klant of voor de klant van de order. Het exemplaar krijgt de klant als eigenaar en de nieuwe status Geleverd. Een regel "uit voorraad" wordt bij de BV van de order uitgeboekt; is er te weinig, dan zie je een waarschuwing en gaat de levering toch door. De afzender op de pakbon is de BV van de order.
 - **Pakbonnen** — Nieuw: de serienummers staan onder de regel, ook op de afdruk. Wis je een pakbon, dan worden de exemplaren weer vrij en komt de voorraad terug. Zet je een pakbon voor MDE op Verzonden, dan hoort de besteller bij MDE dat hij onderweg is.
 - **Ontvangst** — Nieuw: komt een levering van MPR, dan staan de pakbon en de aantallen al ingevuld; via de melding in de bel open je de bestelling meteen.
 - **Verkoopfacturen** — Nieuw: de serienummers staan in de regeltekst. Een factuur van MPR aan MDE (of andersom) staat na het versturen vanzelf als inkoopfactuur bij de andere BV, met de PDF en gekoppeld aan de PO.
