@@ -4977,7 +4977,12 @@ html[data-thema="donker"] .bav-uitleg { color: #aab4c0; }
 .brz-zoekregel { display: flex; align-items: center; gap: .5rem; padding: .6rem .9rem; border-bottom: 1px solid #e2e6ea; }
 .brz-zoek { flex: 1; font-size: 1.05rem; padding: .5rem .7rem; }
 .brz-stand { font-size: .85rem; color: #667; white-space: nowrap; }
-.brz-lijst { flex: 1; min-height: 0; overflow: auto; padding: 0 .4rem .4rem; }
+.brz-lijst { flex: 1; min-height: 0; overflow: auto; padding: 0 .4rem .4rem; outline: none; }
+.brz-detail { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem 1.5rem; padding: .55rem .9rem; border-top: 1px solid #e2e6ea; background: #f7f9fb; font-size: .9rem; }
+.brz-detail .brz-dlabel { color: #667; margin-right: .4rem; }
+.brz-detail button { margin-left: auto; }
+html[data-thema="donker"] .brz-detail { background: #23272e; border-top-color: #3a4048; }
+html[data-thema="donker"] .brz-detail .brz-dlabel { color: #aab4c0; }
 .brz-tabel { width: 100%; border-collapse: collapse; font-size: .9rem; table-layout: fixed; }
 .brz-tabel col.c-po { width: 6rem; }
 .brz-tabel col.c-lev { width: 14rem; }

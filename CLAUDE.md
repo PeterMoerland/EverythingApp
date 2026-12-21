@@ -266,6 +266,14 @@ naar externe tools verwijzen (MotionLab-registernamen, EtherCAT-begrippen).
   in gebruikerstaal voor collega's, met "(verzoek van Naam)" als een collega erom vroeg. Technisch onderhoud (build,
   CLAUDE.md, scripts) hoort er niet in. De app toont het bestand op `/nieuw` (Wat is er nieuw).
 
+## Zoeken in bestelregels: pijltjes en blok met project en besteller (21-12-2026, wens Peter)
+
+`Components/BestelZoekVenster.razor`: gekozen regel = index (`_gekozen`), toetsen op `.brz-lijst` (tabindex, `preventDefault`
+op alle toetsen daar; Esc bubbelt naar het venster), pijl omlaag uit het zoekvak gaat de lijst in, pijl omhoog op de eerste
+regel terug naar het zoekvak; `mdeInBeeld('#brz-r-n')` scrollt mee. Blok `.brz-detail` onderaan. `ZoekRegelsAsync` leest nu ook
+werkorder (regel, anders bestelling), project, klant en besteller (`Orders.Created by`): extra velden in `BestelregelTreffer`.
+Query met "FAPC" tegen de database gecontroleerd (alleen lezen); het scherm niet in de browser bekeken.
+
 ## Orders tussen MDE en MPR, stap 2: leveren (21-12-2026)
 
 Voorstel als Claude Doc (https://claude.ai/artifact/E2DTVVj2co5CcEmHp8pHdu). Besluiten Peter: ontvangst zelf aftekenen (pakbon

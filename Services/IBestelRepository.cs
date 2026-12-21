@@ -975,10 +975,17 @@ public class MySqlBestelRepository : IBestelRepository
             "SELECT o.`Order-id`, COALESCE(r.`name`, ''), COALESCE(o.`Description`, ''), COALESCE(o.`Status`, 0), " +
             "       COALESCE(st.`Omschrijving`, ''), o.`Creation date`, " +
             "       i.`Orderitem-id`, i.`Quantity ordered`, i.`Partnumber`, i.`Description`, i.`MDE_ID`, " +
-            "       i.`Grossprice per VE`, i.`Totalprice`, i.`Remark`, i.`Workorder-ID` " +
+            "       i.`Grossprice per VE`, i.`Totalprice`, i.`Remark`, i.`Workorder-ID`, " +
+            // werkorder van de regel, anders die van de bestelling; project, klant en besteller voor het blok onderaan
+            "       CASE WHEN w.`Werkbon-id` IS NULL THEN '' ELSE CONCAT(COALESCE(p.`Projectnumber`, ''), '-', LPAD(COALESCE(w.`Werkbonnummer`, 0), 2, '0')) END, " +
+            "       COALESCE(p.`Projectdescription`, ''), COALESCE(k.`name`, ''), COALESCE(b.`NaamVoluit`, '') " +
             "  FROM `Orderitems` i " +
             "  JOIN `Orders` o ON o.`Order-id` = i.`Order-id` " +
             "  LEFT JOIN `Relations` r ON r.`id_supplier` = o.`Supplier` " +
+            "  LEFT JOIN `Workorders` w ON w.`Werkbon-id` = COALESCE(NULLIF(i.`Workorder-ID`, 0), o.`Workorder-id`) " +
+            "  LEFT JOIN `Projects` p ON p.`Project-Id` = w.`Project-id` " +
+            "  LEFT JOIN `Relations` k ON k.`id_supplier` = p.`Customer-id` " +
+            "  LEFT JOIN `Werknemers` b ON b.`Werknemer-id` = o.`Created by` " +
             "  LEFT JOIN `OrderState` st ON st.`Id` = o.`Status` " +
             "  LEFT JOIN `Artikelen` za ON za.`ArtikelID` = i.`MDE_ID` " +
             "  LEFT JOIN `Brands` zb ON zb.`BrandID` = za.`BrandID` " +
@@ -1003,7 +1010,8 @@ public class MySqlBestelRepository : IBestelRepository
                 r.GetInt32(6),
                 r.IsDBNull(7) ? 0 : Convert.ToDouble(r.GetValue(7)),
                 S(8), S(9), S(10), M(11), M(12), S(13),
-                r.IsDBNull(14) ? null : Convert.ToInt32(r.GetValue(14))));
+                r.IsDBNull(14) ? null : Convert.ToInt32(r.GetValue(14)),
+                S(15).Trim(), S(16).Trim(), S(17).Trim(), S(18).Trim()));
         }
         return lijst;
     }

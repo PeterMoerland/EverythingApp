@@ -1,4 +1,5 @@
 @inject IBestelRepository Repo
+@inject IJSRuntime JS
 
 @* ============================================================================
    Zoeken door de bestelregels van alle bestellingen (Bestellingen ▸ 🔍 Zoeken in regels…, wens gebruiker 27-10-2026).
@@ -6,6 +7,8 @@
    MDE-nummer, opmerking, leverancier, PO-nummer of omschrijving van de bestelling), gegroepeerd per bestelling
    (nieuwste eerst). Dubbelklik op een regel (of Enter) sluit het venster en opent die PO via OpGekozen.
    Zoeken gebeurt na 400 ms rust of met Enter in het zoekvak; geannuleerde bestellingen alleen met het vinkje.
+   Met pijltjes door de lijst (pijl omlaag uit het zoekvak gaat de lijst in); onderaan een blok met project, werkorder,
+   klant en besteller van de gekozen regel (wens Peter 21-12-2026).
    ============================================================================ *@
 
 @if (Open)
@@ -32,7 +35,7 @@
                 </span>
             </div>
 
-            <div class="brz-lijst">
+            <div class="brz-lijst" tabindex="0" @ref="_lijstVeld" @onkeydown="LijstToets" @onkeydown:preventDefault="true">
                 @if (!_bezig && _gezocht.Length > 0 && _treffers.Count == 0)
                 {
                     <div class="kiezer-info">Niets gevonden voor "@_gezocht".</div>
@@ -62,14 +65,15 @@
                         </thead>
                         <tbody>
                             @{ int? vorige = null; }
-                            @foreach (var t in _treffers)
+                            @for (var i = 0; i < _treffers.Count; i++)
                             {
+                                var t = _treffers[i];
+                                var nr = i;
                                 var eerste = t.OrderId != vorige;
                                 vorige = t.OrderId;
-                                <tr class="brz-regel @(eerste ? "eerste" : "vervolg") @(t.OrderId == _gekozenOrder ? "gekozen" : "")" tabindex="0"
+                                <tr id="brz-r-@nr" class="brz-regel @(eerste ? "eerste" : "vervolg") @(nr == _gekozen ? "gekozen" : "")"
                                     title="@t.Nummer · @t.OrderOmschrijving — dubbelklik of Enter opent de bestelling"
-                                    @onclick="() => _gekozenOrder = t.OrderId" @ondblclick="() => Kies(t.OrderId)"
-                                    @onkeydown="e => OrderToets(e, t.OrderId)">
+                                    @onclick="() => KiesRegel(nr)" @ondblclick="() => Kies(t.OrderId)">
                                     <td class="brz-po">@t.Nummer</td>
                                     <td class="brz-lev">@t.Leverancier</td>
                                     <td><span class="brz-status">@t.StatusNaam</span></td>
@@ -91,6 +95,16 @@
                     <div class="kiezer-info">Typ een of meer woorden, bijvoorbeeld een artikelnummer of een stukje van de omschrijving.</div>
                 }
             </div>
+
+            @if (Gekozen is { } g)
+            {
+                <div class="brz-detail">
+                    <div><span class="brz-dlabel">Bestelling</span><b>@g.Nummer</b> · @g.Leverancier@(g.OrderOmschrijving.Length > 0 ? " · " + g.OrderOmschrijving : "")</div>
+                    <div><span class="brz-dlabel">Besteld door</span>@(g.Besteller.Length > 0 ? g.Besteller : "—")@(g.Besteld is DateTime d ? " op " + d.ToString("dd-MM-yyyy") : "")</div>
+                    <div><span class="brz-dlabel">Project / WO</span>@(g.Werkorder.Length > 0 ? g.Werkorder : "—")@(g.Project.Length > 0 ? " · " + g.Project : "")@(g.Klant.Length > 0 ? " · " + g.Klant : "")</div>
+                    <button class="klein" @onclick="() => Kies(g.OrderId)">Bestelling openen</button>
+                </div>
+            }
         </div>
     </div>
 }
@@ -110,7 +124,10 @@
     private bool _bezig;
     private bool _wasOpen;
     private int _versie;
-    private int? _gekozenOrder;
+    /// <summary>Index van de gekozen regel in _treffers (pijltjes, klik); -1 = geen.</summary>
+    private int _gekozen = -1;
+    private ElementReference _lijstVeld;
+    private BestelregelTreffer? Gekozen => _gekozen >= 0 && _gekozen < _treffers.Count ? _treffers[_gekozen] : null;
     private List<BestelregelTreffer> _treffers = new();
     private int _aantalOrders;
 
@@ -136,6 +153,44 @@
     private async Task ZoekToets(KeyboardEventArgs e)
     {
         if (e.Key == "Enter") { _versie++; await Zoek(); }
+        else if (e.Key == "ArrowDown" && _treffers.Count > 0)
+        {
+            // de lijst in: eerste regel (of de gekozen) en de focus naar de lijst
+            await ZetGekozen(Math.Max(0, _gekozen));
+            try { await _lijstVeld.FocusAsync(); } catch { }
+        }
+    }
+
+    private async Task KiesRegel(int nr)
+    {
+        _gekozen = nr;
+        try { await _lijstVeld.FocusAsync(); } catch { }
+    }
+
+    private async Task ZetGekozen(int nr)
+    {
+        if (_treffers.Count == 0) return;
+        _gekozen = Math.Clamp(nr, 0, _treffers.Count - 1);
+        StateHasChanged();
+        try { await JS.InvokeVoidAsync("mdeInBeeld", $"#brz-r-{_gekozen}"); } catch { }
+    }
+
+    /// <summary>Toetsen in de lijst: pijltjes, PageUp/PageDown, Home/End, Enter opent de bestelling. Esc gaat via het venster.</summary>
+    private async Task LijstToets(KeyboardEventArgs e)
+    {
+        switch (e.Key)
+        {
+            case "ArrowDown": await ZetGekozen(_gekozen + 1); break;
+            case "ArrowUp":
+                if (_gekozen <= 0) { _gekozen = -1; try { await _zoekVeld.FocusAsync(); } catch { } }
+                else await ZetGekozen(_gekozen - 1);
+                break;
+            case "PageDown": await ZetGekozen(_gekozen + 15); break;
+            case "PageUp": await ZetGekozen(Math.Max(0, _gekozen - 15)); break;
+            case "Home": await ZetGekozen(0); break;
+            case "End": await ZetGekozen(_treffers.Count - 1); break;
+            case "Enter": if (Gekozen is { } g) await Kies(g.OrderId); break;
+        }
     }
 
     private async Task GeannuleerdGewijzigd(ChangeEventArgs e)
@@ -148,7 +203,7 @@
     {
         var tekst = _zoek.Trim();
         _gezocht = tekst;
-        _gekozenOrder = null;
+        _gekozen = -1;
         if (tekst.Length == 0) { _treffers = new(); _aantalOrders = 0; return; }
 
         _bezig = true;
@@ -188,11 +243,6 @@
     {
         await Sluit();
         await OpGekozen.InvokeAsync(orderId);
-    }
-
-    private async Task OrderToets(KeyboardEventArgs e, int orderId)
-    {
-        if (e.Key == "Enter") await Kies(orderId);
     }
 
     private async Task VensterToets(KeyboardEventArgs e)

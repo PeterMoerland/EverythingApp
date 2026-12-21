@@ -35,7 +35,8 @@ public record HangendeBestelling(int Id, string Leverancier, string Omschrijving
 /// <summary>Eén treffer bij het zoeken door de bestelregels (Bestellingen ▸ Zoeken in regels).</summary>
 public record BestelregelTreffer(int OrderId, string Leverancier, string OrderOmschrijving, int Status, string StatusNaam,
                                  DateTime? Besteld, int RegelId, double Aantal, string Artikelcode, string Omschrijving,
-                                 string MdeCode, decimal? Prijs, decimal? Totaal, string Opmerking, int? WerkorderId)
+                                 string MdeCode, decimal? Prijs, decimal? Totaal, string Opmerking, int? WerkorderId,
+                                 string Werkorder = "", string Project = "", string Klant = "", string Besteller = "")
 {
     public string Nummer => "PO-" + OrderId;
 }
