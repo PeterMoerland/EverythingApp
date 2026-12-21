@@ -10,6 +10,7 @@
 @inject IWebHostEnvironment Omgeving
 @inject IJSRuntime JS
 @inject GeleverdMelding Melder
+@inject PakbonLevering Levering
 
 @* Materiaal inboeken: geleverde goederen aftekenen (Access Orders_incoming_goods + _signoff + MateriaalGeleverd).
    Besluit gebruiker (16-10-2026): de hele pakbon in één keer (per regel "nu geleverd", vooraf ingevuld met wat open
@@ -108,6 +109,11 @@
                     <a class="knopje" href="@($"bestellingen?order={g.OrderId}")" target="_blank" rel="noopener">Bestelling openen ↗</a>
                 </div>
 
+                @if (_voorstel is { } vs)
+                {
+                    <p class="bv-doorgezet">Pakbon <b>@vs.Pakbon</b> van @vs.Bv is al ingevuld, met de aantallen van die pakbon@(vs.Serienummers.Count > 0 ? $" (serienummer{(vs.Serienummers.Count == 1 ? "" : "s")} {string.Join(", ", vs.Serienummers)})" : "").
+                        Controleer wat er echt binnen is en teken af.</p>
+                }
                 <div class="ont-form">
                     <label><span>Pakbon</span>
                         <input @ref="_pakbonVeld" maxlength="30" value="@_pakbon" @oninput="e => _pakbon = (string?)e.Value ?? string.Empty" placeholder="pakbonnummer" />
@@ -199,6 +205,9 @@
     private bool _bezig, _fout;
     private string? _melding;
     private ElementReference _pakbonVeld;
+    /// <summary>Pakbon van een eigen BV (MPR) die nog afgetekend moet worden, al ingevuld (PakbonLevering, 21-12-2026).</summary>
+    private PakbonLevering.OntvangstVoorstel? _voorstel;
+    [SupplyParameterFromQuery(Name = "order")] public int? OrderUitUrl { get; set; }
     private bool _focusPakbon;
 
     private double Nu(OntvangstRegel r) => _nu.TryGetValue(r.RegelId, out var n) ? n : 0;
@@ -218,6 +227,8 @@
         }
         catch { }
         await Laad();
+        // vanuit de bel (melding "onderweg"): die bestelling meteen openen
+        if (OrderUitUrl is int oid && _orders.FirstOrDefault(x => x.OrderId == oid) is { } uitUrl) await Kies(uitUrl);
     }
 
     protected override async Task OnAfterRenderAsync(bool eerste)
@@ -255,6 +266,17 @@
             _nu = _regels.Where(r => !r.Toeslag).ToDictionary(r => r.RegelId, r => r.Open);
         }
         catch (Exception ex) { Toon("Regels ophalen mislukt: " + ex.Message, true); }
+        _voorstel = null;
+        try
+        {
+            if (await Levering.OntvangstVoorstelAsync(o.OrderId) is { } vs)
+            {
+                _voorstel = vs;
+                _pakbon = vs.Pakbon;
+                foreach (var r in _regels.Where(r => !r.Toeslag)) _nu[r.RegelId] = vs.PerRegel.TryGetValue(r.RegelId, out var n) ? n : 0;
+            }
+        }
+        catch { /* zonder voorstel gewoon zoals altijd */ }
     }
 
     private void ZetNu(OntvangstRegel r, ChangeEventArgs e)
@@ -280,6 +302,7 @@
         {
             var regels = _regels.Where(r => !r.Toeslag && Nu(r) > 0).Select(r => (r.RegelId, Nu(r))).ToList();
             var uit = await Repo.AftekenenAsync(o.OrderId, _pakbon, _opmerking, _door!.Value, regels);
+            try { await Levering.NaOntvangstAsync(o.OrderId, _pakbon, _door); } catch { /* historie van de exemplaren is bijzaak */ }
             var tekst = $"{uit.Regels} regel(s) afgetekend op pakbon {_pakbon.Trim()}.";
             if (uit.Compleet)
             {
@@ -289,8 +312,8 @@
             }
             else
             {
-                await LaadOrder();
                 _pakbon = ""; _opmerking = "";
+                await LaadOrder();     // vult een volgende pakbon van een eigen BV weer in
             }
             await Laad();
             Toon(tekst, false);

@@ -15,17 +15,24 @@ public class VerkoopAfhandeling
     private readonly IPakbonRepository _pakbonnen;
     private readonly IVerkoopFactuurRepository _facturen;
     private readonly IVerkoopOrderRepository _vo;
+    private readonly PakbonLevering _levering;
 
-    public VerkoopAfhandeling(IPakbonRepository pakbonnen, IVerkoopFactuurRepository facturen, IVerkoopOrderRepository vo)
+    public VerkoopAfhandeling(IPakbonRepository pakbonnen, IVerkoopFactuurRepository facturen, IVerkoopOrderRepository vo, PakbonLevering levering)
     {
-        _pakbonnen = pakbonnen; _facturen = facturen; _vo = vo;
+        _pakbonnen = pakbonnen; _facturen = facturen; _vo = vo; _levering = levering;
     }
 
-    /// <summary>Een regel met het aantal dat nu geleverd of gefactureerd wordt.</summary>
-    public sealed record Keuze(VerkoopOrderRegel Regel, decimal Aantal);
+    /// <summary>
+    /// Een regel met het aantal dat nu geleverd of gefactureerd wordt; bij een pakbon ook de gekozen exemplaren
+    /// (ProductenID's; verplicht bij een artikel met een producttype, stap 2 van 21-12-2026).
+    /// </summary>
+    public sealed record Keuze(VerkoopOrderRegel Regel, decimal Aantal, IReadOnlyList<int>? Exemplaren = null);
 
-    /// <summary>Maakt de pakbon en koppelt de regels; geeft het PakbonID.</summary>
-    public async Task<int> MaakPakbonAsync(VerkoopOrder vo, IReadOnlyList<Keuze> keuzes, int? door)
+    /// <summary>
+    /// Maakt de pakbon (afzender = de BV van de order) en koppelt de regels; per regel de exemplaren erbij en bij herkomst
+    /// "uit voorraad" uitboeken bij die BV (<see cref="PakbonLevering"/>). Geeft het PakbonID en waarschuwingen (of null).
+    /// </summary>
+    public async Task<(int Id, string? Let)> MaakPakbonAsync(VerkoopOrder vo, IReadOnlyList<Keuze> keuzes, int? door)
     {
         if (!_pakbonnen.Beschikbaar) throw new InvalidOperationException("Pakbonnen werken alleen met de live database.");
         var lijst = keuzes.Where(k => k.Aantal > 0).ToList();
@@ -42,9 +49,11 @@ public class VerkoopAfhandeling
             }
         }
         catch { /* opmerking is bijzaak */ }
+        try { await _levering.ZetBvAsync(id, vo.BvId); } catch { /* afzender valt terug op de standaard */ }
+        var let = new List<string>();
 
         var referentie = vo.PoKlant.Length > 0 ? vo.PoKlant : vo.Ordernummer;
-        foreach (var (regel, aantal) in lijst)
+        foreach (var (regel, aantal, exemplaren) in lijst)
         {
             decimal gewicht = 0;
             if (regel.ArtikelId is int a)
@@ -56,16 +65,28 @@ public class VerkoopAfhandeling
             };
             var itemId = await _pakbonnen.VoegRegelToeAsync(item);
             await _vo.KoppelAsync(regel.Id, VerkoopOrderStatus.SoortPakbon, itemId, aantal, door, id, "PS-" + id);
+            try
+            {
+                if (await _levering.LeverRegelAsync(id, itemId, regel.ArtikelId, regel.Code, aantal,
+                        regel.Herkomst == VerkoopOrderStatus.HerkomstVoorraad, vo.BvId, exemplaren ?? Array.Empty<int>(),
+                        vo.KlantId, vo.Klant, door) is { } w)
+                    let.Add(w);
+            }
+            catch (Exception ex) { let.Add($"{regel.Code}: serienummers of voorraad niet verwerkt: {ex.Message}"); }
         }
-        return id;
+        return (id, let.Count == 0 ? null : string.Join(" ", let));
     }
 
     /// <summary>Een factuurregel van het voorstel: de tekst zoals die op de factuur komt, met de orderregel erbij.</summary>
     public sealed record FactuurRegel(VerkoopOrderRegel Regel, string Tekst);
 
     /// <summary>De tekst van een orderregel op de factuur: code en omschrijving.</summary>
-    public static string FactuurTekst(VerkoopOrderRegel r)
-        => string.Join(" ", new[] { r.Code.Trim(), r.Omschrijving.Trim() }.Where(t => t.Length > 0));
+    public static string FactuurTekst(VerkoopOrderRegel r, IReadOnlyList<string>? serienummers = null)
+        => string.Join(" ", new[] { r.Code.Trim(), r.Omschrijving.Trim() }.Where(t => t.Length > 0))
+           + (serienummers is { Count: > 0 } sn ? $" (SN {string.Join(", ", sn)})" : "");
+
+    /// <summary>De geleverde serienummers per orderregel, voor de factuurtekst.</summary>
+    public Task<Dictionary<int, List<string>>> SerienummersAsync(IEnumerable<int> regelIds) => _levering.SerienummersVanRegelsAsync(regelIds);
 
     /// <summary>
     /// Na het opslaan van de factuur: de opgeslagen regels opzoeken op hun tekst (in volgorde, elke regel één keer) en

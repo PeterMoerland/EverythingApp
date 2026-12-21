@@ -17,9 +17,11 @@ public class PakbonPdfService
     private readonly FactuurPdfService _factuurPdf;
     private readonly LabelService _labels;
     private readonly IConfiguration _config;
+    private readonly PakbonLevering _levering;
 
-    public PakbonPdfService(IPakbonRepository repo, FactuurPdfService factuurPdf, LabelService labels, IConfiguration config)
+    public PakbonPdfService(IPakbonRepository repo, FactuurPdfService factuurPdf, LabelService labels, IConfiguration config, PakbonLevering levering)
     {
+        _levering = levering;
         _repo = repo;
         _factuurPdf = factuurPdf;
         _labels = labels;
@@ -30,9 +32,10 @@ public class PakbonPdfService
     private static string H(string? t) => HtmlEncode(t ?? "");
     private static string Getal(decimal w) => w.ToString("#,0.###", Nl);
 
-    private async Task<FactuurAfzender> AfzenderAsync()
+    /// <summary>Afzender: de BV op de pakbon (verkooporder, 21-12-2026), anders Pakbonnen:Afzender.</summary>
+    private async Task<FactuurAfzender> AfzenderAsync(int? pakbonBv = null)
     {
-        var bv = _config.GetValue("Pakbonnen:Afzender", 5254);
+        var bv = pakbonBv ?? _config.GetValue("Pakbonnen:Afzender", 5254);
         var a = await _repo.AfzenderAsync(bv) ?? new FactuurAfzender { Id = bv, Naam = "MDE Automation B.V." };
         _factuurPdf.VulAfzender(a);
         return a;
@@ -42,16 +45,36 @@ public class PakbonPdfService
     public async Task<byte[]> PakbonAsync(int pakbonId, bool metPlaatjes, CancellationToken stop = default)
     {
         var p = await _repo.AfdrukAsync(pakbonId) ?? throw new InvalidOperationException("Deze pakbon bestaat niet meer.");
-        var a = await AfzenderAsync();
+        int? pakbonBv = null;
+        try { pakbonBv = await _levering.BvVanPakbonAsync(pakbonId); } catch { }
+        var a = await AfzenderAsync(pakbonBv);
+        // serienummers per (samengevoegde) regel: op artikelnummer + omschrijving, zoals de afdruk samenvoegt
+        var sn = new Dictionary<string, List<string>>();
+        try
+        {
+            var perItem = await _levering.SerienummersVanPakbonAsync(pakbonId);
+            if (perItem.Count > 0)
+                foreach (var item in await _repo.RegelsAsync(pakbonId))
+                    if (perItem.TryGetValue(item.Id, out var l))
+                    {
+                        var sleutel = Sleutel(item.Artikelnummer, item.Omschrijving);
+                        if (!sn.TryGetValue(sleutel, out var al)) sn[sleutel] = al = new();
+                        al.AddRange(l);
+                    }
+        }
+        catch { }
         var fotos = new Dictionary<int, string>();
         if (metPlaatjes)
             foreach (var id in p.Regels.Where(r => r.MdeId is not null).Select(r => r.MdeId!.Value).Distinct())
                 if (await _labels.ArtikelFotoAsync(id) is { } foto)
                     fotos[id] = $"data:{(foto.Length > 3 && foto[0] == 0x89 && foto[1] == 0x50 ? "image/png" : "image/jpeg")};base64,{Convert.ToBase64String(foto)}";
-        return await _factuurPdf.NaarPdfAsync(PakbonHtml(p, a, metPlaatjes, fotos), stop);
+        return await _factuurPdf.NaarPdfAsync(PakbonHtml(p, a, metPlaatjes, fotos, sn), stop);
     }
 
-    public string PakbonHtml(PakbonAfdruk p, FactuurAfzender a, bool metPlaatjes, IReadOnlyDictionary<int, string> fotos)
+    private static string Sleutel(string artikelnummer, string omschrijving) => artikelnummer.Trim() + "\n" + omschrijving.Trim();
+
+    public string PakbonHtml(PakbonAfdruk p, FactuurAfzender a, bool metPlaatjes, IReadOnlyDictionary<int, string> fotos,
+                             IReadOnlyDictionary<string, List<string>>? serienummers = null)
     {
         var sb = new StringBuilder();
         var voet = string.Join("  ·  ", new[] { a.Naam, a.Kvk.Length > 0 ? "KvK " + a.Kvk : "", a.Btw.Length > 0 ? "btw " + a.Btw : "" }
@@ -98,7 +121,9 @@ public class PakbonPdfService
                     ? $"<td><img src='{foto}' alt='' style='max-width:20mm;max-height:16mm;object-fit:contain'></td>"
                     : "<td></td>");
             sb.Append($"<td class='r'>{Getal(r.Aantal)}</td><td class='nb'>{H(r.Artikelnummer)}</td>");
-            sb.Append($"<td>{H(r.Omschrijving).Replace("\n", "<br>")}</td>");
+            var sn = serienummers is not null && serienummers.TryGetValue(Sleutel(r.Artikelnummer, r.Omschrijving), out var l) && l.Count > 0
+                ? $"<div class='klein'>Serienummer{(l.Count == 1 ? "" : "s")}: {H(string.Join(", ", l))}</div>" : "";
+            sb.Append($"<td>{H(r.Omschrijving).Replace("\n", "<br>")}{sn}</td>");
             if (metRef) sb.Append($"<td>{H(r.ReferentieKlant)}</td>");
             sb.Append(metKg ? $"<td class='r'>{(r.Gewicht == 0 ? "" : Getal(r.Gewicht * r.Aantal))}</td></tr>" : "</tr>");
         }

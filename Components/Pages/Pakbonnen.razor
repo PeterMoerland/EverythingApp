@@ -4,6 +4,7 @@
 @inject PakbonPdfService Pdf
 @inject HuidigeGebruiker Ik
 @inject IJSRuntime JS
+@inject PakbonLevering Levering
 @implements IAsyncDisposable
 
 @* Overgezet van het Access-formulier Pakbonnen (met PakbonSub, PakbonSub2, PakbonNieuw, PakbonZoeken, de
@@ -158,7 +159,8 @@
                                     <tr @key="r.Id">
                                         <td><input class="c" value="@Getal(r.Aantal)" @onchange="e => ZetRegelGetal(r, (x, v) => x.Aantal = v, e)" /></td>
                                         <td><input value="@r.Artikelnummer" maxlength="45" @onchange="e => ZetRegel(r, x => x.Artikelnummer = Tekst(e))" /></td>
-                                        <td><input value="@r.Omschrijving" maxlength="400" @onchange="e => ZetRegel(r, x => x.Omschrijving = Tekst(e))" /></td>
+                                        <td><input value="@r.Omschrijving" maxlength="400" @onchange="e => ZetRegel(r, x => x.Omschrijving = Tekst(e))" />
+                                            @if (_sn.TryGetValue(r.Id, out var sn)) { <div class="vo-sn-regel" title="Geleverde exemplaren (verkooporder)">SN @string.Join(", ", sn)</div> }</td>
                                         <td><input class="r" value="@Getal(r.Gewicht)" @onchange="e => ZetRegelGetal(r, (x, v) => x.Gewicht = v, e)" /></td>
                                         <td><input value="@r.ReferentieKlant" maxlength="45" @onchange="e => ZetRegel(r, x => x.ReferentieKlant = Tekst(e))" /></td>
                                         <td><input value="@r.Opmerking" maxlength="100" @onchange="e => ZetRegel(r, x => x.Opmerking = Tekst(e))" /></td>
@@ -321,6 +323,8 @@
 
     private Pakbon? _pakbon;
     private List<PakbonItem> _regels = new();
+    /// <summary>Per pakbonregel de geleverde serienummers (PakbonLevering, 21-12-2026).</summary>
+    private Dictionary<int, List<string>> _sn = new();
     private List<Keuze> _contacten = new();
     private List<Keuze> _statussen = new();
     private string? _nieuwContact;
@@ -376,6 +380,7 @@
             _nieuwContact = null;
             _pakbon = await Repo.GetAsync(id);
             _regels = _pakbon is null ? new() : await Repo.RegelsAsync(id);
+            try { _sn = _pakbon is null ? new() : await Levering.SerienummersVanPakbonAsync(id); } catch { _sn = new(); }
             _contacten = _pakbon?.RelatieId is int r ? await Repo.ContactenAsync(r) : new();
         }
         catch (Exception ex) { Toon("Openen mislukt: " + ex.Message, true); }
@@ -404,8 +409,19 @@
     private Task ContactGewijzigd(ChangeEventArgs e)
         => ZetKop(p => p.ContactId = int.TryParse((string?)e.Value, out var c) ? c : null);
 
-    private Task StatusGewijzigd(ChangeEventArgs e)
-        => ZetKop(p => p.StatusId = int.TryParse((string?)e.Value, out var s) ? s : null);
+    /// <summary>Status 2 = Verzonden (PakbonStatus). Hoort de pakbon bij een PO van een eigen BV, dan hoort de besteller het.</summary>
+    private const int StatusVerzonden = 2;
+
+    private async Task StatusGewijzigd(ChangeEventArgs e)
+    {
+        var was = _pakbon?.StatusId;
+        await ZetKop(p => p.StatusId = int.TryParse((string?)e.Value, out var s) ? s : null);
+        if (_pakbon is { } pb && pb.StatusId == StatusVerzonden && was != StatusVerzonden)
+        {
+            try { if (await Levering.MeldVerzondenAsync(pb.Id, Ik.WerknemerId) is { } zin) Toon($"{pb.Nummer} staat op Verzonden." + zin, false); }
+            catch (Exception ex) { Toon("Melding aan de besteller mislukt: " + ex.Message, true); }
+        }
+    }
 
     private async Task ContactToevoegen()
     {
@@ -439,10 +455,13 @@
         try
         {
             await Repo.WisAsync(pb.Id);
+            string? terug = null;
+            try { terug = await Levering.TerugdraaienAsync(pb.Id, Ik.WerknemerId); }
+            catch (Exception ex) { terug = "Let op: serienummers of voorraad niet teruggezet: " + ex.Message; }
             _pakbon = null;
             _regels = new();
             await Laad();
-            Toon($"{pb.Nummer} is gewist.", false);
+            Toon($"{pb.Nummer} is gewist." + (terug is null ? "" : " " + terug), terug?.StartsWith("Let op") == true);
         }
         catch (Exception ex) { Toon("Wissen mislukt: " + ex.Message, true); }
     }

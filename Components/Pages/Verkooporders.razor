@@ -8,6 +8,7 @@
 @inject VerkoopBestellen Bestellen
 @inject VerkoopAfhandeling Afhandeling
 @inject BvOrders BvOrd
+@inject PakbonLevering Levering
 @inject HuidigeGebruiker Ik
 @inject IJSRuntime JS
 @inject NavigationManager Nav
@@ -520,6 +521,7 @@
                 @if (_pakbonGemaakt is int ps)
                 {
                     <p>Pakbon <a href="bestellingen/pakbonnen?pakbon=@ps"><b>PS-@ps</b></a> is aangemaakt.</p>
+                    @if (_afFout is not null) { <p class="vo-let">⚠ @_afFout</p> }
                     <p class="uitleg">Open de pakbon in Pakbonnen om hem af te drukken (met of zonder afbeeldingen) of een verzendlabel te maken.</p>
                 }
                 else
@@ -544,6 +546,29 @@
                                     <td style="width:4.5rem"><input class="c" value="@Getal(k.Aantal)" @onchange="e => _afKeuze[r.Id] = k with { Aantal = Math.Clamp(Bedrag(e) ?? k.Aantal, 0, max) }" /></td>
                                     <td style="width:9rem" class="zij-extra">@AfhandelInfo(r, isPakbon)</td>
                                 </tr>
+                                @if (isPakbon && k.Aan && _afVrij.TryGetValue(r.Id, out var vrij))
+                                {
+                                    var gekozen = _afGekozen[r.Id];
+                                    <tr class="vo-sn-rij">
+                                        <td></td>
+                                        <td colspan="4">
+                                            <div class="vo-sn-kop @(gekozen.Count == k.Aantal ? "" : "vo-let")">Serienummers: @gekozen.Count van @Getal(k.Aantal) gekozen</div>
+                                            @if (vrij.Count == 0)
+                                            {
+                                                <span class="vo-let">Geen vrije exemplaren van dit type (gereed, niet ingebouwd, nog niet geleverd).</span>
+                                            }
+                                            <div class="vo-sn-lijst">
+                                                @foreach (var ex in vrij)
+                                                {
+                                                    <label class="vo-sn @(gekozen.Contains(ex.Id) ? "aan" : "")" title="@ex.Status">
+                                                        <input type="checkbox" checked="@gekozen.Contains(ex.Id)" @onchange="e => { if (e.Value is true) gekozen.Add(ex.Id); else gekozen.Remove(ex.Id); }" />
+                                                        @(ex.Serienummer.Length > 0 ? ex.Serienummer : "#" + ex.Id)
+                                                    </label>
+                                                }
+                                            </div>
+                                        </td>
+                                    </tr>
+                                }
                             }
                         </tbody>
                     </table>
@@ -1072,16 +1097,21 @@
     private int? _factuurId, _versturenId, _nieuweFactuur;
     private FactuurVoorstel? _factuurVoorstel;
     private List<VerkoopAfhandeling.FactuurRegel>? _factuurRegels;
+    // pakbon, stap 2 (21-12-2026): per regel met een producttype de vrije exemplaren en de gekozen; per regel uit voorraad de stand bij de BV
+    private Dictionary<int, List<PakbonLevering.Exemplaar>> _afVrij = new();
+    private Dictionary<int, HashSet<int>> _afGekozen = new();
+    private Dictionary<int, decimal> _afVoorraad = new();
 
     /// <summary>
     /// Pakbon: regels met nog te leveren; standaard wat binnen is (besteld) of alles (eigen voorraad); regels zonder artikel
     /// uit. Factuur: regels met nog te factureren; standaard wat geleverd en nog niet gefactureerd is, regels zonder artikel
     /// volledig.
     /// </summary>
-    private void OpenAfhandelen(string soort)
+    private async Task OpenAfhandelen(string soort)
     {
         if (_order is not { } o) return;
         _afKeuze = new();
+        _afVrij = new(); _afGekozen = new(); _afVoorraad = new();
         foreach (var r in o.Regels)
         {
             decimal standaard, max;
@@ -1105,20 +1135,44 @@
         _afFout = null;
         _pakbonGemaakt = null;
         _afhandel = soort;
+        if (soort == Pakbon) await LaadLevering(o);
+    }
+
+    /// <summary>Exemplaren per regel met een producttype, en de voorraad bij de BV per regel uit voorraad.</summary>
+    private async Task LaadLevering(VerkoopOrder o)
+    {
+        try
+        {
+            var regels = o.Regels.Where(r => _afKeuze.ContainsKey(r.Id) && r.ArtikelId is not null).ToList();
+            var typen = await Levering.ProducttypenAsync(regels.Select(r => r.ArtikelId!.Value));
+            foreach (var r in regels)
+            {
+                if (typen.TryGetValue(r.ArtikelId!.Value, out var type))
+                {
+                    _afVrij[r.Id] = await Levering.VrijeExemplarenAsync(type);
+                    _afGekozen[r.Id] = new();
+                }
+                if (r.Herkomst == VerkoopOrderStatus.HerkomstVoorraad)
+                    _afVoorraad[r.Id] = (await Levering.VoorraadBijBvAsync(r.ArtikelId!.Value, o.BvId)).Totaal;
+            }
+        }
+        catch (Exception ex) { _afFout = "Exemplaren of voorraad niet geladen: " + ex.Message; }
     }
 
     private void SluitAfhandelen() { if (!_bezig) _afhandel = null; }
 
     private string AfhandelInfo(VerkoopOrderRegel r, bool pakbon)
         => pakbon
-            ? (r.Inkoop.Count > 0 ? $"binnen {Getal(r.Binnen)} van {Getal(r.Besteld)}" : r.Levert ? "uit voorraad" : "geen artikel")
+            ? (r.Inkoop.Count > 0 ? $"binnen {Getal(r.Binnen)} van {Getal(r.Besteld)}"
+               : _afVoorraad.TryGetValue(r.Id, out var vr) ? $"op voorraad {Getal(vr)}" : r.Levert ? "uit voorraad" : "geen artikel")
               + (r.Geleverd > 0 ? $", al {Getal(r.Geleverd)} geleverd" : "")
             : (r.Levert ? $"geleverd {Getal(r.Geleverd)} van {Getal(r.Aantal)}" : "")
               + (r.Gefactureerd > 0 ? $", al {Getal(r.Gefactureerd)} gefact." : "");
 
     private List<VerkoopAfhandeling.Keuze> AfhandelKeuzes()
         => _order?.Regels.Where(r => _afKeuze.TryGetValue(r.Id, out var k) && k.Aan && k.Aantal > 0)
-                         .Select(r => new VerkoopAfhandeling.Keuze(r, _afKeuze[r.Id].Aantal)).ToList() ?? new();
+                         .Select(r => new VerkoopAfhandeling.Keuze(r, _afKeuze[r.Id].Aantal,
+                                     _afGekozen.TryGetValue(r.Id, out var g) ? g.ToList() : null)).ToList() ?? new();
 
     private async Task Afhandelen()
     {
@@ -1130,12 +1184,21 @@
             _afFout = "Een regel zonder code en omschrijving kan niet mee: vul die eerst in, of zet het vinkje uit.";
             return;
         }
+        // Serienummers verplicht bij een regel met een producttype (besluit 21-12-2026): evenveel als het aantal.
+        if (_afhandel == Pakbon && keuzes.FirstOrDefault(k => _afGekozen.ContainsKey(k.Regel.Id) && k.Exemplaren!.Count != k.Aantal) is { } mis)
+        {
+            _afFout = $"Kies bij {mis.Regel.Code} precies {Getal(mis.Aantal)} serienummer{(mis.Aantal == 1 ? "" : "s")} (nu {mis.Exemplaren!.Count}).";
+            return;
+        }
         _afFout = null;
 
         if (_afhandel == Factuur)
         {
-            // Voorstel voor het gewone factuurvenster; koppelen gebeurt na opslaan (FactuurBewaard).
-            _factuurRegels = keuzes.Select(k => new VerkoopAfhandeling.FactuurRegel(k.Regel, VerkoopAfhandeling.FactuurTekst(k.Regel))).ToList();
+            // Voorstel voor het gewone factuurvenster; koppelen gebeurt na opslaan (FactuurBewaard). Serienummers in de tekst.
+            Dictionary<int, List<string>> sn = new();
+            try { sn = await Afhandeling.SerienummersAsync(keuzes.Select(k => k.Regel.Id)); } catch { }
+            _factuurRegels = keuzes.Select(k => new VerkoopAfhandeling.FactuurRegel(k.Regel,
+                VerkoopAfhandeling.FactuurTekst(k.Regel, sn.TryGetValue(k.Regel.Id, out var l) ? l : null))).ToList();
             var regels = keuzes.Select((k, i) => new VerkoopFactuurItem
             {
                 Volgorde = i + 1, Omschrijving = _factuurRegels[i].Tekst, Aantal = k.Aantal, Stuksprijs = k.Regel.Verkoopprijs ?? 0, Korting = 0,
@@ -1152,7 +1215,9 @@
         _bezig = true;
         try
         {
-            _pakbonGemaakt = await Afhandeling.MaakPakbonAsync(o, keuzes, Ik.WerknemerId);
+            var (ps, let) = await Afhandeling.MaakPakbonAsync(o, keuzes, Ik.WerknemerId);
+            _pakbonGemaakt = ps;
+            _afFout = let;
         }
         catch (Exception ex) { _afhandel = null; Toon("Pakbon maken mislukt: " + ex.Message, true); }
         finally

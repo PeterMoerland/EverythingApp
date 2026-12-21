@@ -13,6 +13,7 @@
 @inject IJSRuntime JS
 @inject HuidigeGebruiker Ik
 @inject ILogger<FactuurVersturenVenster> Log
+@inject PakbonLevering Levering
 @implements IAsyncDisposable
 
 @if (FactuurId is not null)
@@ -362,6 +363,15 @@
         StateHasChanged();
         try { await Repo.MarkeerVerstuurdAsync(f.Id); }
         catch (Exception ex) { fouten.Add("Op verstuurd zetten mislukt: " + ex.Message); }
+
+        // Klant is een eigen BV (bv. MDE bij MPR): daar vanzelf een inkoopfactuur, gekoppeld aan de PO (21-12-2026).
+        try
+        {
+            var pdf = _bijlagen.FirstOrDefault();
+            if (await Levering.InkoopfactuurAsync(f.Id, pdf?.Inhoud, pdf?.Naam ?? $"Factuur {f.Factuurnummer}.pdf", Ik.WerknemerId) is { } zin)
+                gelukt += zin;
+        }
+        catch (Exception ex) { fouten.Add("Inkoopfactuur bij de klant-BV niet gemaakt: " + ex.Message); }
 
         _bezig = "";
         _klaar = true;

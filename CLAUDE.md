@@ -266,6 +266,32 @@ naar externe tools verwijzen (MotionLab-registernamen, EtherCAT-begrippen).
   in gebruikerstaal voor collega's, met "(verzoek van Naam)" als een collega erom vroeg. Technisch onderhoud (build,
   CLAUDE.md, scripts) hoort er niet in. De app toont het bestand op `/nieuw` (Wat is er nieuw).
 
+## Orders tussen MDE en MPR, stap 2: leveren (21-12-2026)
+
+Voorstel als Claude Doc (https://claude.ai/artifact/E2DTVVj2co5CcEmHp8pHdu). Besluiten Peter: ontvangst zelf aftekenen (pakbon
+al ingevuld), serienummers verplicht, inkoopfactuur vanzelf, nieuwe productstatus Geleverd, ook voor andere klanten. Te weinig
+voorraad: niet gekozen door Peter; gebouwd als waarschuwen en toch leveren (voorraad MPR stond 19-12 nog leeg in de app).
+Script **`PakbonLeveren_MariaDB.sql`**: `Pakbonnen.BvID`, tabellen `PakbonItemProducten` (met VorigeKlantID/VorigeStatusID) en
+`PakbonItemVoorraad`, ProductStatus "Geleverd" (GELEVERD), `FacturenInkomend.VerkoopFactuurID`. Zonder script doet
+`Services/PakbonLevering.cs` niets (`AanwezigAsync`); met `Pakbon:Geheugen` of `Verkoop:Geheugen` schrijft het niets.
+- **Producttype van een regel** = `ProductNameExtra.ArtikelID` (19-12: 12 typen gekoppeld). Vrije exemplaren: niet gewist, geen
+  ouder, status niet FAILED/GELEVERD, niet op een pakbon die niet gewist is. `Producten.SerieNummer` is int.
+- **Pakbon uit verkooporder** (`VerkoopAfhandeling.MaakPakbonAsync` geeft nu `(Id, Let)`; `Keuze.Exemplaren`): BvID op de pakbon,
+  per regel `LeverRegelAsync`: exemplaren koppelen (KlantID, status Geleverd, historie "Geleverd aan … met PS-n") en bij herkomst
+  voorraad uitboeken op de plek met de meeste voorraad bij de BV (`LokatieBoom.Bv`), event 3 PICKING, zonder aantalcontrole.
+  Geen plek bij de BV = niet uitgeboekt, met waarschuwing. Verkooporders: serienummer-chips per regel, controle aantal = gekozen.
+- **Pakbonnen.razor**: SN onder de regel; status naar 2 (Verzonden) = `MeldVerzondenAsync` (melding `onderweg` aan Orders.Created
+  by, bel → `bestellingen/ontvangst?order=`); wissen = `TerugdraaienAsync` (vorige klant/status terug, tegenboeking).
+  `PakbonPdfService`: afzender = Pakbonnen.BvID, serienummers per samengevoegde regel (sleutel artikelnummer + omschrijving).
+- **Ontvangst.razor**: `?order=`; `OntvangstVoorstelAsync` = oudste MPR-pakbon (PS-n) voor deze PO zonder OrderItemsDelivered met
+  dat pakbonnummer → pakbon en aantallen ingevuld; na aftekenen `NaOntvangstAsync` (historie + Producten.WorkorderID).
+- **Factuur**: factuurtekst met "(SN …)" (`FactuurTekst(r, sn)`); `FactuurVersturenVenster.Afronden` → `InkoopfactuurAsync`:
+  klant met Relations.Werkmaatschappij ≠ eigen BV → `FacturenInkomend` (Admin = klant-BV, Bedrijf = leverende BV, zelfde nummer,
+  bedragen, PercentageDoorbelasten 1, VerkoopFactuurID, PDF StoreType 1) + `IFactuurRepository.KoppelAsync` per PO (bedrag uit de
+  VO-regels op de factuur). Eén keer per verkoopfactuur.
+- **Niet getest**: alleen gebouwd; script nog niet gedraaid, lokaal geen aanmelding. Geen keuze van de voorraadplek in het venster
+  (altijd de plek met de meeste voorraad); de BTW van de inkoopfactuur volgt de verkoopfactuur (fiscale eenheid niet bekeken).
+
 ## Orders tussen MDE en MPR, stap 1 (19-12-2026)
 
 Voorstel als Claude Doc ("Voorstel orders tussen MDE en MPR, stap 1", https://claude.ai/artifact/ENZonEXi3QfjxYRjNieNkK).

@@ -3223,6 +3223,14 @@ html[data-thema="donker"] .nc-lev-po td { background: #1b2533; }
 .vo-vanbv, .vo-nogtoezeggen { margin: .2rem 0 .4rem; }
 .vo-nogtoezeggen { color: #b26a00; }
 .bv-doorgezet { margin: .4rem 0; padding: .4rem .6rem; border-left: 3px solid #1971c2; background: rgba(25, 113, 194, .08); border-radius: 4px; }
+/* leveren, stap 2 (21-12-2026): serienummers kiezen op de pakbon */
+.vo-bestel tr.vo-sn-rij td { padding-top: 0; }
+.vo-sn-kop { font-size: .8rem; margin-bottom: .2rem; }
+.vo-sn-lijst { display: flex; flex-wrap: wrap; gap: .3rem; max-height: 9rem; overflow-y: auto; }
+.vo-sn { display: inline-flex; align-items: center; gap: .25rem; padding: .1rem .45rem; border: 1px solid var(--rand, #ccc); border-radius: 4px; font-size: .8rem; cursor: pointer; }
+.vo-sn.aan { border-color: #1971c2; background: rgba(25, 113, 194, .1); }
+.vo-sn input { margin: 0; }
+.vo-sn-regel { font-size: .75rem; opacity: .75; margin-top: .1rem; }
 .tl-filters { display: flex; gap: .5rem; align-items: center; margin-bottom: .6rem; flex-wrap: wrap; }
 .tl-filters input { min-width: 18rem; }
 .tl-tabel { margin-bottom: 1rem; }

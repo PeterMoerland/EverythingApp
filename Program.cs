@@ -390,7 +390,8 @@ builder.Services.AddSingleton<VerkoopBestellen>();
 // Orderbatch: inkooporders maken van de aangevinkte regels, per leverancier (wens Peter 8-12-2026)
 builder.Services.AddSingleton<OrderBatchBestellen>();
 builder.Services.AddSingleton<PrijzenBijwerken>();   // Beheer ▸ Prijzen bijwerken (alleen Directie, 8-12-2026)
-builder.Services.AddSingleton<BvOrders>();     // orders tussen de eigen BV's: inkooporder bij MPR wordt verkooporder (VerkoopOrdersMpr_MariaDB.sql, 19-12-2026)
+builder.Services.AddSingleton<BvOrders>();
+builder.Services.AddSingleton<PakbonLevering>();     // leveren: serienummers, uitboeken, ontvangst en inkoopfactuur bij de eigen BV (PakbonLeveren_MariaDB.sql, 21-12-2026)     // orders tussen de eigen BV's: inkooporder bij MPR wordt verkooporder (VerkoopOrdersMpr_MariaDB.sql, 19-12-2026)
 builder.Services.AddSingleton<Prijsafspraken>();     // marge per klant en prijsafspraken (KlantPrijsafspraken_MariaDB.sql, 9-12-2026)
 builder.Services.AddSingleton<PrijsafsprakenPdfService>();   // het document met de prijsafspraken voor de klant
 builder.Services.AddSingleton<VerkoopAfhandeling>();
