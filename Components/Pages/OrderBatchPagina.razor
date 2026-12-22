@@ -301,6 +301,8 @@
 
     private async Task Laad()
     {
+        // een leverancier die intussen bij het artikel is gezet, alsnog op de regels zonder leverancier (melding Peter 22-12-2026)
+        try { await Repo.VulLeveranciersAanAsync(); } catch { }
         try
         {
             _alles = await Repo.GetRegelsAsync(null, null);

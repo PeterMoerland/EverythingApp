@@ -8,7 +8,7 @@ public record MateriaalImport(int Id, int WerkorderId, string Bron, string Naam,
                               DateTime Op, string Door, int Regels, int Open)
 {
     public bool Concept => Status == 0;
-    public string BronNaam => Bron == "INV" ? "Inventor" : Bron == "SEE" ? "SEE Electrical" : Bron == "OFF" ? "Offerte" : Bron;
+    public string BronNaam => Bron == "INV" ? "Inventor" : Bron == "SEE" ? "SEE Electrical" : Bron == "OFF" ? "Offerte" : Bron == "STL" ? "Stuklijst" : Bron;
 }
 
 /// <summary>Een regel van een import, met het artikel als dat bekend is.</summary>

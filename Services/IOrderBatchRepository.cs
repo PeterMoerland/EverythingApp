@@ -27,6 +27,13 @@ public interface IOrderBatchRepository
     Task ZetWerkorderAsync(int orderBatchId, int orderId);
     Task VerwijderAsync(int orderBatchId);
     Task VerwijderAsync(IEnumerable<int> orderBatchIds);
+
+    /// <summary>
+    /// Regels zonder leverancier de voorkeursleverancier geven die het artikel nu heeft (de leverancier wordt bij het
+    /// toevoegen vastgelegd; een leverancier die later bij het artikel komt, kwam er tot 22-12-2026 nooit bij; melding
+    /// Peter). Geeft het aantal aangevulde regels.
+    /// </summary>
+    Task<int> VulLeveranciersAanAsync() => Task.FromResult(0);
 }
 
 /// <summary>Doet niets — demo-modus zonder live database.</summary>
@@ -67,6 +74,19 @@ public class MySqlOrderBatchRepository : IOrderBatchRepository
     // ============================================================
     //  Lezen
     // ============================================================
+    public async Task<int> VulLeveranciersAanAsync()
+    {
+        // dezelfde keuze als VoorkeursleverancierAsync: voorkeursleverancier, anders de kleinste verpakking
+        await using var cn = await OpenAsync();
+        await using var cmd = new MySqlCommand(
+            "UPDATE `OrderBatch` b SET b.`Supplier_ID` = " +
+            "      (SELECT s.`SupplierID` FROM `ArtikelSupplier` s WHERE s.`ArtikelID` = b.`Artikel_ID` AND s.`SupplierID` IS NOT NULL " +
+            "        ORDER BY COALESCE(s.`PreferedSupplier`, 0) DESC, COALESCE(s.`StuksPerVE`, 1) ASC LIMIT 1) " +
+            " WHERE b.`Supplier_ID` IS NULL " +
+            "   AND EXISTS (SELECT 1 FROM `ArtikelSupplier` s2 WHERE s2.`ArtikelID` = b.`Artikel_ID` AND s2.`SupplierID` IS NOT NULL)", cn);
+        return await cmd.ExecuteNonQueryAsync();
+    }
+
     public async Task<List<OrderBatchRegel>> GetRegelsAsync(int? leverancierId, int? orderId)
     {
         var lijst = new List<OrderBatchRegel>();

@@ -5,6 +5,9 @@
 @inject IOrderBatchRepository Batch
 @inject HuidigeGebruiker Ik
 @inject IArtikelRepository ArtikelRepo
+@inject ISamenstellingRepository Samenstellingen
+@inject Productieplanning Planning
+@inject IBestelRepository BestelRepo
 @inject IJSRuntime JS
 @using System.Globalization
 
@@ -259,7 +262,7 @@ else
 
     @if (_imports.Count > 0)
     {
-        <h3 class="wn-kop">Ingelezen uit Inventor en SEE Electrical</h3>
+        <h3 class="wn-kop">Ingelezen uit Inventor, SEE Electrical en stuklijsten</h3>
         <div class="mat-scroll"><table class="kiezer-tabel mat-tabel">
             <thead><tr><th>Bron</th><th>Naam</th><th class="r">Versie</th><th class="r">Aantal keer</th><th>Wanneer</th><th class="r">Regels</th><th></th></tr></thead>
             <tbody>
@@ -305,9 +308,33 @@ else
                     <button class="klein" title="Annuleren (Esc)" @onclick="() => _aantalVoor = null">✕</button></div>
                 <div class="mat-aantal-inhoud">
                     <div class="mat-aantal-art"><b>@av.Code</b> @av.Omschrijving</div>
-                    @if (AlOpLijst(av.ArtikelId) is > 0 and var al)
+                    @if (!_metOnderdelen && AlOpLijst(av.ArtikelId) is > 0 and var al)
                     {
                         <div class="uitleg">Staat al op de lijst met @Aantal(al) (handmatig); dit aantal komt erbij.</div>
+                    }
+                    @* een artikel met een stuklijst: alleen het artikel, of alle onderdelen (wens Peter 22-12-2026) *@
+                    @if (_stuk is { Regels.Count: > 0 } st)
+                    {
+                        <div class="mat-aantal-keuze">
+                            <label><input type="radio" name="mat-stl" checked="@(!_metOnderdelen)" @onchange="() => _metOnderdelen = false" /> Alleen dit artikel</label>
+                            <label><input type="radio" name="mat-stl" checked="@_metOnderdelen" @onchange="() => _metOnderdelen = true" />
+                                Alle onderdelen uit de stuklijst <small>(@st.Regels.Count @(st.Regels.Count == 1 ? "regel" : "regels") per stuk)</small></label>
+                            @if (_metOnderdelen)
+                            {
+                                <div class="uitleg">
+                                    De aantallen worden vermenigvuldigd met het aantal hieronder; ze komen op de lijst als import "Stuklijst @av.Code", die je in één keer kunt intrekken.
+                                    @if (st.Halffabricaten.Count > 0)
+                                    {
+                                        <br /><span>Stopt bij halffabricaten (als één regel, uit voorraad of door MPR te bouwen): @string.Join(", ", st.Halffabricaten.Take(6))@(st.Halffabricaten.Count > 6 ? $" en {st.Halffabricaten.Count - 6} meer" : "").</span>
+                                    }
+                                    @if (_imports.FirstOrDefault(i => i.Bron == StuklijstMateriaal.Bron && !i.Concept && string.Equals(i.Naam, av.Code, StringComparison.OrdinalIgnoreCase)) is { } vorige)
+                                    {
+                                        <br /><b>Staat al op de lijst met @Aantal(vorige.Factor) keer; dit vervangt die.</b>
+                                    }
+                                    @if (st.Kringloop) { <br /><span>Let op: de stuklijst bevat zichzelf; dat deel is niet uitgeklapt.</span> }
+                                </div>
+                            }
+                        </div>
                     }
                     <label>Aantal
                         <input id="mat-aantal-invoer" class="r" @bind="_aantalTekst" @bind:event="oninput"
@@ -423,7 +450,7 @@ else
         => Doe(() => Reserveringen.LaatLosAsync(WerkorderId, r.ArtikelId), "Loslaten mislukt", $"De reservering van {r.Code} is losgelaten.");
 
     private int Artikelen => _lijst!.Regels.Select(r => r.ArtikelId).Distinct().Count();
-    private static string BronNaam(string bron) => bron switch { "MAN" => "handmatig", "INV" => "Inventor", "SEE" => "SEE", "OFF" => "offerte", _ => bron };
+    private static string BronNaam(string bron) => bron switch { "MAN" => "handmatig", "INV" => "Inventor", "SEE" => "SEE", "OFF" => "offerte", "STL" => "stuklijst", _ => bron };
     private void Klap(int artikelId) { if (!_uitgeklapt.Remove(artikelId)) _uitgeklapt.Add(artikelId); }
 
     private RenderFragment WegKnop(MateriaalLijstRegel r) => __builder =>
@@ -498,6 +525,10 @@ else
 
     /// <summary>Het gekozen artikel waarvoor het aantal gevraagd wordt; null = geen venster.</summary>
     private (int ArtikelId, string Code, string Omschrijving)? _aantalVoor;
+
+    /// <summary>De uitgeklapte stuklijst van het gekozen artikel; null of leeg = geen keuze (geen stuklijst of geen importtabellen).</summary>
+    private StuklijstMateriaal.Uitkomst? _stuk;
+    private bool _metOnderdelen;
     private string _aantalTekst = "1";
     private string? _aantalFout;
     private bool _focusAantal;
@@ -519,6 +550,19 @@ else
             { code = a.Code.Length > 0 ? a.Code : code; oms = a.OmschrijvingNl; }
         }
         catch { }       // zonder naam kan het ook
+        // heeft het artikel een stuklijst, dan de keuze; standaard alle onderdelen bij een project van MPR, anders alleen het artikel
+        _stuk = null; _metOnderdelen = false;
+        if (_importKan)
+            try
+            {
+                if (await Samenstellingen.BoomAsync(artikelId) is { Kinderen.Count: > 0 } boom)
+                {
+                    _stuk = StuklijstMateriaal.Klap(boom, await Planning.HalffabricaatArtikelenAsync());
+                    var bv = await BestelRepo.ProjectBvAsync(WerkorderId);
+                    _metOnderdelen = bv is int b && b == await Planning.BouwendeBvAsync();
+                }
+            }
+            catch { _stuk = null; }     // zonder stuklijst kan het ook
         _aantalVoor = (artikelId, code, oms);
         _aantalTekst = "1";
         _aantalFout = null;
@@ -542,6 +586,18 @@ else
         var n = Bedragen.Lees(_aantalTekst ?? "");
         if (n is not > 0) { _aantalFout = "Vul een aantal groter dan nul in."; return; }
         _aantalVoor = null;
+        if (_metOnderdelen && _stuk is { Regels.Count: > 0 } st)
+        {
+            // als import met bron STL: concept, factor = het aantal, meteen goedkeuren (alles heeft al een artikel)
+            await Doe(async () =>
+            {
+                var id = await Imports.MaakConceptAsync(WerkorderId, StuklijstMateriaal.Bron, av.Code, null, st.Regels, Ik.WerknemerId);
+                await Imports.ZetFactorAsync(id, (double)n.Value);
+                await Imports.GoedkeurenAsync(id, Ik.WerknemerId);
+            }, "Stuklijst op de lijst zetten mislukt",
+            $"Stuklijst {av.Code} × {Aantal((double)n.Value)} op de lijst gezet ({st.Regels.Count} {(st.Regels.Count == 1 ? "regel" : "regels")}).");
+            return;
+        }
         await Doe(() => Repo.VoegToeAsync(WerkorderId, av.ArtikelId, (double)n.Value, "", Ik.WerknemerId), "Toevoegen mislukt",
                   $"{Aantal((double)n.Value)} × {av.Code} toegevoegd.");
     }

@@ -73,6 +73,31 @@ public class Productieplanning
         return _aanwezig;
     }
 
+    /// <summary>De bouwende BV (MPR) voor wie buiten de planning vraagt, bv. de materiaallijst; null = onbekend.</summary>
+    public async Task<int?> BouwendeBvAsync()
+    {
+        if (!Database) return null;
+        try { await using var cn = await OpenAsync(); return await BvAsync(cn); }
+        catch { return null; }
+    }
+
+    /// <summary>De artikelen van de producttypen (ProductNameExtra.ArtikelID): de halffabricaten waar het uitklappen van een
+    /// stuklijst voor de materiaallijst stopt (Services/StuklijstMateriaal).</summary>
+    public async Task<HashSet<int>> HalffabricaatArtikelenAsync()
+    {
+        var set = new HashSet<int>();
+        if (!Database) return set;
+        try
+        {
+            await using var cn = await OpenAsync();
+            await using var cmd = new MySqlCommand("SELECT DISTINCT `ArtikelID` FROM `ProductNameExtra` WHERE `ArtikelID` IS NOT NULL", cn);
+            await using var r = await cmd.ExecuteReaderAsync();
+            while (await r.ReadAsync()) set.Add(Convert.ToInt32(r.GetValue(0)));
+        }
+        catch (MySqlException) { }      // kolom ArtikelID ontbreekt nog: dan geen halffabricaten
+        return set;
+    }
+
     /// <summary>De bouwende BV: de eigen BV met afkorting MPR.</summary>
     private async Task<int?> BvAsync(MySqlConnection cn)
     {
