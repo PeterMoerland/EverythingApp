@@ -45,7 +45,13 @@ public interface IOrderBatchRepository
     /// Peter 22-12-2026). Geeft het id van de regel die overblijft.
     /// </summary>
     Task<int> ZetLeverancierAsync(int orderBatchId, int? leverancierId) => Task.FromResult(orderBatchId);
+
+    /// <summary>Maakdeel, materiaal en bewerkingen van een artikel (venster Leverancier toevoegen, wens Peter 22-12-2026).</summary>
+    Task<BatchArtikelInfo?> ArtikelInfoAsync(int artikelId) => Task.FromResult<BatchArtikelInfo?>(null);
 }
+
+/// <summary>Wat het venster Leverancier toevoegen over het artikel laat zien.</summary>
+public record BatchArtikelInfo(bool Maakdeel, string Materiaal, string Bewerkingen, double? PlaatdikteMm);
 
 /// <summary>Een leverancier van een artikel, voor de keuzelijst in de orderbatch.</summary>
 public record BatchLeverancier(int LeverancierId, string Naam, decimal StuksPerVe, decimal PrijsPerStuk, bool Voorkeur);
@@ -104,6 +110,22 @@ public class MySqlOrderBatchRepository : IOrderBatchRepository
                 if (!r.IsDBNull(1)) aanvullen.Add((r.GetInt32(0), Convert.ToInt32(r.GetValue(1))));
         foreach (var (id, lev) in aanvullen) await ZetLeverancierAsync(id, lev);
         return aanvullen.Count;
+    }
+
+    public async Task<BatchArtikelInfo?> ArtikelInfoAsync(int artikelId)
+    {
+        await using var cn = await OpenAsync();
+        await using var cmd = new MySqlCommand(
+            "SELECT COALESCE(a.`Maakdeel`, 0), COALESCE(a.`Material`, ''), " +
+            "       COALESCE((SELECT GROUP_CONCAT(b.`InventorBewerkingsNaam` ORDER BY FIELD(b.`InventorBewerkingen_id`, a.`Bewerking1`, a.`Bewerking2`, a.`Bewerking3`) SEPARATOR ', ') " +
+            "                   FROM `InventorBewerkingen` b WHERE b.`InventorBewerkingen_id` IN (a.`Bewerking1`, a.`Bewerking2`, a.`Bewerking3`)), ''), " +
+            "       a.`PlaatdikteInMm` " +
+            "  FROM `Artikelen` a WHERE a.`ArtikelID` = @a", cn);
+        cmd.Parameters.AddWithValue("@a", artikelId);
+        await using var r = await cmd.ExecuteReaderAsync();
+        if (!await r.ReadAsync()) return null;
+        return new BatchArtikelInfo(Convert.ToInt64(r.GetValue(0)) != 0, Convert.ToString(r.GetValue(1)) ?? "", Convert.ToString(r.GetValue(2)) ?? "",
+                                    r.IsDBNull(3) ? null : Convert.ToDouble(r.GetValue(3)));
     }
 
     public async Task<Dictionary<int, List<BatchLeverancier>>> LeveranciersVanAsync(IEnumerable<int> artikelIds)

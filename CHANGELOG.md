@@ -7,6 +7,7 @@ Opbouw van een regel: `- **Onderdeel** — Nieuw/Verbeterd/Opgelost: wat er vera
 
 ## 22-12-2026
 
+- **Orderbatch ▸ leverancier toevoegen** — Nieuw: het venster toont het plaatje van het onderdeel, maakdeel of koopdeel, het materiaal (met plaatdikte) en bij een maakdeel de bewerkingen (verzoek van Peter).
 - **Orderbatch ▸ leverancier per regel** — Nieuw: kies per regel uit de leveranciers van het artikel (voorkeur met ★, met prijs per stuk en verpakking); dat geldt alleen voor die regel. Met + voeg je een leverancier toe aan het artikel (met Artikelbeheer). Komt een regel daardoor dubbel te staan (zelfde artikel, leverancier en werkorder), dan gaan de twee samen (verzoek van Peter).
 - **Orderbatch** — Verbeterd: de keuzes in de filters Leverancier en Werkorder blijven bewaard in deze browser, met een knop "Wis filters" om ze terug te zetten; "Wis alle zichtbare regels" staat nu onderaan naast Inkooporders aanmaken (verzoek van Peter).
 - **Orderbatch** — Nieuw: in het filter Leverancier staat de keuze "Geen leverancier" (met het aantal), om de regels te zien die nog geen leverancier hebben (verzoek van Peter).

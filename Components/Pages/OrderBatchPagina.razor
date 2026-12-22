@@ -223,7 +223,19 @@
             <div class="fusion-kijker-kop"><b>Leverancier toevoegen aan @nv.Code</b>
                 <button class="klein" title="Annuleren" @onclick="() => _nieuwVoor = null">✕</button></div>
             <div class="batch-lev-inhoud">
-                <div class="uitleg">@nv.Omschrijving</div>
+                @* het onderdeel zelf: plaatje, materiaal en bij een maakdeel de bewerkingen (wens Peter 22-12-2026) *@
+                <div class="batch-lev-art">
+                    <img src="@($"artikelfoto/{nv.ArtikelId}")" alt="" onerror="this.style.display='none'" />
+                    <div>
+                        <div>@nv.Omschrijving</div>
+                        @if (_nieuwInfo is { } ai)
+                        {
+                            <div class="uitleg">@(ai.Maakdeel ? "Maakdeel" : "Koopdeel")@(ai.Materiaal.Length > 0 ? " · " + ai.Materiaal : "")@(ai.PlaatdikteMm is double pd && pd > 0 ? $" · {pd.ToString("0.##", Nl)} mm" : "")</div>
+                            @if (ai.Bewerkingen.Length > 0) { <div class="uitleg">Bewerkingen: <b>@ai.Bewerkingen</b></div> }
+                            else if (ai.Maakdeel) { <div class="uitleg">Geen bewerkingen ingevuld.</div> }
+                        }
+                    </div>
+                </div>
                 <label>Leverancier
                     @if (_nieuwKeuze is { } nk)
                     {
@@ -479,12 +491,16 @@
 
     private void AndereLeverancier() { _nieuwKeuze = null; _nieuwZoek = ""; }
 
-    private void OpenNieuweLeverancier(OrderBatchRegel regel)
+    private BatchArtikelInfo? _nieuwInfo;
+
+    private async Task OpenNieuweLeverancier(OrderBatchRegel regel)
     {
+        _nieuwInfo = null;
         _nieuwVoor = regel;
         _nieuwKeuze = null; _nieuwZoek = ""; _nieuwNummer = ""; _nieuwPrijs = ""; _nieuwStuks = "1"; _nieuwFout = null;
         _nieuwTreffers = new();
         _nieuwVoorkeur = (_levs.GetValueOrDefault(regel.ArtikelId)?.Count ?? 0) == 0;     // eerste leverancier = voorkeur
+        try { _nieuwInfo = await Repo.ArtikelInfoAsync(regel.ArtikelId); } catch { _nieuwInfo = null; }
     }
 
     private async Task NieuwZoekGetypt(ChangeEventArgs e)
