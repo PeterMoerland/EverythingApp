@@ -6647,6 +6647,13 @@ html[data-thema="donker"] .onderhoud-balk.bijna, html[data-thema="donker"] .onde
 /* Projecten ▸ tab Team (Components/ProjectTeam.razor): per rol een regel met de teamleden als chips */
 /* Projecten > werkorder > tab Materiaal: de materiaallijst met nodig, besteld en binnen */
 .mat-balk { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; margin: .5rem 0; }
+/* aantal vragen na het kiezen van een artikel (22-12-2026) */
+.mat-aantalvenster { width: min(30rem, 94vw); height: auto; }
+.mat-aantal-inhoud { padding: .8rem 1rem; display: flex; flex-direction: column; gap: .5rem; }
+.mat-aantal-inhoud label { display: flex; align-items: center; gap: .6rem; font-weight: 600; }
+.mat-aantal-inhoud input { width: 8rem; }
+.mat-aantal-inhoud .fout { color: #c00000; }
+.mat-aantal-knoppen { display: flex; justify-content: flex-end; gap: .5rem; padding: 0 1rem .8rem; }
 .mat-prijsstand { margin-left: auto; display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; font-size: .92em; }
 .mat-tabel th { text-align: left; white-space: nowrap; font-size: .9em; padding: .3rem .5rem; }
 .mat-tabel td { vertical-align: middle; }

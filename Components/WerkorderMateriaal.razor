@@ -4,6 +4,8 @@
 @inject IMateriaalDekkingRepository Dekking
 @inject IOrderBatchRepository Batch
 @inject HuidigeGebruiker Ik
+@inject IArtikelRepository ArtikelRepo
+@inject IJSRuntime JS
 @using System.Globalization
 
 @* Projecten ▸ werkorder ▸ tab Materiaal (stap 1 van projectmaterialen, overleg Peter 5-12-2026): de materiaallijst van
@@ -293,6 +295,32 @@ else
 
     <ArtikelZoekVenster Open="_zoekOpen" Zoek="" Alle="true" Titel="Artikel voor de materiaallijst"
                         OpGekozen="ArtikelGekozen" OpGesloten="() => _zoekOpen = false" />
+
+    @* na het kiezen van een artikel: hoeveel erbij (wens Peter 22-12-2026; eerder altijd 1) *@
+    @if (_aantalVoor is { } av)
+    {
+        <div class="cmdk-overlay" @onclick="() => _aantalVoor = null">
+            <div class="fusion-kijker ec-venster mat-aantalvenster" role="dialog" aria-modal="true" @onclick:stopPropagation="true">
+                <div class="fusion-kijker-kop"><b>Aantal voor de materiaallijst</b>
+                    <button class="klein" title="Annuleren (Esc)" @onclick="() => _aantalVoor = null">✕</button></div>
+                <div class="mat-aantal-inhoud">
+                    <div class="mat-aantal-art"><b>@av.Code</b> @av.Omschrijving</div>
+                    @if (AlOpLijst(av.ArtikelId) is > 0 and var al)
+                    {
+                        <div class="uitleg">Staat al op de lijst met @Aantal(al) (handmatig); dit aantal komt erbij.</div>
+                    }
+                    <label>Aantal
+                        <input id="mat-aantal-invoer" class="r" @bind="_aantalTekst" @bind:event="oninput"
+                               @onkeydown="AantalToets" title="Een getal, of een som zoals =3*10" /></label>
+                    @if (_aantalFout is { } af) { <div class="fout">@af</div> }
+                </div>
+                <div class="mat-aantal-knoppen">
+                    <button @onclick="() => _aantalVoor = null">Annuleren</button>
+                    <button class="primair" disabled="@_bezig" @onclick="VoegAantalToe">Toevoegen</button>
+                </div>
+            </div>
+        </div>
+    }
 }
 
 @code {
@@ -468,10 +496,54 @@ else
         finally { _bezig = false; }
     }
 
+    /// <summary>Het gekozen artikel waarvoor het aantal gevraagd wordt; null = geen venster.</summary>
+    private (int ArtikelId, string Code, string Omschrijving)? _aantalVoor;
+    private string _aantalTekst = "1";
+    private string? _aantalFout;
+    private bool _focusAantal;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_focusAantal || _aantalVoor is null) return;
+        _focusAantal = false;
+        try { await JS.InvokeVoidAsync("mdeAb.focusEl", "#mat-aantal-invoer"); } catch { }      // in het vak, met de 1 geselecteerd
+    }
+
     private async Task ArtikelGekozen(int artikelId)
     {
         _zoekOpen = false;
-        await Doe(() => Repo.VoegToeAsync(WerkorderId, artikelId, 1, "", Ik.WerknemerId), "Toevoegen mislukt");
+        string code = artikelId.ToString(), oms = "";
+        try
+        {
+            if (await ArtikelRepo.GetAsync(artikelId) is { } a)
+            { code = a.Code.Length > 0 ? a.Code : code; oms = a.OmschrijvingNl; }
+        }
+        catch { }       // zonder naam kan het ook
+        _aantalVoor = (artikelId, code, oms);
+        _aantalTekst = "1";
+        _aantalFout = null;
+        StateHasChanged();
+        _focusAantal = true;
+    }
+
+    /// <summary>Wat er van dit artikel al handmatig op de lijst staat (een nieuw aantal komt daarbij).</summary>
+    private double AlOpLijst(int artikelId)
+        => _lijst?.Regels.Where(r => r.ArtikelId == artikelId && r.Bron == "MAN").Sum(r => r.Aantal) ?? 0;
+
+    private async Task AantalToets(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter") await VoegAantalToe();
+        else if (e.Key == "Escape") _aantalVoor = null;
+    }
+
+    private async Task VoegAantalToe()
+    {
+        if (_aantalVoor is not { } av) return;
+        var n = Bedragen.Lees(_aantalTekst ?? "");
+        if (n is not > 0) { _aantalFout = "Vul een aantal groter dan nul in."; return; }
+        _aantalVoor = null;
+        await Doe(() => Repo.VoegToeAsync(WerkorderId, av.ArtikelId, (double)n.Value, "", Ik.WerknemerId), "Toevoegen mislukt",
+                  $"{Aantal((double)n.Value)} × {av.Code} toegevoegd.");
     }
 
     private async Task ZetAantal(MateriaalLijstRegel r, ChangeEventArgs e)

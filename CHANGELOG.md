@@ -7,6 +7,7 @@ Opbouw van een regel: `- **Onderdeel** — Nieuw/Verbeterd/Opgelost: wat er vera
 
 ## 22-12-2026
 
+- **Werkorder ▸ Materiaallijst** — Nieuw: na het kiezen van een artikel vraagt de app hoeveel erbij moeten (eerder altijd 1); Enter voegt toe, een som zoals =3*10 kan ook. Staat het artikel er al handmatig op, dan komt het aantal erbij (verzoek van Peter).
 - **Artikelen ▸ Samenstelling** — Nieuw: voor elk nummer staat een miniatuur van het artikel; met de muis erop zie je het plaatje groot, zoals bij Bestellingen (verzoek van Peter).
 - **Artikelen ▸ Samenstelling** — Opgelost: een onderdeel dat als samenstelling gemarkeerd is maar geen onderdelen heeft (zoals een gekocht deel uit Inventor) krijgt geen pijltje meer en rekent met zijn eigen kostprijs; "geen onderdelen gevonden" staat er niet meer afgekapt als "ge…" (verzoek van Peter).
 - **Bestellingen ▸ schatting en PO zonder prijzen** — Nieuw: in de regels staat de kolom Schatting, voor een regel waarvan de prijs nog niet bekend is; met een prijs of een schatting mag de regel door naar In bestelling, zoals in Access. Een totaal dat op een schatting rust staat schuin met ≈. De officiële order en de bestelmail kunnen zonder prijzen (vinkje "zonder prijzen"); dat staat vanzelf aan als een regel nog geen echte prijs heeft. Een schatting gaat nooit naar de leverancier, en een regel zonder prijs krijgt geen € 0,00 meer (verzoek van Jan en Niek).
