@@ -26,7 +26,17 @@
                 }
                 else if (veld.Type == VeldType.Datum)
                 {
-                    <NlDatum Waarde="Datum(kolom)" WaardeChanged="d => ZetDatum(kolom, d)" />
+                    @if (NaVeld is not null)
+                    {
+                        <span class="wn-met-na">
+                            <NlDatum Waarde="Datum(kolom)" WaardeChanged="d => ZetDatum(kolom, d)" />
+                            @NaVeld(kolom)
+                        </span>
+                    }
+                    else
+                    {
+                        <NlDatum Waarde="Datum(kolom)" WaardeChanged="d => ZetDatum(kolom, d)" />
+                    }
                 }
                 else if (veld.Type == VeldType.Keuze && veld.Zoekbaar && Opties(veld).Count > 0)
                 {
@@ -69,6 +79,9 @@
     [Parameter] public Dictionary<string, List<Keuze>> Lijsten { get; set; } = new();
 
     [Parameter] public EventCallback<(string Kolom, object? Waarde)> OpSlaan { get; set; }
+
+    /// <summary>Optioneel: iets achter een datumveld (bv. een knop), met de kolomnaam; leeg teruggeven = niets.</summary>
+    [Parameter] public RenderFragment<string>? NaVeld { get; set; }
 
     private static readonly List<Keuze> GeenOpties = new();
 

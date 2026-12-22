@@ -31,13 +31,15 @@ public class PakbonLevering
     private readonly IMeldingRepository _meldingen;
     private readonly IFactuurRepository _inkoopfacturen;
     private readonly FilestoreService _filestore;
+    private readonly ExemplaarVoorraad _voorraad;
     private readonly ILogger<PakbonLevering> _log;
     private bool _aanwezig;
     private readonly bool _alleenLezen;
 
     public PakbonLevering(IConfiguration config, IProductRepository producten, ILokatieRepository lokaties, IMeldingRepository meldingen,
-                          IFactuurRepository inkoopfacturen, FilestoreService filestore, ILogger<PakbonLevering> log)
+                          IFactuurRepository inkoopfacturen, FilestoreService filestore, ExemplaarVoorraad voorraad, ILogger<PakbonLevering> log)
     {
+        _voorraad = voorraad;
         _cs = config.GetConnectionString("MDE");
         // Lokaal testen met pakbonnen of verkooporders in het geheugen: hun id's bestaan niet in de database, dus hier
         // niets schrijven (lezen mag wel).
@@ -120,7 +122,9 @@ public class PakbonLevering
             "SELECT p.`ProductenID`, COALESCE(CAST(p.`SerieNummer` AS CHAR), ''), COALESCE(s.`Status`, '') " +
             "  FROM `Producten` p LEFT JOIN `ProductStatus` s ON s.`ProductStatusID` = p.`ProductStatusID` " +
             " WHERE p.`ProductNameID` = @n AND COALESCE(p.`isDeleted`, 0) = 0 AND p.`ParentProductenID` IS NULL " +
-            "   AND (p.`KlantID` IS NULL OR p.`KlantID` = @k) " +
+            (await _voorraad.AanwezigAsync()
+                ? "   AND (p.`KlantID` IS NULL OR p.`KlantID` = @k OR EXISTS (SELECT 1 FROM `ProductVoorraad` v WHERE v.`ProductenID` = p.`ProductenID`)) "
+                : "   AND (p.`KlantID` IS NULL OR p.`KlantID` = @k) ") +
             "   AND UPPER(COALESCE(s.`StatusShort`, '')) NOT IN ('FAILED', 'GELEVERD') " +
             "   AND NOT EXISTS (SELECT 1 FROM `PakbonItemProducten` x JOIN `PakbonItem` pi ON pi.`PakbonItemID` = x.`PakbonItemID` " +
             "                   JOIN `Pakbonnen` pb ON pb.`PakbonID` = pi.`PakbonID` AND COALESCE(pb.`Deleted`, 0) = 0 " +
@@ -231,6 +235,13 @@ public class PakbonLevering
                 try { await _producten.VoegHistorieToeAsync(id, Kort($"Geleverd aan {klant} met PS-{pakbonId}", 250), ProductVelden.HistorieLevensloop, door); }
                 catch (Exception ex) { _log.LogWarning(ex, "Historie exemplaar {Id} niet geschreven", id); }
             if (geleverd is null) let = "De status Geleverd ontbreekt in ProductStatus; de exemplaren houden hun status.";
+            // de voorraad van de exemplaren zelf (stonden ze op voorraad, dan -1 op hun plek); dan niet nog eens het artikel uitboeken
+            if (await _voorraad.AanwezigAsync())
+            {
+                foreach (var id in exemplaren)
+                    if (await _voorraad.BijwerkenAsync(id, door) is { } w && w.StartsWith("Let op")) let = Samen(let, w);
+                return let;
+            }
         }
 
         if (uitVoorraad && artikelId is int a && aantal > 0)
@@ -383,8 +394,11 @@ public class PakbonLevering
             await tx.CommitAsync();
         }
         foreach (var e in exemplaren)
+        {
             try { await _producten.VoegHistorieToeAsync(e.Product, $"Pakbon PS-{pakbonId} gewist: levering teruggedraaid", ProductVelden.HistorieLevensloop, door); }
             catch { }
+            await _voorraad.BijwerkenAsync(e.Product, door);      // weer gereed en vrij = weer op voorraad
+        }
         var delen = new List<string>();
         if (exemplaren.Count > 0) delen.Add($"{exemplaren.Count} exemplaar{(exemplaren.Count == 1 ? "" : "en")} weer vrij");
         if (mutaties.Count > 0) delen.Add($"{mutaties.Count} regel{(mutaties.Count == 1 ? "" : "s")} terug in de voorraad");

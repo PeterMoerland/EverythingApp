@@ -5,8 +5,14 @@ app staat hij meestal dezelfde of de volgende werkdag. Ideeën of fouten? Gebrui
 
 Opbouw van een regel: `- **Onderdeel** — Nieuw/Verbeterd/Opgelost: wat er veranderd is (verzoek van …)`.
 
+## 22-12-2026
+
+- **Bedragen invullen** — Nieuw: in een bedragveld kun je een som typen die met = begint, zoals in Excel: =1146/30 geeft € 38,20. Plus, min, keer, delen en haakjes werken; de uitkomst wordt afgerond op 4 decimalen. Geldt voor de bedragvelden die bedragen op de gewone manier lezen, zoals de prijs op een bestelregel (verzoek van Peter).
+- **Bestellingen ▸ regels** — Verbeterd: de kolom Leverdatum is breder, zodat de hele datum zichtbaar is; een leverdatum in het verleden staat rood zolang de regel niet geleverd is, en bij het invullen meldt de app het. Op de tab Opties zet de knop "Op alle regels" de gewenste leverdatum op alle regels (verzoek van Peter).
+
 ## 21-12-2026
 
+- **Producten ▸ voorraad van halffabricaten en robots** — Nieuw: een exemplaar dat gereed gemeld wordt, gaat +1 op voorraad op de vaste plek van zijn type (bij gereed melden kun je een andere plek kiezen). Inbouwen in een robot, leveren, terugzetten of wissen boekt hem weer af; uitbouwen zet hem terug. In de Productieplanning stel je per type de vaste plek in, zie je wat er op voorraad is, en zet "Voorraad bijwerken" de huidige gereede exemplaren eenmalig op voorraad (verzoek van Peter).
 - **Producten ▸ Productieplanning** — Nieuw: voorstellen wat MPR moet bouwen voor toegezegde orderregels (uit voorraad) en voor de gewenste voorraad per type, na aftrek van vrije exemplaren. Met één klik wordt een voorstel een productieorder per serie, met de halffabricaten eronder (via de stuklijst, ook meerdere niveaus) en een balk op het planbord in de groep Productie MPR. Starten maakt de exemplaren met serienummers aan; de order is klaar zodra alle exemplaren gereed zijn. Per type stel je de gewenste voorraad en de doorlooptijd in. Te leveren toont per regel de productieorder.
 - **Bestellingen ▸ Zoeken in regels** — Verbeterd: met de pijltjes (ook PageUp/PageDown, Home/End) door de lijst; pijl omlaag uit het zoekvak gaat de lijst in. Onderaan staat bij de gekozen regel voor welk project en welke werkorder (met de klant) en door wie er besteld is (verzoek van Peter).
 - **Verkooporders ▸ Pakbon** — Nieuw: bij een regel met een producttype (robot, machine, halffabricaat) kies je de serienummers die meegaan; dat is verplicht. Je ziet alleen exemplaren zonder klant of voor de klant van de order. Het exemplaar krijgt de klant als eigenaar en de nieuwe status Geleverd. Een regel "uit voorraad" wordt bij de BV van de order uitgeboekt; is er te weinig, dan zie je een waarschuwing en gaat de levering toch door. De afzender op de pakbon is de BV van de order.

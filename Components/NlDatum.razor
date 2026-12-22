@@ -5,7 +5,7 @@
 
 <span class="datumwrap">
     <input class="datumveld @Klasse" inputmode="numeric" maxlength="10" placeholder="dd-mm-jjjj"
-           value="@DatumHulp.Tekst(Waarde)" @onchange="Gewijzigd" title="dd-mm-jjjj" />
+           value="@DatumHulp.Tekst(Waarde)" @onchange="Gewijzigd" title="@(Titel ?? "dd-mm-jjjj")" />
     <input type="hidden" class="datumkiezer" value="@(Waarde?.ToString("yyyy-MM-dd") ?? "")" @onchange="Gekozen" />
     <button type="button" class="datumknop" tabindex="-1" title="Kalender openen (met weeknummers)" aria-label="Kalender openen"
             onclick="var k = this.previousElementSibling; mdeKalender.open(this, k.value, function (w) { k.value = w; k.dispatchEvent(new Event('change', { bubbles: true })); });">📅</button>
@@ -15,6 +15,9 @@
     [Parameter] public DateOnly? Waarde { get; set; }
     [Parameter] public EventCallback<DateOnly?> WaardeChanged { get; set; }
     [Parameter] public string? Klasse { get; set; }
+
+    /// <summary>Tooltip van het veld; leeg = "dd-mm-jjjj".</summary>
+    [Parameter] public string? Titel { get; set; }
 
     /// <summary>Een dag gekozen in de kalender; leeggemaakt in de kalender = het veld leeg.</summary>
     private async Task Gekozen(ChangeEventArgs e)

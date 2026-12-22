@@ -391,6 +391,7 @@ builder.Services.AddSingleton<VerkoopBestellen>();
 builder.Services.AddSingleton<OrderBatchBestellen>();
 builder.Services.AddSingleton<PrijzenBijwerken>();   // Beheer ▸ Prijzen bijwerken (alleen Directie, 8-12-2026)
 builder.Services.AddSingleton<BvOrders>();
+builder.Services.AddSingleton<ExemplaarVoorraad>();     // voorraad van exemplaren: gereed = +1 op de vaste plek van het type (ExemplaarVoorraad_MariaDB.sql, 21-12-2026)
 builder.Services.AddSingleton<PakbonLevering>();
 builder.Services.AddSingleton<Productieplanning>();     // productieorders MPR, behoefte per type, planbord (Productieplanning_MariaDB.sql, 21-12-2026)     // leveren: serienummers, uitboeken, ontvangst en inkoopfactuur bij de eigen BV (PakbonLeveren_MariaDB.sql, 21-12-2026)     // orders tussen de eigen BV's: inkooporder bij MPR wordt verkooporder (VerkoopOrdersMpr_MariaDB.sql, 19-12-2026)
 builder.Services.AddSingleton<Prijsafspraken>();     // marge per klant en prijsafspraken (KlantPrijsafspraken_MariaDB.sql, 9-12-2026)

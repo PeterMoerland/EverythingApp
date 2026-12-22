@@ -15,6 +15,7 @@ public static class Bedragen
     {
         var s = tekst.Replace("€", "").Replace("%", "").Replace(" ", "").Replace(" ", "").Trim();
         if (s.Length == 0) return null;
+        if (s[0] == '=') return Reken(s[1..]);       // een som, zoals in Excel: =1146/30 (wens Peter 22-12-2026)
 
         int komma = s.LastIndexOf(','), punt = s.LastIndexOf('.');
 
@@ -37,5 +38,69 @@ public static class Bedragen
             System.Globalization.NumberStyles.AllowLeadingSign |
             System.Globalization.NumberStyles.AllowDecimalPoint,
             System.Globalization.CultureInfo.InvariantCulture, out var v) ? v : null;
+    }
+
+    /// <summary>
+    /// Rekent een som uit: getallen (komma of punt, zoals <see cref="Lees"/>), + - * / (ook x en :) en haakjes, met de
+    /// gewone voorrang (eerst haakjes, dan * en /, dan + en -), afgerond op 4 decimalen. Fout in de som of delen door nul = null.
+    /// </summary>
+    public static decimal? Reken(string som)
+    {
+        try
+        {
+            var p = new Rekenaar(som.Replace(" ", ""));
+            var uitkomst = p.Optelling();
+            return p.Klaar ? Math.Round(uitkomst, 4, MidpointRounding.AwayFromZero) : null;   // 4 decimalen, zoals de prijzen getoond worden
+        }
+        catch (Exception ex) when (ex is FormatException or DivideByZeroException or OverflowException) { return null; }
+    }
+
+    private sealed class Rekenaar(string s)
+    {
+        private int _i;
+        public bool Klaar => _i == s.Length;
+
+        public decimal Optelling()
+        {
+            var v = Vermenigvuldiging();
+            while (_i < s.Length && s[_i] is '+' or '-')
+            {
+                var op = s[_i++];
+                var r = Vermenigvuldiging();
+                v = op == '+' ? v + r : v - r;
+            }
+            return v;
+        }
+
+        private decimal Vermenigvuldiging()
+        {
+            var v = Factor();
+            while (_i < s.Length && s[_i] is '*' or '/' or 'x' or 'X' or ':')
+            {
+                var op = s[_i++];
+                var r = Factor();
+                v = op is '/' or ':' ? v / r : v * r;
+            }
+            return v;
+        }
+
+        private decimal Factor()
+        {
+            if (_i >= s.Length) throw new FormatException();
+            if (s[_i] == '-') { _i++; return -Factor(); }
+            if (s[_i] == '+') { _i++; return Factor(); }
+            if (s[_i] == '(')
+            {
+                _i++;
+                var v = Optelling();
+                if (_i >= s.Length || s[_i] != ')') throw new FormatException();
+                _i++;
+                return v;
+            }
+            var begin = _i;
+            while (_i < s.Length && (char.IsDigit(s[_i]) || s[_i] is ',' or '.')) _i++;
+            if (_i == begin) throw new FormatException();
+            return Lees(s[begin.._i]) ?? throw new FormatException();
+        }
     }
 }

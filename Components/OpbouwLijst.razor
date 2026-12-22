@@ -6,6 +6,8 @@
 @inject IConfiguration Config
 @inject HuidigeGebruiker Ik
 @inject IJSRuntime JS
+@inject ExemplaarVoorraad Voorraad
+@inject ILokatieRepository Lokaties
 
 @* De opbouwboom van een exemplaar (ProductOpbouwBoom_MariaDB.sql; wens gebruiker 12-11-2026, voorstel Sjoerd Quist):
    fases, subfases en stappen in één boom, zoals bij het producttype vastgelegd (Producten ▸ type ▸ tab Opbouw).
@@ -291,11 +293,24 @@ else
                     <span class="uitleg">nog @(_boom.Alle.Count(s => !_boom.IsGroep(s) && !s.Klaar && s.Moet)) te doen</span>
                 }
             }
+            @if (_voorraadInfo is { ArtikelId: not null } vi && !_isGereed)
+            {
+                <span class="uitleg ol-voorraadplek" title="Bij Product gereed gaat dit exemplaar +1 op voorraad op deze plek">
+                    → voorraad: @(_gekozenPlek is int gp ? _boomVoorraad?.Leesbaar(gp) : vi.VastePlekNaam.Length > 0 ? vi.VastePlekNaam : "geen vaste plek")
+                    <button class="klein" @onclick="() => _plekKiezerOpen = true">Andere plek</button>
+                </span>
+            }
+            @if (_voorraadMelding is not null)
+            {
+                <span class="uitleg @(_voorraadMelding.StartsWith("Op voorraad") || _voorraadMelding.StartsWith("Verplaatst") ? "" : "fout-tekst")">@_voorraadMelding</span>
+            }
             @if (_statusFout is not null)
             {
                 <span class="uitleg fout-tekst">@_statusFout</span>
             }
         </div>
+        <LokatieKiezer Open="_plekKiezerOpen" Titel="Plek voor dit exemplaar" Boom="_boomVoorraad" VoorArtikel="true"
+                       Huidig="@(_gekozenPlek ?? _voorraadInfo?.VastePlek)" OpGekozen="PlekGekozen" OpSluiten="() => _plekKiezerOpen = false" />
     }
     else if (_statusFout is not null)
     {
@@ -375,9 +390,35 @@ else
         _geladenVoor = ProductId;
         _faseOpen.Clear();
         _statusFout = null;
+        _voorraadMelding = null;
+        _gekozenPlek = null;
         Sluit();
         _todoVoor = null;
         await Laad();
+        if (ToonControle)
+            try { _voorraadInfo = await Voorraad.InfoAsync(ProductId); } catch { _voorraadInfo = null; }
+    }
+
+    // ---- voorraad bij gereed melden (wens Peter 21-12-2026): vaste plek van het type, hier aan te passen ----
+    private ExemplaarVoorraad.Info? _voorraadInfo;
+    private int? _gekozenPlek;
+    private bool _plekKiezerOpen;
+    private LokatieBoom? _boomVoorraad;
+    private string? _voorraadMelding;
+
+    private async Task PlekGekozen(int id)
+    {
+        _gekozenPlek = id;
+        _plekKiezerOpen = false;
+        await Task.CompletedTask;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool eerste)
+    {
+        if (_plekKiezerOpen && _boomVoorraad is null)
+        {
+            try { _boomVoorraad = await Lokaties.BoomAsync(); StateHasChanged(); } catch { }
+        }
     }
 
     public async Task Laad()
@@ -867,7 +908,11 @@ else
             ProductVelden.HistorieLevensloop, Ik.WerknemerId, faseId: doel.Id);
         _faseOpen.Clear();
         // een product dat gereed was, is dat nu niet meer
-        if (_isGereed) await ZetStatus(BezigStatusNaam, "Productie:BezigStatus", n => $"Status → {n} (opbouw teruggezet)", null);
+        if (_isGereed)
+        {
+            await ZetStatus(BezigStatusNaam, "Productie:BezigStatus", n => $"Status → {n} (opbouw teruggezet)", null);
+            _voorraadMelding = await Voorraad.BijwerkenAsync(ProductId, Ik.WerknemerId);
+        }
     }
 
     // ============================================================
@@ -1201,6 +1246,7 @@ else
             _bezig = true;
             var naam = await ZetStatus(GereedStatusNaam, "Productie:GereedStatus", n => $"Product gereed: status → {n} (opbouw compleet)", true);
             if (naam is null) return;
+            _voorraadMelding = await Voorraad.BijwerkenAsync(ProductId, Ik.WerknemerId, _gekozenPlek);
             await OpGewijzigd.InvokeAsync();
             await OpGereed.InvokeAsync(naam);
         }

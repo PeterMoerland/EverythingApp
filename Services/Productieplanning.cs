@@ -27,12 +27,16 @@ public class Productieplanning
     private readonly string? _cs;
     private readonly IProductRepository _producten;
     private readonly Planbord _planbord;
+    private readonly ILokatieRepository _lokaties;
+    private readonly ExemplaarVoorraad _voorraad;
     private readonly ILogger<Productieplanning> _log;
     private bool _aanwezig;
     private int? _bv;
 
-    public Productieplanning(IConfiguration config, IProductRepository producten, Planbord planbord, ILogger<Productieplanning> log)
+    public Productieplanning(IConfiguration config, IProductRepository producten, Planbord planbord, ILokatieRepository lokaties,
+                             ExemplaarVoorraad voorraad, ILogger<Productieplanning> log)
     {
+        _lokaties = lokaties; _voorraad = voorraad;
         _cs = config.GetConnectionString("MDE");
         _producten = producten; _planbord = planbord; _log = log;
     }
@@ -106,8 +110,12 @@ public class Productieplanning
         public int? GewensteVoorraad { get; set; }
         public int? DoorlooptijdDagen { get; set; }
         public decimal? DagenPerStuk { get; set; }
-        /// <summary>Vrije exemplaren (zie de klasse).</summary>
+        /// <summary>Op voorraad bij MPR: de voorraad van het artikel op plekken van MPR (sinds ExemplaarVoorraad, 21-12-2026);
+        /// een type zonder artikel: de vrije exemplaren zonder klant (zie de klasse).</summary>
         public int Vrij { get; set; }
+        /// <summary>Vaste voorraadplek (ProductNameExtra.VoorraadLocationID).</summary>
+        public int? VastePlek { get; set; }
+        public string VastePlekNaam { get; set; } = "";
         /// <summary>In lopende productieorders voor de voorraad (gepland of gestart, zonder orderregels en zonder ouder).</summary>
         public int LopendVoorraad { get; set; }
         public List<(int Onderdeel, int Aantal)> Stuklijst { get; } = new();
@@ -152,6 +160,30 @@ public class Productieplanning
                 while (await r.ReadAsync()) if (uit.TryGetValue(r.GetInt32(0), out var t)) t.Vrij = Convert.ToInt32(r.GetValue(1));
             }
             catch (MySqlException ex) { _log.LogWarning(ex, "Vrije exemplaren niet geteld"); }   // zonder stap 2 geen PakbonItemProducten
+        }
+
+        // Wens Peter 21-12-2026: de voorraad van een halffabricaat of robot zit in het artikel (bak = plek van MPR).
+        if (await _voorraad.AanwezigAsync())
+        {
+            var bv = await BvAsync(cn);
+            var boom = await _lokaties.BoomAsync();
+            var plekken = await _voorraad.VastePlekkenAsync();
+            foreach (var t in uit.Values)
+                if (plekken.TryGetValue(t.Id, out var pl)) { t.VastePlek = pl; t.VastePlekNaam = boom.Leesbaar(pl); }
+            var artikelen = uit.Values.Where(t => t.ArtikelId is not null).Select(t => t.ArtikelId!.Value).Distinct().ToList();
+            if (artikelen.Count > 0 && bv is int b)
+            {
+                var stand = new Dictionary<int, decimal>();
+                await using (var cmd = new MySqlCommand(
+                    $"SELECT `ArtikelID`, `LocationID`, SUM(`Mutatie`) FROM `VoorraadMutaties` WHERE `LocationID` IS NOT NULL AND `ArtikelID` IN ({string.Join(",", artikelen)}) " +
+                    " GROUP BY `ArtikelID`, `LocationID`", cn))
+                await using (var r = await cmd.ExecuteReaderAsync())
+                    while (await r.ReadAsync())
+                        if (boom.Bv(r.GetInt32(1)).Id == b)
+                            stand[r.GetInt32(0)] = stand.GetValueOrDefault(r.GetInt32(0)) + Convert.ToDecimal(r.GetValue(2));
+                foreach (var t in uit.Values.Where(t => t.ArtikelId is not null))
+                    t.Vrij = (int)Math.Max(0, Math.Floor(stand.GetValueOrDefault(t.ArtikelId!.Value)));
+            }
         }
 
         await using (var cmd = new MySqlCommand(

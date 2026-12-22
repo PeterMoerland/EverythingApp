@@ -1,6 +1,7 @@
 @inject IProductRepository Repo
 @inject IOpbouwRepository Opbouw
 @inject HuidigeGebruiker Ik
+@inject ExemplaarVoorraad Voorraad
 
 @* Samenstelling van een exemplaar, gestuurd door de stuklijst van het producttype
    (Producten ▸ producttype ▸ tab Samenstelling): per halffabricaat hoeveel er in moeten,
@@ -331,6 +332,7 @@
             await Repo.VoegHistorieToeAsync(ProductId, $"{Voorvoegsel}Samenstelling: {v.Code} {v.Serienummer} toegevoegd{plaats}{melding}",
                 ProductVelden.HistorieLevensloop, Ik.WerknemerId, uitkomst: melding.Length == 0 ? true : null);
             await Repo.VoegHistorieToeAsync(v.ProductId, $"Ingebouwd in product #{ProductId}", ProductVelden.HistorieLevensloop, Ik.WerknemerId);
+            await Voorraad.BijwerkenAsync(v.ProductId, Ik.WerknemerId);      // stond hij op voorraad: -1 uit de bak
             var open = _open;
             await Laad();
             if (open is int id && _stuklijst.FirstOrDefault(x => x.Id == id) is { } nog && Gekoppeld(nog).Count() < nog.Aantal)
@@ -355,6 +357,7 @@
             await Repo.VoegHistorieToeAsync(ProductId, $"{Voorvoegsel}Samenstelling: {o.Code} {o.Serienummer} verwijderd",
                 ProductVelden.HistorieLevensloop, Ik.WerknemerId);
             await Repo.VoegHistorieToeAsync(o.ProductId, $"Uit product #{ProductId} gehaald", ProductVelden.HistorieLevensloop, Ik.WerknemerId);
+            await Voorraad.BijwerkenAsync(o.ProductId, Ik.WerknemerId);      // gereed en vrij: weer +1 op de vaste plek
             await Laad();
             await OpGewijzigd.InvokeAsync();
         }

@@ -928,6 +928,11 @@ html[data-thema="donker"] .solar-tabel tr.solar-goedkoper .solar-verschil { colo
 html[data-thema="donker"] .wn-api-waarde { background: #1b1f25; border-color: #333a44; }
 html[data-thema="donker"] .wn-api-naam { color: #a9b1bc; }
 .datumveld { width: 7.5rem; text-align: center; font-variant-numeric: tabular-nums; }
+/* leverdatum in het verleden (bestelregels, wens Peter 22-12-2026) */
+.datumveld.verleden { color: #c00000; font-weight: 600; border-color: #c00000; background: #fff1f0; }
+html[data-thema="donker"] .datumveld.verleden { color: #ff8a80; border-color: #ff8a80; background: #3a1f1f; }
+/* een knop achter een datumveld in VeldRaster (bv. Op alle regels bij de gewenste leverdatum) */
+.wn-met-na { display: inline-flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
 /* het kalenderknopje in het datumveld (punt van Marc de Kock 14-12-2026); het echte datumveld is onzichtbaar en dient alleen voor de kalender */
 .datumwrap { position: relative; display: inline-flex; align-items: center; gap: 2px; vertical-align: middle; max-width: 100%; }
 
@@ -3242,6 +3247,7 @@ html[data-thema="donker"] .nc-lev-po td { background: #1b2533; }
 .pp-typen { margin-top: 1rem; }
 .pp-typen summary { cursor: pointer; font-weight: 600; margin-bottom: .4rem; }
 .pp-zoek { min-width: 16rem; margin-bottom: .4rem; }
+.ol-voorraadplek { display: inline-flex; align-items: center; gap: .4rem; }
 .tl-tabel tr.tl-telaat td { color: #c92a2a; }
 .tl-tabel tr.tl-tussenkop td { font-weight: 600; background: rgba(178, 106, 0, .1); color: #b26a00; }
 .vo-bevestigd { margin: -.2rem 0 .6rem; color: #2f7d4f; }

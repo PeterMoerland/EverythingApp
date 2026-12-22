@@ -2,6 +2,8 @@
 @inject Productieplanning Planning
 @inject HuidigeGebruiker Ik
 @inject IJSRuntime JS
+@inject ExemplaarVoorraad Voorraad
+@inject ILokatieRepository Lokaties
 
 @* Productieplanning MPR (orders tussen MDE en MPR, stap 3, 21-12-2026): voorstellen per type uit de orderregels en de gewenste
    voorraad, de productieorders (per serie, halffabricaten eronder) en per type de gewenste voorraad en doorlooptijd.
@@ -99,11 +101,11 @@
         }
 
         <details class="pp-typen">
-            <summary>Gewenste voorraad en doorlooptijd per type</summary>
-            <p class="uitleg">Doorlooptijd in werkdagen voor het eerste exemplaar, plus extra werkdagen per volgend exemplaar. Leeg = @Productieplanning.StandaardDoorlooptijd werkdagen. Gewenste voorraad leeg = niet op voorraad bouwen.</p>
+            <summary>Voorraad, vaste plek en doorlooptijd per type</summary>
+            <p class="uitleg">Op voorraad = de voorraad van het artikel van het type op plekken van MPR. Een exemplaar dat gereed is gaat +1 op de vaste plek (bij gereed melden aan te passen); inbouwen en leveren boeken het weer af. Met <b>Voorraad bijwerken</b> gaan alle exemplaren die nu gereed en vrij zijn op de vaste plek (de beginstand). Doorlooptijd in werkdagen voor het eerste exemplaar, plus extra per volgend; leeg = @Productieplanning.StandaardDoorlooptijd. Gewenste voorraad leeg = niet op voorraad bouwen.</p>
             <input class="pp-zoek" placeholder="Zoek type…" @bind="_typeZoek" @bind:event="oninput" />
             <table class="kiezer-tabel pp-tabel">
-                <thead><tr><th>Type</th><th>Omschrijving</th><th class="r">Vrij</th><th class="r">Gewenste voorraad</th><th class="r">Doorlooptijd</th><th class="r">Per extra stuk</th><th>Stuklijst</th></tr></thead>
+                <thead><tr><th>Type</th><th>Omschrijving</th><th class="r">Op voorraad</th><th>Vaste plek</th><th class="r">Gewenste voorraad</th><th class="r">Doorlooptijd</th><th class="r">Per extra stuk</th><th>Stuklijst</th></tr></thead>
                 <tbody>
                     @foreach (var t in _typen.Values.Where(t => _typeZoek.Trim().Length == 0 || $"{t.Naam} {t.Omschrijving}".Contains(_typeZoek.Trim(), StringComparison.OrdinalIgnoreCase)))
                     {
@@ -111,6 +113,21 @@
                             <td><b>@t.Naam</b></td>
                             <td>@t.Omschrijving</td>
                             <td class="r">@t.Vrij</td>
+                            <td>
+                                @if (t.ArtikelId is null)
+                                {
+                                    <span class="zij-extra" title="Koppel eerst een artikel aan dit type (Producttypen); zonder artikel geen voorraad">geen artikel</span>
+                                }
+                                else
+                                {
+                                    <span>@(t.VastePlekNaam.Length > 0 ? t.VastePlekNaam : "—")</span>
+                                    @if (MagPlannen)
+                                    {
+                                        <button class="klein" @onclick="() => KiesPlek(t)">Kies…</button>
+                                        <button class="klein" disabled="@(_bezig || t.VastePlek is null)" title="Alle exemplaren die gereed en vrij zijn op voorraad zetten (beginstand)" @onclick="() => BijwerkenType(t)">Voorraad bijwerken</button>
+                                    }
+                                }
+                            </td>
                             <td class="r"><input class="r pp-getal" value="@t.GewensteVoorraad" disabled="@(!MagPlannen)" @onchange="e => ZetType(t, e, 0)" /></td>
                             <td class="r"><input class="r pp-getal" value="@t.DoorlooptijdDagen" placeholder="@Productieplanning.StandaardDoorlooptijd" disabled="@(!MagPlannen)" @onchange="e => ZetType(t, e, 1)" /></td>
                             <td class="r"><input class="r pp-getal" value="@t.DagenPerStuk?.ToString("0.##")" disabled="@(!MagPlannen)" @onchange="e => ZetType(t, e, 2)" /></td>
@@ -120,6 +137,8 @@
                 </tbody>
             </table>
         </details>
+        <LokatieKiezer Open="_plekVoor is not null" Titel="@($"Vaste plek voor {_plekVoor?.Naam}")" Boom="_boom" VoorArtikel="true"
+                       Huidig="_plekVoor?.VastePlek" OpGekozen="PlekGekozen" OpSluiten="() => _plekVoor = null" />
     }
 </div>
 
@@ -132,6 +151,38 @@
     private List<Productieplanning.Productieorder> _orders = new();
 
     private bool MagPlannen => Ik.MagPlannen;
+    private Productieplanning.Producttype? _plekVoor;
+    private LokatieBoom? _boom;
+
+    private async Task KiesPlek(Productieplanning.Producttype t)
+    {
+        try { _boom ??= await Lokaties.BoomAsync(); } catch (Exception ex) { Toon("Lokaties laden mislukt: " + ex.Message, true); return; }
+        _plekVoor = t;
+    }
+
+    private async Task PlekGekozen(int id)
+    {
+        if (_plekVoor is not { } t) return;
+        _plekVoor = null;
+        try
+        {
+            await Voorraad.ZetVastePlekAsync(t.Id, id);
+            t.VastePlek = id;
+            t.VastePlekNaam = _boom?.Leesbaar(id) ?? "";
+            Toon($"Vaste plek van {t.Naam}: {t.VastePlekNaam}.", false);
+        }
+        catch (Exception ex) { Toon("Plek bewaren mislukt: " + ex.Message, true); }
+    }
+
+    private async Task BijwerkenType(Productieplanning.Producttype t)
+    {
+        if (_bezig || !MagPlannen) return;
+        if (!await Vraag($"Voorraad van {t.Naam} bijwerken? Alle exemplaren die gereed zijn, niet ingebouwd en niet geleverd, komen +1 op {t.VastePlekNaam}.")) return;
+        _bezig = true;
+        try { var tekst = await Voorraad.BijwerkenTypeAsync(t.Id, Ik.WerknemerId); await Laad(); Toon($"{t.Naam}: {tekst}", tekst.StartsWith("Let op")); }
+        catch (Exception ex) { Toon("Bijwerken mislukt: " + ex.Message, true); }
+        finally { _bezig = false; }
+    }
 
     protected override async Task OnInitializedAsync()
     {

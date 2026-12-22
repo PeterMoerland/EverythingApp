@@ -266,6 +266,26 @@ naar externe tools verwijzen (MotionLab-registernamen, EtherCAT-begrippen).
   in gebruikerstaal voor collega's, met "(verzoek van Naam)" als een collega erom vroeg. Technisch onderhoud (build,
   CLAUDE.md, scripts) hoort er niet in. De app toont het bestand op `/nieuw` (Wat is er nieuw).
 
+## Voorraad van exemplaren: gereed = in de bak (21-12-2026, besluit Peter)
+
+Besluit: een halffabricaat (of robot) krijgt aan het eind van de productie een serienummer en gaat dan de bak in; het aantal zit
+in het artikel (VoorraadMutaties), Producten weet welke serienummers. Vaste plek per type, bij gereed melden aan te passen.
+Vóór 21-12 stond er op geen enkel artikel van een producttype een voorraadmutatie. Script **`ExemplaarVoorraad_MariaDB.sql`**:
+`ProductNameExtra.VoorraadLocationID`, tabel `ProductVoorraad` (een rij = dit exemplaar telt nu mee: artikel, plek, mutatie),
+VoorraadMutatieEvent "Productie" (PRODUCTIE).
+- `Services/ExemplaarVoorraad.cs` `BijwerkenAsync(productId, door, plek?)`: hoort op voorraad = niet gewist, geen ouder, status OK
+  (of naam bevat Productie:GereedStatus), niet GELEVERD; vergelijkt met ProductVoorraad en boekt alleen het verschil (+1 op gekozen
+  of vaste plek, status 1 Nieuw; -1 op de plek waar hij stond). Idempotent: elke route roept hem gewoon aan.
+- Aangeroepen in: OpbouwLijst (ZetGereed met de gekozen plek; terugzetten uit gereed; regel "→ voorraad: plek [Andere plek]"
+  met LokatieKiezer), SamenstellingKiezer (Koppel/Ontkoppel), Producten.razor (groepsstatus, statusveld, wissen, terugzetten),
+  PakbonLevering (exemplaren op Geleverd → -1 op hun plek, en dan géén aparte artikel-uitboeking; terugdraaien → weer op voorraad).
+- Pakbon-keuze serienummers: ook exemplaren die in ProductVoorraad staan, ongeacht hun klant.
+- Productieplanning: Vrij/Op voorraad = voorraad van het artikel op plekken van MPR (`LokatieBoom.Bv`); typen zonder artikel tellen
+  zoals voorheen (exemplaren zonder klant). Typenblok: vaste plek (LokatieKiezer) en **Voorraad bijwerken** (`BijwerkenTypeAsync`,
+  beginstand) — alleen exemplaren zonder klant of met een eigen BV als klant (34 MPR-1 van Viscon staan op Product gereed maar
+  zijn al geleverd). Telling 21-12 (alleen lezen): CA1 19, DISP 16, RZ 12, MPR-1 1. PS1 heeft geen artikel.
+- **Niet getest**: alleen gebouwd; script nog niet gedraaid.
+
 ## Orders tussen MDE en MPR, stap 3: productieplanning (21-12-2026)
 
 Voorstel als Claude Doc (https://claude.ai/artifact/9fQ97KbpUQBExT5Xm7rvVt). Besluiten Peter: per serie, op het planbord,

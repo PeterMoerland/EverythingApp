@@ -17,6 +17,7 @@
 @inject WerkplekAgent Agent
 @inject ExemplaarHerkenning Herkenning
 @inject NavigationManager Nav
+@inject ExemplaarVoorraad Voorraad
 @implements IDisposable
 
 <div class="page">
@@ -1852,6 +1853,9 @@
 
             foreach (var id in ids)
                 await Repo.VoegHistorieToeAsync(id, historie, ProductVelden.HistorieLevensloop, Ik.WerknemerId);
+            // status naar of van Product gereed: voorraad volgt (ExemplaarVoorraad, 21-12-2026)
+            if (kolom.Equals("ProductStatusID", StringComparison.OrdinalIgnoreCase))
+                foreach (var id in ids) await Voorraad.BijwerkenAsync(id, Ik.WerknemerId);
 
             _gekozen.Clear();
             await LaadProducten();
@@ -1883,6 +1887,7 @@
                 await Repo.ZetGewistAsync(id, true);
                 await Repo.VoegHistorieToeAsync(id, "Product gewist.",
                                                 ProductVelden.HistorieLevensloop, Ik.WerknemerId);
+                await Voorraad.BijwerkenAsync(id, Ik.WerknemerId);
             }
 
             _gekozen.Clear();
@@ -3233,6 +3238,8 @@
             var opslaan = wijziging.Waarde is string s && string.IsNullOrWhiteSpace(s) ? null : wijziging.Waarde;
             await Repo.UpdateVeldAsync(vanId, wijziging.Kolom, opslaan);
             if (_productId == vanId) _velden[wijziging.Kolom] = opslaan;
+            if (wijziging.Kolom.Equals("ProductStatusID", StringComparison.OrdinalIgnoreCase)
+                && await Voorraad.BijwerkenAsync(vanId, Ik.WerknemerId) is { } vm) Toon(vm, vm.StartsWith("Let op") || vm.StartsWith("Niet"));
 
             // Serienummer, status of klant gewijzigd? dan klopt de lijst links niet meer
             if (wijziging.Kolom.Equals("ProductNameID", StringComparison.OrdinalIgnoreCase))
@@ -3309,6 +3316,7 @@
             await Repo.ZetGewistAsync(_productId.Value, true);
             await Repo.VoegHistorieToeAsync(_productId.Value, "Product gewist.",
                                             ProductVelden.HistorieLevensloop, Ik.WerknemerId);
+            await Voorraad.BijwerkenAsync(_productId.Value, Ik.WerknemerId);
             LeegmakenProduct();
             await LaadProducten();
             await LaadDocumenten();     // nu weer de documenten van het producttype
@@ -3325,6 +3333,7 @@
             await Repo.ZetGewistAsync(_productId.Value, false);
             await Repo.VoegHistorieToeAsync(_productId.Value, "Product teruggezet.",
                                             ProductVelden.HistorieLevensloop, Ik.WerknemerId);
+            await Voorraad.BijwerkenAsync(_productId.Value, Ik.WerknemerId);
             await LaadProducten();
             _historie = await Repo.GetHistorieAsync(_productId.Value);
             Toon("Exemplaar teruggezet.", false);

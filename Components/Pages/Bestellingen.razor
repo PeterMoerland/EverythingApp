@@ -450,7 +450,17 @@
                                 else
                                 {
                                     <VeldRaster @key="_orderId" Tab="HuidigeTab" Kolommen="_kolommen" Velden="_velden"
-                                                Lijsten="_lijsten" OpSlaan="Bewaar" />
+                                                Lijsten="_lijsten" OpSlaan="Bewaar">
+                                        <NaVeld Context="kolom">
+                                            @* de gewenste leverdatum op alle regels zetten (wens Peter 22-12-2026) *@
+                                            @if (kolom == "DefaultLeverDatum")
+                                            {
+                                                <button type="button" class="klein" disabled="@(StandaardLeverdatum is null || !_regels.Any(r => r.Id != 0))"
+                                                        title="@OpAlleTitel"
+                                                        @onclick="DatumOpAlleRegels">Op alle regels</button>
+                                            }
+                                        </NaVeld>
+                                    </VeldRaster>
                                 }
                             </Hoofd>
                             <Zij>
@@ -603,7 +613,7 @@
                                     <th style="width:10rem">Artikelcode</th>
                                     <th>Omschrijving</th>
                                     <th style="width:8.2rem">MDE</th>
-                                    <th style="width:6.6rem">Leverdatum</th>
+                                    <th style="width:9.4rem">Leverdatum</th>
                                     <th style="width:5.5rem" class="r">Prijs</th>
                                     <th style="width:3.8rem" class="r" title="Korting in procenten">Korting</th>
                                     <th style="width:6rem" class="r">Totaal</th>
@@ -652,10 +662,13 @@
                                                 }
                                             </div>
                                         </td>
+                                        @* een leverdatum in het verleden valt op zolang de regel niet geleverd is (wens Peter 22-12-2026) *@
                                         <td><NlDatum Waarde="regel.Leverdatum"
+                                                     Klasse="@(InVerleden(regel) ? "verleden" : null)"
+                                                     Titel="@(InVerleden(regel) ? "Deze leverdatum ligt in het verleden" : null)"
                                                      WaardeChanged="d => ZetDatum(regel, d)" /></td>
                                         @* dubbelklik = de prijs uit de artikeldatabase ophalen en overnemen (wens Peter 10-12-2026) *@
-                                        <td><input class="r" value="@Euro(regel.Prijs)" title="Dubbelklik: de prijs uit de artikeldatabase ophalen"
+                                        <td><input class="r" value="@Euro(regel.Prijs)" title="Dubbelklik: de prijs uit de artikeldatabase ophalen. Rekenen kan ook: =1146/30"
                                                    @ondblclick="() => OpenPrijs(regel)"
                                                    @onchange="e => ZetBedrag(regel, v => regel.Prijs = v, e)" /></td>
                                         <td><input class="r" value="@Getal(regel.KortingProcent)" title="Korting in procenten"
@@ -2197,6 +2210,40 @@
     {
         regel.Leverdatum = datum;
         await BewaarRegel(regel);
+        if (!_fout && datum is { } d && d < DateOnly.FromDateTime(DateTime.Today))
+            Toon($"Opgeslagen. Let op: {d:dd-MM-yyyy} ligt in het verleden.", false);
+    }
+
+    /// <summary>Leverdatum vóór vandaag en de regel nog niet helemaal geleverd.</summary>
+    private static bool InVerleden(Orderregel regel)
+        => !regel.Compleet && regel.Leverdatum is { } d && d < DateOnly.FromDateTime(DateTime.Today);
+
+    private string OpAlleTitel
+        => StandaardLeverdatum is not { } d ? "Vul eerst een gewenste leverdatum in"
+         : !_regels.Any(r => r.Id != 0) ? "Er staan geen regels op deze bestelling"
+         : $"Zet {d:dd-MM-yyyy} als leverdatum op alle regels";
+
+    /// <summary>De gewenste leverdatum (tab Opties) als leverdatum op alle regels zetten (wens Peter 22-12-2026).</summary>
+    private async Task DatumOpAlleRegels()
+    {
+        if (StandaardLeverdatum is not { } datum) return;
+        if (OpSlot()) return;
+        var regels = _regels.Where(r => r.Id != 0 && r.Leverdatum != datum).ToList();
+        if (regels.Count == 0) { Toon($"Alle regels hebben al {datum:dd-MM-yyyy} als leverdatum.", false); return; }
+        await _regelSlot.WaitAsync();
+        try
+        {
+            foreach (var r in regels)
+            {
+                r.Leverdatum = datum;
+                await Repo.BewaarRegelAsync(r);
+            }
+            await LaadRegels();
+            Toon($"Leverdatum {datum:dd-MM-yyyy} op {regels.Count} regel{(regels.Count == 1 ? "" : "s")} gezet."
+                 + (datum < DateOnly.FromDateTime(DateTime.Today) ? " Let op: die datum ligt in het verleden." : ""), false);
+        }
+        catch (Exception ex) { Toon("Leverdatum op alle regels zetten mislukt: " + ex.Message, true); await LaadRegels(); }
+        finally { _regelSlot.Release(); }
     }
 
     // ---- Plakken uit klembord (Components/PlakVenster.razor) en het menu Importeren ----
