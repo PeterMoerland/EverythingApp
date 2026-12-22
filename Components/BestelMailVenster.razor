@@ -107,6 +107,11 @@
                             @if (!BestelMail.IsAanvraag(_g))
                             {
                                 <div class="bm-order">
+                                    <label class="vink" title="Mail en officiële inkoopopdracht zonder prijs, korting en totaal. Staat vanzelf aan als een regel nog geen echte prijs heeft (alleen een schatting); een schatting gaat nooit naar de leverancier.">
+                                        <input type="checkbox" checked="@_zonderPrijzen" @onchange="ZonderPrijzenGewijzigd" />
+                                        Zonder prijzen</label>
+                                </div>
+                                <div class="bm-order">
                                     <label class="vink" title="Het officiële orderdocument als PDF meesturen; het komt ook bij de documenten van de bestelling. Standaard aan bij een leverancier met 'Genereer automatisch inkoopopdracht' (Relaties).">
                                         <input type="checkbox" checked="@_officieel" @onchange="OfficieelGewijzigd" />
                                         📄 Officiële inkoopopdracht meesturen <small>@InkoopOrderPdfService.Bestandsnaam(_g.OrderId)</small></label>
@@ -186,7 +191,16 @@
     /// <summary>De mail is niet verstuurd maar als concept in Gmail gezet.</summary>
     private bool _alsConcept;
     private string GmailConcepten => $"https://mail.google.com/mail/?authuser={Uri.EscapeDataString(Ik.Email)}#drafts";
-    private BestelMailGegevens? MetMelding => _g is null ? null : _g with { Opmerking = _melding2 };
+    private BestelMailGegevens? MetMelding => _g is null ? null : _g with { Opmerking = _melding2, ZonderPrijzen = _zonderPrijzen };
+
+    /// <summary>Mail en PO zonder prijzen; standaard aan als een regel nog geen echte prijs heeft (wens Jan en Niek 22-12-2026).</summary>
+    private bool _zonderPrijzen;
+
+    private async Task ZonderPrijzenGewijzigd(ChangeEventArgs e)
+    {
+        _zonderPrijzen = e.Value is true;
+        await SluitOrderPdf();          // een getoonde PDF klopt dan niet meer
+    }
     private HashSet<int> _gekozen = new();
 
     // ---- officiële inkoopopdracht (PDF) ----
@@ -268,6 +282,7 @@
             _g = await Repo.BestelMailAsync(id, Ik.WerknemerId, eigen);
             if (_g is null) { Toon("Bestelling niet gevonden.", true); return; }
             _controles = BestelMail.Controles(_g);
+            _zonderPrijzen = _g.StandaardZonderPrijzen;
             _aan = _g.ContactMail;
             if (_g.ContactId is not null && _aan.Length == 0)
                 _controles.Add(($"{_g.ContactNaam} heeft geen mailadres; vul het in bij Relaties of typ het hierboven.", false));

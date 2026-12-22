@@ -166,7 +166,12 @@ public record TeKeurenOrder(int OrderId, int Status, string Leverancier, string 
 
 /// <summary>Een regel in de mail (query Order_items in Access).</summary>
 public record BestelMailRegel(double Aantal, string Eenheid, string Artikel, string Oc, string Omschrijving,
-                              DateOnly? Leverdatum, decimal Prijs, decimal Korting);
+                              DateOnly? Leverdatum, decimal Prijs, decimal Korting)
+{
+    /// <summary>Nog geen echte prijs (alleen een schatting of niets): op PO en in de mail een leeg prijsvak, nooit € 0,00
+    /// en nooit de schatting (wens Jan en Niek 22-12-2026).</summary>
+    public bool ZonderPrijs => Prijs == 0;
+}
 
 /// <summary>Een bijlage van een orderregel (FileStore StoreType 3); verouderd = er is een nieuwere versie bij het artikel.</summary>
 public record BestelMailBijlage(int FileStoreId, string Naam, string Regel, long Grootte, bool Verouderd);
@@ -189,4 +194,11 @@ public record BestelMailGegevens(
     string BvNaam = "MDE Automation B.V.", string Factuuradres = "",
     // Officiële inkoopopdracht (PDF, Services/InkoopOrderPdfService): de BV voor kop en logo, en of deze leverancier
     // hem standaard bij de bestelling krijgt (Relations.GenereerOfficieleOrder, zoals Access).
-    int BvId = 0, bool OfficieleOrder = false);
+    int BvId = 0, bool OfficieleOrder = false)
+{
+    /// <summary>PO en mail zonder de kolommen prijs, korting en totaal (wens Jan en Niek 22-12-2026; zoals in Access).</summary>
+    public bool ZonderPrijzen { get; init; }
+
+    /// <summary>Standaard zonder prijzen als minstens één regel nog geen echte prijs heeft.</summary>
+    public bool StandaardZonderPrijzen => Regels.Any(r => r.Aantal != 0 && r.ZonderPrijs);
+}

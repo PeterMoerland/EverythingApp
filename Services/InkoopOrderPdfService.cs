@@ -141,7 +141,9 @@ public class InkoopOrderPdfService
         sb.Append($"<th class='r'>{T("Aantal", "Qty")}</th><th>{T("Artikel", "Item")}</th>");
         if (g.OcCodes) sb.Append("<th>OC</th>");
         sb.Append($"<th>{T("Omschrijving", "Description")}</th><th>{T("Leverdatum", "Delivery")}</th>");
-        sb.Append($"<th class='r'>{T("Prijs/st", "Unit price")}</th><th class='r'>{T("Korting", "Discount")}</th><th class='r'>{T("Totaal", "Total")}</th>");
+        var metPrijzen = !g.ZonderPrijzen;          // zonder prijzen: wens Jan en Niek 22-12-2026, zoals in Access
+        if (metPrijzen)
+            sb.Append($"<th class='r'>{T("Prijs/st", "Unit price")}</th><th class='r'>{T("Korting", "Discount")}</th><th class='r'>{T("Totaal", "Total")}</th>");
         sb.Append("</tr></thead><tbody>");
         decimal totaal = 0;
         foreach (var r in g.Regels)
@@ -151,14 +153,22 @@ public class InkoopOrderPdfService
             sb.Append($"<tr><td class='r'>{Getal(r.Aantal)}{(r.Eenheid.Length > 0 ? " " + H(r.Eenheid) : "")}</td><td{(r.Artikel.Length <= 24 ? " class='nb'" : "")}><b>{H(r.Artikel)}</b></td>");
             if (g.OcCodes) sb.Append($"<td class='nb'>{H(r.Oc)}</td>");
             sb.Append($"<td>{H(r.Omschrijving)}</td><td class='nb'>{(r.Leverdatum is { } d ? d.ToString("dd-MM-yyyy") : "")}</td>");
-            sb.Append($"<td class='r'>{Geld(r.Prijs)}</td><td class='r'>{(r.Korting == 0 ? "" : (r.Korting * 100).ToString("0.##", cultuur) + "%")}</td>");
-            sb.Append($"<td class='r'>{Geld(regel)}</td></tr>");
+            // een regel zonder echte prijs: lege vakken, geen € 0,00 en nooit de schatting
+            if (metPrijzen)
+            {
+                sb.Append($"<td class='r'>{(r.ZonderPrijs ? "" : Geld(r.Prijs))}</td><td class='r'>{(r.Korting == 0 || r.ZonderPrijs ? "" : (r.Korting * 100).ToString("0.##", cultuur) + "%")}</td>");
+                sb.Append($"<td class='r'>{(r.ZonderPrijs ? "" : Geld(regel))}</td>");
+            }
+            sb.Append("</tr>");
         }
         sb.Append("</tbody></table>");
 
-        sb.Append("<table class='totalen'>");
-        sb.Append($"<tr class='eind'><td>{T("Ordertotaal (excl. btw)", "Order total (excl. VAT)")}</td><td class='r'>{Geld(totaal)}</td></tr>");
-        sb.Append("</table>");
+        if (metPrijzen)
+        {
+            sb.Append("<table class='totalen'>");
+            sb.Append($"<tr class='eind'><td>{T("Ordertotaal (excl. btw)", "Order total (excl. VAT)")}</td><td class='r'>{Geld(totaal)}</td></tr>");
+            sb.Append("</table>");
+        }
 
         // ---- melding op het orderformulier, afleveradres, factuuradres ----
         const string blok = "margin-top:6mm;padding:3mm 4mm;background:#f5f5f5;border-left:3px solid var(--kleur);line-height:1.5;page-break-inside:avoid;";

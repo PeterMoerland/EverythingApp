@@ -78,7 +78,8 @@ public static class BestelMail
         if (g.OcCodes) kop.Add(("OC", false));
         kop.Add((en ? "Description" : "Omschrijving", false));
         kop.Add((aanvraag ? (en ? "Req. delivery" : "Gewenste levertijd") : (en ? "Delivery" : "Leverdatum"), false));
-        if (!aanvraag)
+        var metPrijzen = !aanvraag && !g.ZonderPrijzen;
+        if (metPrijzen)
         {
             kop.Add((en ? "Gross price" : "Bruto prijs", true));
             kop.Add((en ? "Discount" : "Korting", true));
@@ -104,17 +105,18 @@ public static class BestelMail
             if (g.OcCodes) h.Append($"<td style=\"{cel}{achter}white-space:nowrap;\">{E(r.Oc)}</td>");
             h.Append($"<td style=\"{cel}{achter}\">{E(r.Omschrijving)}</td>");
             h.Append($"<td style=\"{cel}{achter}white-space:nowrap;\">{(r.Leverdatum is { } d ? d.ToString("dd-MM-yyyy") : "")}</td>");
-            if (!aanvraag)
+            if (metPrijzen)
             {
+                // een regel zonder echte prijs: lege vakken, geen € 0,00 en nooit de schatting
                 var regel = (decimal)r.Aantal * r.Prijs * (1 - r.Korting);
                 totaal += regel;
-                h.Append($"<td style=\"{cel}{achter}text-align:right;white-space:nowrap;\">{Geld(r.Prijs)}</td>");
-                h.Append($"<td style=\"{cel}{achter}text-align:right;white-space:nowrap;\">{(r.Korting == 0 ? "" : r.Korting.ToString("P0", cultuur))}</td>");
-                h.Append($"<td style=\"{cel}{achter}text-align:right;white-space:nowrap;\">{Geld(regel)}</td>");
+                h.Append($"<td style=\"{cel}{achter}text-align:right;white-space:nowrap;\">{(r.ZonderPrijs ? "" : Geld(r.Prijs))}</td>");
+                h.Append($"<td style=\"{cel}{achter}text-align:right;white-space:nowrap;\">{(r.Korting == 0 || r.ZonderPrijs ? "" : r.Korting.ToString("P0", cultuur))}</td>");
+                h.Append($"<td style=\"{cel}{achter}text-align:right;white-space:nowrap;\">{(r.ZonderPrijs ? "" : Geld(regel))}</td>");
             }
             h.Append("</tr>");
         }
-        if (!aanvraag)
+        if (metPrijzen)
             h.Append($"<tr><td colspan=\"{kop.Count - 1}\" style=\"padding:8px 10px;text-align:right;font-weight:700;border-top:2px solid {blauw};\">{(en ? "Total" : "Totaal")}</td>")
              .Append($"<td style=\"padding:8px 10px;text-align:right;font-weight:700;white-space:nowrap;border-top:2px solid {blauw};\">{Geld(totaal)}</td></tr>");
         h.Append("</table>");
@@ -230,7 +232,7 @@ public static class BestelMail
         if (oud.Count > 0)
             l.Add(($"Niet de laatste versie: {string.Join(", ", oud)}. Vervang ze via 📎 bij de regel, of verstuur toch.", false));
         if (!aanvraag && g.Regels.Any(r => r.Aantal != 0 && r.Prijs == 0))
-            l.Add(("Niet alle regels hebben een prijs.", false));
+            l.Add(("Niet alle regels hebben een echte prijs; daarom staat 'Zonder prijzen' aan (een schatting gaat nooit naar de leverancier).", false));
         return l;
     }
 }

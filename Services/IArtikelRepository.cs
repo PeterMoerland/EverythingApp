@@ -972,7 +972,9 @@ public class MySqlArtikelRepository : IArtikelRepository
             "       COALESCE(a.`ArtikelCodeMDE`, ''), " +
             "       COALESCE(NULLIF(a.`OmschrijvingNL`, ''), s.`Omschrijving`, ''), " +
             "       COALESCE(s.`Opmerking`, ''), a.`VastgesteldeKostprijs`, " +
-            "       COALESCE(a.`Samenstelling`, 0), COALESCE(s.`InventorImport`, 0) " +
+            "       (COALESCE(a.`Samenstelling`, 0) <> 0 AND EXISTS (SELECT 1 FROM `ArtikelSamenstelling` o " +
+            "                                         WHERE o.`ArtikelParentID` = s.`ArtikelID`)), " +   // alleen uit te klappen als er onderdelen onder staan (22-12-2026)
+            "       COALESCE(s.`InventorImport`, 0) " +
             "  FROM `ArtikelSamenstelling` s " +
             "  LEFT JOIN `Artikelen` a ON a.`ArtikelID` = s.`ArtikelID` " +
             " WHERE s.`ArtikelParentID` = @id " +

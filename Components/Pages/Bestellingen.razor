@@ -207,6 +207,7 @@
                                 @* 4. het officiële orderdocument (PDF) *@
                                 <button class="klein" disabled="@(!magOrderPdf || _orderPdfBezig)" @onclick="GenereerOfficieleOrder"
                                         title="@(magOrderPdf ? OrderPdfUitleg : "Het officiële orderdocument kan vanaf In bestelling; daarvoor is het nog een PI-")">@(_orderPdfBezig ? "PDF maken…" : "📄 Genereer officiële order")</button>
+                                <label class="vink po-zonderprijs" title="@ZonderPrijzenUitleg"><input type="checkbox" checked="@PoZonderPrijzen" @onchange="e => _poZonderPrijzen = e.Value is true" /> zonder prijzen</label>
                             </div>
                         }
                         <div class="statusbalk">
@@ -336,6 +337,7 @@
                             {
                                 <div class="doc-knoppen">
                                     <button class="klein" disabled="@_orderPdfBezig" @onclick="GenereerOfficieleOrder" title="@OrderPdfUitleg">@(_orderPdfBezig ? "PDF maken…" : "📄 Genereer officiële order")</button>
+                                    <label class="vink po-zonderprijs" title="@ZonderPrijzenUitleg"><input type="checkbox" checked="@PoZonderPrijzen" @onchange="e => _poZonderPrijzen = e.Value is true" /> zonder prijzen</label>
                                 </div>
                             }
                             @if (_documenten.Count == 0)
@@ -508,7 +510,7 @@
                                 <ZijBlok Titel="Regels" Aantal="_regels.Count"
                                          Leeg="@(_regels.Count == 0)" LeegTekst="Nog geen regels.">
                                     <div class="zij-regel">
-                                        <span class="zij-naam">@Bedrag(_regels.Sum(r => r.Regeltotaal))</span>
+                                        <span class="zij-naam">@(_regels.Any(Geschat) ? "≈ " : "")@Bedrag(_regels.Sum(r => r.Regeltotaal))</span>
                                         <span class="zij-extra">
                                             @_regels.Count(r => r.Compleet) van @_regels.Count geleverd
                                         </span>
@@ -615,6 +617,7 @@
                                     <th style="width:8.2rem">MDE</th>
                                     <th style="width:9.4rem">Leverdatum</th>
                                     <th style="width:5.5rem" class="r">Prijs</th>
+                                    <th style="width:5.5rem" class="r" title="Geschatte prijs per stuk, als de echte prijs nog niet bekend is. Een regel met een schatting mag door naar In bestelling; de schatting gaat nooit naar de leverancier.">Schatting</th>
                                     <th style="width:3.8rem" class="r" title="Korting in procenten">Korting</th>
                                     <th style="width:6rem" class="r">Totaal</th>
                                     <th style="width:3.6rem" class="c" title="Geleverd">Gelev.</th>
@@ -671,9 +674,12 @@
                                         <td><input class="r" value="@Euro(regel.Prijs)" title="Dubbelklik: de prijs uit de artikeldatabase ophalen. Rekenen kan ook: =1146/30"
                                                    @ondblclick="() => OpenPrijs(regel)"
                                                    @onchange="e => ZetBedrag(regel, v => regel.Prijs = v, e)" /></td>
+                                        @* geschatte prijs (Access: Schattingsprijs per VE; wens Jan en Niek 22-12-2026) *@
+                                        <td><input class="r schatting" value="@Euro(regel.Schatprijs)" title="Geschatte prijs per stuk, als de echte prijs nog niet bekend is. Rekenen kan ook: =1146/30"
+                                                   @onchange="e => ZetBedrag(regel, v => regel.Schatprijs = v, e)" /></td>
                                         <td><input class="r" value="@Getal(regel.KortingProcent)" title="Korting in procenten"
                                                    @onchange="e => ZetKorting(regel, e)" /></td>
-                                        <td class="r">@Bedrag(regel.Regeltotaal)</td>
+                                        <td class="r @(Geschat(regel) ? "geschat" : "")" title="@(Geschat(regel) ? "Geschat: er is nog geen echte prijs" : null)">@(Geschat(regel) ? "≈ " : "")@Bedrag(regel.Regeltotaal)</td>
                                         <td class="c" title="@(regel.Geleverd + " van " + regel.Aantal)">
                                             @(regel.Geleverd > 0 ? regel.Geleverd.ToString("0.##") : "")
                                         </td>
@@ -694,8 +700,8 @@
                             </tbody>
                             <tfoot>
                                 <tr>
-                                    <td colspan="8" class="r"><b>Totaal</b></td>
-                                    <td class="r"><b>@Bedrag(_regels.Sum(r => r.Regeltotaal))</b></td>
+                                    <td colspan="9" class="r"><b>Totaal</b></td>
+                                    <td class="r" title="@(_regels.Any(Geschat) ? "Deels geschat: niet elke regel heeft een echte prijs" : null)"><b>@(_regels.Any(Geschat) ? "≈ " : "")@Bedrag(_regels.Sum(r => r.Regeltotaal))</b></td>
                                     <td colspan="2"></td>
                                 </tr>
                             </tfoot>
@@ -1316,6 +1322,7 @@
     private async Task Kies(BestelRegel b)
     {
         _orderId = b.Id;
+        _poZonderPrijzen = null;
         _bestelling = b;
         _status = b.Status;
         _laadteller++;          // een klik annuleert een lopende toetsenbordronde
@@ -2775,6 +2782,18 @@
 
     /// <summary>De PDF maken, bij de documenten zetten en tonen. Zolang de bestelling nog niet besteld is over de vorige
     /// heen (een concept); daarna komt er een versie naast, zodat wat de leverancier kreeg bewaard blijft.</summary>
+    /// <summary>De keuze "zonder prijzen" voor de officiële order; null = vanzelf (aan als een regel nog geen echte prijs
+    /// heeft). Niet bewaard: per bestelling opnieuw (wens Jan en Niek 22-12-2026).</summary>
+    private bool? _poZonderPrijzen;
+
+    private bool PoZonderPrijzen
+        => _poZonderPrijzen ?? _regels.Any(r => r.Id != 0 && r.Aantal != 0 && (r.Prijs ?? 0) == 0);
+
+    private const string ZonderPrijzenUitleg = "De officiële order zonder prijs, korting en totaal. Staat vanzelf aan als een regel nog geen echte prijs heeft (alleen een schatting); een schatting gaat nooit naar de leverancier.";
+
+    /// <summary>Het totaal van de regel rust op de schatting: er is nog geen echte prijs.</summary>
+    private static bool Geschat(Orderregel r) => (r.Prijs ?? 0) == 0 && (r.Schatprijs ?? 0) != 0;
+
     private async Task GenereerOfficieleOrder()
     {
         if (_orderId is not int id || _orderPdfBezig) return;
@@ -2786,7 +2805,7 @@
             var g = await Repo.BestelMailAsync(id, Ik.WerknemerId, eigen);
             if (g is null) { Toon("Bestelling niet gevonden.", true); return; }
             if (g.Regels.Count == 0) { Toon("Er staan geen regels op deze bestelling.", true); return; }
-            var pdf = await Inkoop.MaakAsync(g, BestelMail.StandaardAanhef(g));
+            var pdf = await Inkoop.MaakAsync(g with { ZonderPrijzen = PoZonderPrijzen }, BestelMail.StandaardAanhef(g));
             var nieuw = await Inkoop.BewaarAsync(id, pdf, g.Status <= BestelFlow.InBestelling, Ik.WerknemerId ?? 0);
             if (_orderId != id) return;                  // intussen een andere bestelling gekozen
             _tab = "Documenten";

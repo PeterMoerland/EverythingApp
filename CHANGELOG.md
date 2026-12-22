@@ -7,6 +7,9 @@ Opbouw van een regel: `- **Onderdeel** — Nieuw/Verbeterd/Opgelost: wat er vera
 
 ## 22-12-2026
 
+- **Artikelen ▸ Samenstelling** — Nieuw: voor elk nummer staat een miniatuur van het artikel; met de muis erop zie je het plaatje groot, zoals bij Bestellingen (verzoek van Peter).
+- **Artikelen ▸ Samenstelling** — Opgelost: een onderdeel dat als samenstelling gemarkeerd is maar geen onderdelen heeft (zoals een gekocht deel uit Inventor) krijgt geen pijltje meer en rekent met zijn eigen kostprijs; "geen onderdelen gevonden" staat er niet meer afgekapt als "ge…" (verzoek van Peter).
+- **Bestellingen ▸ schatting en PO zonder prijzen** — Nieuw: in de regels staat de kolom Schatting, voor een regel waarvan de prijs nog niet bekend is; met een prijs of een schatting mag de regel door naar In bestelling, zoals in Access. Een totaal dat op een schatting rust staat schuin met ≈. De officiële order en de bestelmail kunnen zonder prijzen (vinkje "zonder prijzen"); dat staat vanzelf aan als een regel nog geen echte prijs heeft. Een schatting gaat nooit naar de leverancier, en een regel zonder prijs krijgt geen € 0,00 meer (verzoek van Jan en Niek).
 - **Bedragen invullen** — Nieuw: in een bedragveld kun je een som typen die met = begint, zoals in Excel: =1146/30 geeft € 38,20. Plus, min, keer, delen en haakjes werken; de uitkomst wordt afgerond op 4 decimalen. Geldt voor de bedragvelden die bedragen op de gewone manier lezen, zoals de prijs op een bestelregel (verzoek van Peter).
 - **Bestellingen ▸ regels** — Verbeterd: de kolom Leverdatum is breder, zodat de hele datum zichtbaar is; een leverdatum in het verleden staat rood zolang de regel niet geleverd is, en bij het invullen meldt de app het. Op de tab Opties zet de knop "Op alle regels" de gewenste leverdatum op alle regels (verzoek van Peter).
 

@@ -22,6 +22,13 @@
         else { <input class="r" value="@Regel.Aantal.ToString("0.##")" @onchange="AantalGewijzigd" /> }
     </span>
     <span class="stuk-nummer">
+        @* miniatuur van het artikel, groot bij aanwijzen, zoals in Bestellingen (wens Peter 22-12-2026); geen foto = leeg vakje *@
+        @if (Regel.ArtikelId > 0)
+        {
+            <img class="best-mini" src="@($"artikelfoto/{Regel.ArtikelId}")" alt="" loading="lazy" @key="Regel.ArtikelId"
+                 onerror="this.style.visibility='hidden'"
+                 @onmouseenter="e => _fotoGroot = ((int)e.ClientX, (int)e.ClientY)" @onmouseleave="() => _fotoGroot = null" />
+        }
         @* het nummer als ovaal; een klik toont het artikel (wens Peter 7-12-2026) *@
         @if (Regel.ArtikelId > 0 && OpArtikel.HasDelegate)
         {
@@ -61,6 +68,13 @@
     </span>
 </div>
 
+@if (_fotoGroot is { } fg)
+{
+    <div class="opbd-groot" style="@($"left:clamp(8px, {fg.X + 16}px, calc(100vw - 440px));top:clamp(8px, {fg.Y - 210}px, calc(100vh - 440px))")">
+        <img src="@($"artikelfoto/{Regel.ArtikelId}")" alt="" onerror="this.parentElement.style.display='none'" />
+    </div>
+}
+
 @if (_open)
 {
     @if (_bezig)
@@ -88,6 +102,9 @@
 
 @code {
     [Parameter, EditorRequired] public Samenstellingregel Regel { get; set; } = default!;
+
+    /// <summary>Waar de muis op de miniatuur staat: dan staat het plaatje groot ernaast.</summary>
+    private (int X, int Y)? _fotoGroot;
 
     /// <summary>Hoe diep deze regel zit; bepaalt alleen het inspringen.</summary>
     [Parameter] public int Niveau { get; set; }

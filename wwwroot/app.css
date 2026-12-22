@@ -408,7 +408,9 @@ button.zij-knop:hover { text-decoration: underline; }
 .stuklijst { border: 1px solid #e2e8f0; border-radius: 6px; overflow-x: auto; background: #fff; }
 .stuk-regel { display: grid; align-items: center; gap: .5rem; padding: .25rem .5rem;
               border-bottom: 1px solid #f2f5f8; min-width: 58rem;
-              grid-template-columns: 1.4rem 4.5rem 4.5rem 12rem 1fr 12rem 6rem 6rem 4.6rem; }
+              grid-template-columns: 1.4rem 4.5rem 6.3rem 12rem 1fr 12rem 6rem 6rem 4.6rem; }
+/* miniatuur voor het nummer (Artikelen ▸ Samenstelling, 22-12-2026) */
+.stuk-regel .stuk-nummer { display: flex; align-items: center; gap: .35rem; }
 .stuk-weg { display: flex; align-items: center; justify-content: flex-end; gap: .3rem; white-space: nowrap; }
 .stuk-regel input { width: 100%; padding: .12rem .3rem; font-size: .95em; }
 .stuk-regel:hover { background: #f7f9fc; }
@@ -420,6 +422,8 @@ button.zij-knop:hover { text-decoration: underline; }
 .stuklijst.stuk-schuif .stuk-regel.som { position: sticky; bottom: 0; z-index: 2; border-top: 1px solid #e2e8f0; }
 .stuk-regel.som { background: #f7f9fc; font-weight: 600; border-bottom: none; }
 .stuk-regel.laden { color: #8a929c; border-bottom: none; }
+/* "bezig…" en "geen onderdelen gevonden" over de hele breedte; in de eerste kolom bleef er "ge..." van over (22-12-2026) */
+.stuk-regel.laden > span { grid-column: 1 / -1; white-space: nowrap; }
 .stuk-regel.assy .stuk-code { font-weight: 600; }
 
 .stuk-pijl { border: none; background: none; padding: 0; color: var(--accent);
@@ -933,6 +937,10 @@ html[data-thema="donker"] .wn-api-naam { color: #a9b1bc; }
 html[data-thema="donker"] .datumveld.verleden { color: #ff8a80; border-color: #ff8a80; background: #3a1f1f; }
 /* een knop achter een datumveld in VeldRaster (bv. Op alle regels bij de gewenste leverdatum) */
 .wn-met-na { display: inline-flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
+/* geschatte prijs en totaal op een bestelregel (wens Jan en Niek 22-12-2026) */
+input.schatting { font-style: italic; color: var(--tekst-zacht, #555); }
+td.geschat { font-style: italic; color: var(--tekst-zacht, #555); }
+.po-zonderprijs { font-size: .85em; white-space: nowrap; }
 /* het kalenderknopje in het datumveld (punt van Marc de Kock 14-12-2026); het echte datumveld is onzichtbaar en dient alleen voor de kalender */
 .datumwrap { position: relative; display: inline-flex; align-items: center; gap: 2px; vertical-align: middle; max-width: 100%; }
 
