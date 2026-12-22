@@ -243,12 +243,12 @@
                     }
                     else
                     {
-                        <input id="batch-lev-zoek" placeholder="typ een naam…" value="@_nieuwZoek" @oninput="NieuwZoekGetypt" />
+                        <input id="batch-lev-zoek" data-zoeklijst placeholder="typ een naam…" value="@_nieuwZoek" @oninput="NieuwZoekGetypt" />
                     }
                 </label>
                 @if (_nieuwKeuze is null && _nieuwTreffers.Count > 0)
                 {
-                    <div class="batch-lev-treffers">
+                    <div class="batch-lev-treffers" data-zoeklijst-lijst>
                         @foreach (var k in _nieuwTreffers)
                         {
                             <button class="wn-naam" @onclick="() => { _nieuwKeuze = k; _nieuwTreffers = new(); }">@k.Naam</button>

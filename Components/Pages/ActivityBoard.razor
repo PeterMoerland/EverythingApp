@@ -1809,7 +1809,7 @@ else
         else
         {
             <div class="ab-padd ab-vrij">
-                <input id="ab-zoek" placeholder="@(_zoekSoort == ActBoardSoort.Klant ? "Naam van de klant…" : _zoekSoort == ActBoardSoort.Werkorder ? "Werkordernummer, omschrijving of klant…" : "Projectnummer of omschrijving…")"
+                <input id="ab-zoek" data-zoeklijst="pijltjes" placeholder="@(_zoekSoort == ActBoardSoort.Klant ? "Naam van de klant…" : _zoekSoort == ActBoardSoort.Werkorder ? "Werkordernummer, omschrijving of klant…" : "Projectnummer of omschrijving…")"
                        value="@_zoek" autocomplete="off" aria-label="Zoeken" @oninput="ZoekGewijzigd" />
             </div>
             @if (_treffers.Count > 0)
@@ -1819,7 +1819,7 @@ else
                 {
                     <p class="ab-hint ab-hint-los">@(_zoekSoort == ActBoardSoort.Werkorder ? "De nieuwste open werkorders" : "De nieuwste projecten"): klik om te kiezen, of typ om te zoeken.</p>
                 }
-                <div class="ab-treffers">
+                <div class="ab-treffers" data-zoeklijst-lijst>
                     @foreach (var tr in _treffers)
                     {
                         var heeft = HeeftBoard(tr.Id);

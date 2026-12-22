@@ -116,10 +116,10 @@
                         }
                         else
                         {
-                            <input placeholder="Zoek de relatie…" value="@_relatieZoek" @oninput="RelatieGetypt" />
+                            <input data-zoeklijst placeholder="Zoek de relatie…" value="@_relatieZoek" @oninput="RelatieGetypt" />
                             @if (_relaties.Count > 0)
                             {
-                                <div class="ws-treffers">
+                                <div class="ws-treffers" data-zoeklijst-lijst>
                                     @foreach (var k in _relaties)
                                     {
                                         <button class="wn-naam" @onclick="() => KiesRelatie(k)">@k.Naam</button>

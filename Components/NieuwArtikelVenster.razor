@@ -79,10 +79,10 @@
                         else
                         {
                             <div class="al-nieuw">
-                                <input placeholder="Typ een naam…" value="@_levZoek" @oninput="LeverancierZoekGetypt" />
+                                <input data-zoeklijst placeholder="Typ een naam…" value="@_levZoek" @oninput="LeverancierZoekGetypt" />
                                 @if (_levTreffers.Count > 0)
                                 {
-                                    <div class="al-treffers">
+                                    <div class="al-treffers" data-zoeklijst-lijst>
                                         @foreach (var k in _levTreffers)
                                         {
                                             <button class="wn-naam" @onclick="() => { _lev = k; _levZoek = string.Empty; _levTreffers = new(); }">@k.Naam</button>

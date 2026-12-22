@@ -432,11 +432,11 @@
         if (_relatieZoekVoor == rol)
         {
             <span class="vz-kiezer">
-                <input placeholder="Zoek de relatie…" value="@_relatieZoek" @oninput="RelatieGetypt" />
+                <input data-zoeklijst placeholder="Zoek de relatie…" value="@_relatieZoek" @oninput="RelatieGetypt" />
                 <button class="klein" @onclick="() => _relatieZoekVoor = null">✕</button>
                 @if (_relatieTreffers.Count > 0)
                 {
-                    <span class="vz-treffers">
+                    <span class="vz-treffers" data-zoeklijst-lijst>
                         @foreach (var k in _relatieTreffers)
                         {
                             <button class="wn-naam" @onclick="() => ZetRelatie(rol, k)">@k.Naam</button>

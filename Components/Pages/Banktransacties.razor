@@ -538,10 +538,10 @@
                                     }
                                     else
                                     {
-                                        <input placeholder="Typ een naam (desnoods 'Onbekend')…" value="@_zbLevZoek" @oninput="ZbLevGetypt" />
+                                        <input data-zoeklijst placeholder="Typ een naam (desnoods 'Onbekend')…" value="@_zbLevZoek" @oninput="ZbLevGetypt" />
                                         @if (_zbLevTreffers.Count > 0)
                                         {
-                                            <div class="al-treffers">
+                                            <div class="al-treffers" data-zoeklijst-lijst>
                                                 @foreach (var k in _zbLevTreffers)
                                                 {
                                                     <button class="wn-naam" @onclick="() => ZbKiesLeverancier(k)">@k.Naam</button>

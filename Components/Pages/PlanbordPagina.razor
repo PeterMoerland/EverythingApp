@@ -592,8 +592,8 @@
                     }
                 </div>
                 <label class="cs-veld"><span>Zoek @(kv.Soort == "klant" ? "een klant (minstens twee tekens)" : kv.Soort == "werkorder" ? "een werkorder: nummer, omschrijving of klant" : "een project: nummer, omschrijving of klant")</span>
-                    <input @ref="_koppelVeld" value="@kv.Zoek" @oninput="KoppelZoek" autocomplete="off" /></label>
-                <div class="plb-treffers">
+                    <input @ref="_koppelVeld" data-zoeklijst="pijltjes" value="@kv.Zoek" @oninput="KoppelZoek" autocomplete="off" /></label>
+                <div class="plb-treffers" data-zoeklijst-lijst>
                     @if (kv.Treffers.Count == 0)
                     {
                         <p class="uitleg">@(kv.Zoekt ? "Zoeken…" : kv.Soort == "klant" && kv.Zoek.Trim().Length < 2 ? "Typ een deel van de naam." : "Niets gevonden.")</p>

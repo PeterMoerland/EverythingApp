@@ -48,12 +48,12 @@ else
         else if (_stand == "koppel")
         {
             <div class="pk-invoer">
-                <input class="pk-titel" placeholder="Zoek een kaartje: nummer (#412) of een deel van de titel; Enter zoekt" value="@_zoek"
+                <input class="pk-titel" data-zoeklijst="pijltjes" placeholder="Zoek een kaartje: nummer (#412) of een deel van de titel; Enter zoekt" value="@_zoek"
                        @onchange="e => Zoek((string?)e.Value)" />
             </div>
             @if (_treffers is { } tr)
             {
-                <div class="pk-treffers">
+                <div class="pk-treffers" data-zoeklijst-lijst>
                     @if (tr.Count == 0) { <span class="klein-grijs">Geen kaartje gevonden.</span> }
                     @foreach (var d in tr)
                     {

@@ -1,7 +1,7 @@
 // Zoekvak + lijst eronder werkt als een combobox. Eén globale listener; per scherm alleen een markering.
 //
 // Markeer het zoekvak met data-zoeklijst. Zijn lijst is de eerstvolgende .wn-namen (of [data-zoeklijst-lijst]) in de
-// buurt (hoogstens 6 niveaus omhoog), met knoppen button.wn-naam.
+// buurt (hoogstens 6 niveaus omhoog), met knoppen button.wn-naam (in een [data-zoeklijst-lijst]: elke knop).
 //
 //   Enter in het zoekvak  : staat er (na het bijwerken van de lijst) precies één treffer, dan wordt die gekozen.
 //                           Niet bij data-zoeklijst="pijltjes" (velden met een eigen Enter, zoals scannen).
@@ -24,7 +24,8 @@
     }
 
     function regels(lijst) {
-        return Array.from(lijst.querySelectorAll('button.wn-naam'))
+        // een lijst met data-zoeklijst-lijst: alle knoppen; .wn-namen: alleen button.wn-naam (22-12-2026)
+        return Array.from(lijst.querySelectorAll(lijst.hasAttribute('data-zoeklijst-lijst') ? 'button' : 'button.wn-naam'))
             .filter(b => !b.disabled && b.offsetParent !== null);
     }
 

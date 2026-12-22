@@ -674,10 +674,10 @@
                         @if (MagBewerken)
                         {
                             <div class="al-nieuw">
-                                <input placeholder="+ Leverancier toevoegen: typ een naam…" value="@_levZoek" @oninput="LeverancierZoekGetypt" />
+                                <input data-zoeklijst placeholder="+ Leverancier toevoegen: typ een naam…" value="@_levZoek" @oninput="LeverancierZoekGetypt" />
                                 @if (_levTreffers.Count > 0)
                                 {
-                                    <div class="al-treffers">
+                                    <div class="al-treffers" data-zoeklijst-lijst>
                                         @foreach (var k in _levTreffers)
                                         {
                                             <button class="wn-naam" @onclick="() => LeverancierToevoegen(k)">@k.Naam</button>
