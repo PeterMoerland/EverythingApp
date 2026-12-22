@@ -243,7 +243,7 @@
                     }
                     else
                     {
-                        <input placeholder="typ een naam…" value="@_nieuwZoek" @oninput="NieuwZoekGetypt" />
+                        <input id="batch-lev-zoek" placeholder="typ een naam…" value="@_nieuwZoek" @oninput="NieuwZoekGetypt" />
                     }
                 </label>
                 @if (_nieuwKeuze is null && _nieuwTreffers.Count > 0)
@@ -489,7 +489,10 @@
     private List<Keuze> _nieuwTreffers = new();
     private CancellationTokenSource? _nieuwPauze;
 
-    private void AndereLeverancier() { _nieuwKeuze = null; _nieuwZoek = ""; }
+    private void AndereLeverancier() { _nieuwKeuze = null; _nieuwZoek = ""; _focusZoek = true; }
+
+    /// <summary>Na het openen (of "wijzig") de cursor in het zoekvak van de leverancier (wens Peter 22-12-2026).</summary>
+    private bool _focusZoek;
 
     private BatchArtikelInfo? _nieuwInfo;
 
@@ -497,6 +500,7 @@
     {
         _nieuwInfo = null;
         _nieuwVoor = regel;
+        _focusZoek = true;
         _nieuwKeuze = null; _nieuwZoek = ""; _nieuwNummer = ""; _nieuwPrijs = ""; _nieuwStuks = "1"; _nieuwFout = null;
         _nieuwTreffers = new();
         _nieuwVoorkeur = (_levs.GetValueOrDefault(regel.ArtikelId)?.Count ?? 0) == 0;     // eerste leverancier = voorkeur
@@ -568,6 +572,11 @@
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        if (_focusZoek && _nieuwVoor is not null && _nieuwKeuze is null)
+        {
+            _focusZoek = false;
+            try { await JS.InvokeVoidAsync("mdeAb.focusEl", "#batch-lev-zoek"); } catch { }
+        }
         if (_filterToegepast || !Repo.Beschikbaar) return;
         if (!_filterGelezen)
         {
