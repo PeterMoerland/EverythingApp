@@ -196,7 +196,7 @@
                         else
                         {
                             <div>
-                                <input data-zoeklijst="pijltjes" placeholder="Zoek of scan artikel (Enter)…" value="@_artikelZoek" @oninput="e => _artikelZoek = (string?)e.Value ?? string.Empty" @onkeydown="ArtikelZoekToets" />
+                                <input data-zoeklijst="pijltjes" placeholder="Zoek of scan artikel (Enter)…" value="@_artikelZoek" @oninput="e => _artikelZoek = (string?)e.Value ?? string.Empty" @onkeydown="ArtikelZoekToets" @onchange="ArtikelVakVerlaten" />
                                 <div class="wn-namen kort">
                                     @foreach (var k in _kandidaten)
                                     {
@@ -500,6 +500,19 @@
     private async Task ArtikelZoekToets(KeyboardEventArgs e)
     {
         if (e.Key != "Enter") return;
+        await ZoekBoekArtikel();
+    }
+
+    /// <summary>Het vak verlaten (bv. naar Aantal of op Inboeken klikken) zoekt ook, zodat alleen het nummer typen genoeg is
+    /// (melding Peter 22-12-2026: "Kies een artikel" terwijl 56740 er stond).</summary>
+    private async Task ArtikelVakVerlaten(ChangeEventArgs e)
+    {
+        _artikelZoek = (string?)e.Value ?? string.Empty;
+        if (_boekArtikel is null && _artikelZoek.Trim().Length > 0) await ZoekBoekArtikel();
+    }
+
+    private async Task ZoekBoekArtikel()
+    {
         try
         {
             if (await Repo.ArtikelVoorScanAsync(_artikelZoek) is int id && await Artikelen.GetAsync(id) is { } art)
@@ -531,8 +544,13 @@
     private async Task Boek()
     {
         if (_soort is not Soort s) return;
+        if (_boekArtikel is null && _artikelZoek.Trim().Length > 0) await ZoekBoekArtikel();     // getypt maar nog niet gezocht
         var art = _boekArtikel;
-        if (art is null) { Toon("Kies een artikel.", true); return; }
+        if (art is null)
+        {
+            Toon(_kandidaten.Count > 1 ? "Er zijn meer artikelen gevonden; kies er een in de lijst." : "Kies een artikel: typ of scan het nummer en druk op Enter.", true);
+            return;
+        }
         if (s != Soort.Corrigeer && _boekAantal <= 0) { Toon("Geen juist aantal ingevoerd.", true); return; }
         if (s is Soort.Uit or Soort.Verplaats && _boekWerknemer is null) { Toon("Wie boekt er? Kies een persoon.", true); return; }
         if (s == Soort.Uit && _boekWerkorder is null && !await Bevestig("Geen werkorder gekozen. Toch uitboeken?")) return;

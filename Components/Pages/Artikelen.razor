@@ -9,6 +9,7 @@
 @inject IVoorraadRepository VoorraadRepo
 @inject ILokatieRepository Lokaties
 @inject ArtikelFotoService Fotos
+@inject ISamenstellingRepository Samenstellingen
 @implements IAsyncDisposable
 
 <div class="page">
@@ -126,6 +127,9 @@
                                     title="Regels uit een import van Inventor (Artikelen ▸ Inventor-boom)">INV (@_stuklijst.Count(r => r.InventorImport))</button>
                             <button class="@(_stukBron == "Hand" ? "actief" : "")" @onclick="@(() => _stukBron = "Hand")"
                                     title="Regels die niet uit Inventor komen: met de hand toegevoegd">Hand (@_stuklijst.Count(r => !r.InventorImport))</button>
+                            @* de stuklijst naar Excel, met alle niveaus (wens Peter 22-12-2026) *@
+                            <button class="klein" disabled="@(StuklijstGetoond.Count == 0 || _excelBezig)" @onclick="StuklijstNaarExcel"
+                                    title="De getoonde regels met alle onderliggende niveaus naar Excel, met bewerkingen, materiaal en Vault-versie">@(_excelBezig ? "Excel maken…" : "Naar Excel")</button>
                             @* de samenstelling van een ander artikel overnemen (wens Peter 11-12-2026) *@
                             @if (MagBewerken)
                             {
@@ -1974,6 +1978,70 @@
     /// <summary>Filter op de bron van de regels in de stuklijst: "" = alles, "INV" = uit Inventor, "Hand" = de rest.</summary>
     private string _stukBron = "";
     private int? _stukBekeken;
+    private bool _excelBezig;
+
+    /// <summary>
+    /// De getoonde regels (filter Alles/INV/Hand) met alle niveaus eronder naar Excel. Het eerste niveau komt van het scherm,
+    /// de lagere niveaus uit de boom (ISamenstellingRepository.BoomAsync). Extra kolommen: bewerking 1-3, materiaal en de
+    /// Vault-versie uit de laatste Inventor-export waar het artikel in stond (wens Peter 22-12-2026).
+    /// </summary>
+    private async Task StuklijstNaarExcel()
+    {
+        if (_artikel is null) return;
+        _excelBezig = true;
+        try
+        {
+            var boom = await Samenstellingen.BoomAsync(_artikel.Id);
+            var perRegel = boom?.Kinderen.GroupBy(k => k.RegelId).ToDictionary(g => g.Key, g => g.First()) ?? new();
+            var rijen = new List<(int Niveau, double Aantal, int ArtikelId, string Code, string Oms, string Opm, decimal? Prijs, decimal Totaal, bool Inv)>();
+            void Onder(SamenstellingKnoop k, int niveau)
+            {
+                foreach (var c in k.Kinderen)
+                {
+                    rijen.Add((niveau, c.Aantal, c.ArtikelId, c.Code, c.Omschrijving, c.Opmerking, c.Kostprijs, c.Totaal, c.InventorImport));
+                    if (!c.Kringloop) Onder(c, niveau + 1);
+                }
+            }
+            foreach (var r in StuklijstGetoond)
+            {
+                rijen.Add((1, r.Aantal, r.ArtikelId, r.Code, r.Omschrijving, r.Opmerking, r.Kostprijs, r.Totaal, r.InventorImport));
+                if (perRegel.TryGetValue(r.Id, out var knoop)) Onder(knoop, 2);
+            }
+            var extra = await Samenstellingen.ExtraAsync(rijen.Select(x => x.ArtikelId));
+            var regels = rijen.Select(x =>
+            {
+                var e = extra.GetValueOrDefault(x.ArtikelId);
+                return new object?[]
+                {
+                    x.Niveau, x.Aantal, x.ArtikelId > 0 ? x.ArtikelId : null, x.Code, x.Oms, x.Opm, x.Prijs, x.Totaal,
+                    e?.Bewerking1 ?? "", e?.Bewerking2 ?? "", e?.Bewerking3 ?? "", e?.Materiaal ?? "", e?.VaultVersie ?? "",
+                    x.Inv ? "INV" : "Hand",
+                };
+            }).ToList();
+            var bestand = XlsxSchrijver.Maak("Samenstelling", new[]
+            {
+                new XlsxSchrijver.Kolom("Niveau", XlsxSoort.Getal, 7),
+                new XlsxSchrijver.Kolom("Aantal", XlsxSoort.Getal, 8),
+                new XlsxSchrijver.Kolom("MDE#", XlsxSoort.Getal, 9),
+                new XlsxSchrijver.Kolom("Partnumber", XlsxSoort.Tekst, 24),
+                new XlsxSchrijver.Kolom("Omschrijving", XlsxSoort.Tekst, 44),
+                new XlsxSchrijver.Kolom("Opmerking", XlsxSoort.Tekst, 20),
+                new XlsxSchrijver.Kolom("Kostprijs", XlsxSoort.Geld, 12),
+                new XlsxSchrijver.Kolom("Totaal", XlsxSoort.Geld, 12),
+                new XlsxSchrijver.Kolom("Bewerking 1", XlsxSoort.Tekst, 16),
+                new XlsxSchrijver.Kolom("Bewerking 2", XlsxSoort.Tekst, 16),
+                new XlsxSchrijver.Kolom("Bewerking 3", XlsxSoort.Tekst, 16),
+                new XlsxSchrijver.Kolom("Materiaal", XlsxSoort.Tekst, 18),
+                new XlsxSchrijver.Kolom("Vault versie", XlsxSoort.Tekst, 10),
+                new XlsxSchrijver.Kolom("Bron", XlsxSoort.Tekst, 7),
+            }, regels);
+            var naam = string.Concat($"Samenstelling {_artikel.Id} {_artikel.Code}".Split(Path.GetInvalidFileNameChars())).Trim();
+            await JS.InvokeVoidAsync("mdeBestand.download", $"{naam} {DateTime.Today:yyyy-MM-dd}.xlsx", bestand);
+        }
+        catch (Exception ex) { Toon("Naar Excel mislukt: " + ex.Message, true); }
+        finally { _excelBezig = false; }
+    }
+
     private List<Samenstellingregel> StuklijstGetoond => _stukBron switch
     {
         "INV" => _stuklijst.Where(r => r.InventorImport).ToList(),

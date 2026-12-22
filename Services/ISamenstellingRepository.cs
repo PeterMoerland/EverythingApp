@@ -45,7 +45,14 @@ public interface ISamenstellingRepository
 
     /// <summary>In hoeveel samenstellingen dit artikel als onderdeel voorkomt.</summary>
     Task<int> GebruiktInAsync(int artikelId);
+
+    /// <summary>Bewerking 1-3, materiaal en de Vault-versie uit de laatste Inventor-export, per artikel (Excel-export van de
+    /// samenstelling, wens Peter 22-12-2026).</summary>
+    Task<Dictionary<int, SamenstellingExtra>> ExtraAsync(IEnumerable<int> artikelIds)
+        => Task.FromResult(new Dictionary<int, SamenstellingExtra>());
 }
+
+public record SamenstellingExtra(string Bewerking1, string Bewerking2, string Bewerking3, string Materiaal, string VaultVersie);
 
 public class GeenSamenstellingRepository : ISamenstellingRepository
 {
@@ -90,6 +97,43 @@ public class MySqlSamenstellingRepository : ISamenstellingRepository
             lijst.Add(new SamenstellingKop(r.GetInt32(0), S(r, 1), S(r, 2), Convert.ToInt32(r.GetValue(3)),
                                            r.IsDBNull(4) ? null : Convert.ToDateTime(r.GetValue(4))));
         return lijst;
+    }
+
+    public async Task<Dictionary<int, SamenstellingExtra>> ExtraAsync(IEnumerable<int> artikelIds)
+    {
+        var ids = artikelIds.Where(i => i > 0).Distinct().ToList();
+        var uit = new Dictionary<int, SamenstellingExtra>();
+        if (ids.Count == 0) return uit;
+        var lijst = string.Join(",", ids);
+        await using var cn = await OpenAsync();
+        var vault = new Dictionary<int, string>();
+        try
+        {
+            // de Vault-versie van de nieuwste exportregel met dat artikel
+            await using var cmd = new MySqlCommand(
+                "SELECT t.`ArtikelID`, t.`VaultVersion` FROM `InventorAssemblyTree` t " +
+                "  JOIN (SELECT `ArtikelID`, MAX(`InventorAssemblyTreeID`) AS m FROM `InventorAssemblyTree` " +
+                "         WHERE `ArtikelID` IN (" + lijst + ") AND `VaultVersion` IS NOT NULL AND `VaultVersion` <> '' GROUP BY `ArtikelID`) x " +
+                "    ON x.m = t.`InventorAssemblyTreeID`", cn);
+            await using var r = await cmd.ExecuteReaderAsync();
+            while (await r.ReadAsync()) vault[Convert.ToInt32(r.GetValue(0))] = S(r, 1);
+        }
+        catch (MySqlException) { }          // zonder exporttabel: geen Vault-versie
+        await using (var cmd = new MySqlCommand(
+            "SELECT a.`ArtikelID`, COALESCE(b1.`InventorBewerkingsNaam`, ''), COALESCE(b2.`InventorBewerkingsNaam`, ''), " +
+            "       COALESCE(b3.`InventorBewerkingsNaam`, ''), COALESCE(a.`Material`, '') " +
+            "  FROM `Artikelen` a " +
+            "  LEFT JOIN `InventorBewerkingen` b1 ON b1.`InventorBewerkingen_id` = a.`Bewerking1` " +
+            "  LEFT JOIN `InventorBewerkingen` b2 ON b2.`InventorBewerkingen_id` = a.`Bewerking2` " +
+            "  LEFT JOIN `InventorBewerkingen` b3 ON b3.`InventorBewerkingen_id` = a.`Bewerking3` " +
+            " WHERE a.`ArtikelID` IN (" + lijst + ")", cn))
+        await using (var r = await cmd.ExecuteReaderAsync())
+            while (await r.ReadAsync())
+            {
+                var id = Convert.ToInt32(r.GetValue(0));
+                uit[id] = new SamenstellingExtra(S(r, 1), S(r, 2), S(r, 3), S(r, 4), vault.GetValueOrDefault(id, ""));
+            }
+        return uit;
     }
 
     public async Task<SamenstellingKnoop?> BoomAsync(int artikelId)

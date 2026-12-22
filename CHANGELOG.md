@@ -7,6 +7,8 @@ Opbouw van een regel: `- **Onderdeel** — Nieuw/Verbeterd/Opgelost: wat er vera
 
 ## 22-12-2026
 
+- **Artikelen ▸ Samenstelling** — Nieuw: knop "Naar Excel": de getoonde regels met alle niveaus eronder, met de kolommen van het scherm plus bewerking 1-3, materiaal en de Vault-versie uit de laatste Inventor-export (verzoek van Peter).
+- **Artikelvoorraad ▸ inboeken** — Opgelost: alleen het artikelnummer typen is genoeg; eerder moest je op Enter drukken, anders gaf Inboeken "Kies een artikel" (melding van Peter).
 - **Zoeken met een lijst eronder** — Verbeterd: met pijltje omlaag loop je door de treffers, Enter kiest, Esc gaat terug naar het zoekvak. Nu ook bij leverancier toevoegen (Orderbatch, Artikelen, Nieuw artikel, Inventor-boom, Banktransacties), relatie zoeken (Verzekeringen, Welkomstscherm), koppelen in Activity board en Planbord, en kaartjes koppelen (verzoek van Peter).
 - **Orderbatch ▸ leverancier toevoegen** — Nieuw: het venster toont het plaatje van het onderdeel, maakdeel of koopdeel, het materiaal (met plaatdikte) en bij een maakdeel de bewerkingen (verzoek van Peter).
 - **Orderbatch ▸ leverancier per regel** — Nieuw: kies per regel uit de leveranciers van het artikel (voorkeur met ★, met prijs per stuk en verpakking); dat geldt alleen voor die regel. Met + voeg je een leverancier toe aan het artikel (met Artikelbeheer). Komt een regel daardoor dubbel te staan (zelfde artikel, leverancier en werkorder), dan gaan de twee samen (verzoek van Peter).
