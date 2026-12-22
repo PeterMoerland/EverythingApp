@@ -34,7 +34,21 @@ public interface IOrderBatchRepository
     /// Peter). Geeft het aantal aangevulde regels.
     /// </summary>
     Task<int> VulLeveranciersAanAsync() => Task.FromResult(0);
+
+    /// <summary>De leveranciers van deze artikelen (ArtikelSupplier), per artikel, de voorkeur eerst (keuzelijst in de batch).</summary>
+    Task<Dictionary<int, List<BatchLeverancier>>> LeveranciersVanAsync(IEnumerable<int> artikelIds)
+        => Task.FromResult(new Dictionary<int, List<BatchLeverancier>>());
+
+    /// <summary>
+    /// Een regel een andere leverancier geven. Staat hetzelfde artikel voor die leverancier en werkorder al in de batch,
+    /// dan gaan de twee samen: het aantal komt erbij, de opmerkingen worden samengevoegd en deze regel vervalt (wens
+    /// Peter 22-12-2026). Geeft het id van de regel die overblijft.
+    /// </summary>
+    Task<int> ZetLeverancierAsync(int orderBatchId, int? leverancierId) => Task.FromResult(orderBatchId);
 }
+
+/// <summary>Een leverancier van een artikel, voor de keuzelijst in de orderbatch.</summary>
+public record BatchLeverancier(int LeverancierId, string Naam, decimal StuksPerVe, decimal PrijsPerStuk, bool Voorkeur);
 
 /// <summary>Doet niets — demo-modus zonder live database.</summary>
 public class GeenOrderBatchRepository : IOrderBatchRepository
@@ -76,15 +90,115 @@ public class MySqlOrderBatchRepository : IOrderBatchRepository
     // ============================================================
     public async Task<int> VulLeveranciersAanAsync()
     {
-        // dezelfde keuze als VoorkeursleverancierAsync: voorkeursleverancier, anders de kleinste verpakking
-        await using var cn = await OpenAsync();
-        await using var cmd = new MySqlCommand(
-            "UPDATE `OrderBatch` b SET b.`Supplier_ID` = " +
+        // dezelfde keuze als VoorkeursleverancierAsync: voorkeursleverancier, anders de kleinste verpakking; per regel via
+        // ZetLeverancierAsync, zodat een regel die daardoor dubbel wordt samengaat met de andere
+        var aanvullen = new List<(int Id, int Leverancier)>();
+        await using (var cn = await OpenAsync())
+        await using (var cmd = new MySqlCommand(
+            "SELECT b.`OrderBatch_ID`, " +
             "      (SELECT s.`SupplierID` FROM `ArtikelSupplier` s WHERE s.`ArtikelID` = b.`Artikel_ID` AND s.`SupplierID` IS NOT NULL " +
             "        ORDER BY COALESCE(s.`PreferedSupplier`, 0) DESC, COALESCE(s.`StuksPerVE`, 1) ASC LIMIT 1) " +
-            " WHERE b.`Supplier_ID` IS NULL " +
-            "   AND EXISTS (SELECT 1 FROM `ArtikelSupplier` s2 WHERE s2.`ArtikelID` = b.`Artikel_ID` AND s2.`SupplierID` IS NOT NULL)", cn);
-        return await cmd.ExecuteNonQueryAsync();
+            "  FROM `OrderBatch` b WHERE b.`Supplier_ID` IS NULL", cn))
+        await using (var r = await cmd.ExecuteReaderAsync())
+            while (await r.ReadAsync())
+                if (!r.IsDBNull(1)) aanvullen.Add((r.GetInt32(0), Convert.ToInt32(r.GetValue(1))));
+        foreach (var (id, lev) in aanvullen) await ZetLeverancierAsync(id, lev);
+        return aanvullen.Count;
+    }
+
+    public async Task<Dictionary<int, List<BatchLeverancier>>> LeveranciersVanAsync(IEnumerable<int> artikelIds)
+    {
+        var ids = artikelIds.Distinct().ToList();
+        var uit = new Dictionary<int, List<BatchLeverancier>>();
+        if (ids.Count == 0) return uit;
+        await using var cn = await OpenAsync();
+        await using var cmd = new MySqlCommand(
+            "SELECT s.`ArtikelID`, s.`SupplierID`, COALESCE(r.`name`, CONCAT('#', s.`SupplierID`)), COALESCE(s.`StuksPerVE`, 1), " +
+            "       COALESCE(s.`PrijsPerVE`, 0), COALESCE(s.`Korting`, 0), COALESCE(s.`PreferedSupplier`, 0) " +
+            "  FROM `ArtikelSupplier` s LEFT JOIN `Relations` r ON r.`id_supplier` = s.`SupplierID` " +
+            " WHERE s.`SupplierID` IS NOT NULL AND s.`ArtikelID` IN (" + string.Join(",", ids) + ") " +
+            " ORDER BY s.`ArtikelID`, COALESCE(s.`PreferedSupplier`, 0) = 0, COALESCE(s.`StuksPerVE`, 1), r.`name`", cn);
+        await using var r = await cmd.ExecuteReaderAsync();
+        while (await r.ReadAsync())
+        {
+            var artikel = Convert.ToInt32(r.GetValue(0));
+            var stuks = Convert.ToDecimal(r.GetValue(3));
+            var prijsVe = Convert.ToDecimal(r.GetValue(4));
+            var korting = Convert.ToDecimal(r.GetValue(5));
+            var perStuk = (stuks == 0 ? prijsVe : prijsVe / stuks) * (1 - korting);
+            if (!uit.TryGetValue(artikel, out var lijst)) uit[artikel] = lijst = new();
+            var lev = Convert.ToInt32(r.GetValue(1));
+            if (lijst.Any(l => l.LeverancierId == lev)) continue;          // dezelfde leverancier twee keer bij een artikel: één keer tonen
+            lijst.Add(new BatchLeverancier(lev, Convert.ToString(r.GetValue(2)) ?? "", stuks, Math.Round(perStuk, 4),
+                                           Convert.ToInt64(r.GetValue(6)) != 0));
+        }
+        return uit;
+    }
+
+    public async Task<int> ZetLeverancierAsync(int orderBatchId, int? leverancierId)
+    {
+        await using var cn = await OpenAsync();
+        await using var tx = await cn.BeginTransactionAsync();
+        int artikel, aantal; int? order; string opm;
+        await using (var lees = new MySqlCommand(
+            "SELECT `Artikel_ID`, `Order_Id`, COALESCE(`Aantal`, 0), COALESCE(`Opmerking`, '') FROM `OrderBatch` WHERE `OrderBatch_ID` = @id FOR UPDATE", cn, tx))
+        {
+            lees.Parameters.AddWithValue("@id", orderBatchId);
+            await using var r = await lees.ExecuteReaderAsync();
+            if (!await r.ReadAsync()) throw new InvalidOperationException("Deze regel staat niet meer in de batch.");
+            artikel = Convert.ToInt32(r.GetValue(0));
+            order = r.IsDBNull(1) ? null : Convert.ToInt32(r.GetValue(1));
+            aantal = Convert.ToInt32(r.GetValue(2));
+            opm = Convert.ToString(r.GetValue(3)) ?? "";
+        }
+
+        // dezelfde combinatie artikel, leverancier en werkorder al in de batch?
+        int? ander = null; string anderOpm = "";
+        await using (var zoek = new MySqlCommand(
+            "SELECT `OrderBatch_ID`, COALESCE(`Opmerking`, '') FROM `OrderBatch` " +
+            " WHERE `Artikel_ID` = @a AND `OrderBatch_ID` <> @id " +
+            "   AND (`Order_Id` = @o OR (@o IS NULL AND `Order_Id` IS NULL)) " +
+            "   AND (`Supplier_ID` = @s OR (@s IS NULL AND `Supplier_ID` IS NULL)) " +
+            " ORDER BY `OrderBatch_ID` LIMIT 1 FOR UPDATE", cn, tx))
+        {
+            zoek.Parameters.AddWithValue("@a", artikel);
+            zoek.Parameters.AddWithValue("@id", orderBatchId);
+            zoek.Parameters.AddWithValue("@o", (object?)order ?? DBNull.Value);
+            zoek.Parameters.AddWithValue("@s", (object?)leverancierId ?? DBNull.Value);
+            await using var r = await zoek.ExecuteReaderAsync();
+            if (await r.ReadAsync()) { ander = r.GetInt32(0); anderOpm = Convert.ToString(r.GetValue(1)) ?? ""; }
+        }
+
+        int blijft;
+        if (ander is int a2)
+        {
+            var samen = string.Join(" · ", new[] { anderOpm.Trim(), opm.Trim() }.Where(x => x.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase));
+            if (samen.Length > 200) samen = samen[..200];
+            await using (var op = new MySqlCommand(
+                "UPDATE `OrderBatch` SET `Aantal` = COALESCE(`Aantal`, 0) + @n, `Opmerking` = @opm WHERE `OrderBatch_ID` = @id", cn, tx))
+            {
+                op.Parameters.AddWithValue("@n", aantal);
+                op.Parameters.AddWithValue("@opm", samen);
+                op.Parameters.AddWithValue("@id", a2);
+                await op.ExecuteNonQueryAsync();
+            }
+            await using (var weg = new MySqlCommand("DELETE FROM `OrderBatch` WHERE `OrderBatch_ID` = @id", cn, tx))
+            {
+                weg.Parameters.AddWithValue("@id", orderBatchId);
+                await weg.ExecuteNonQueryAsync();
+            }
+            blijft = a2;
+        }
+        else
+        {
+            await using var zet = new MySqlCommand("UPDATE `OrderBatch` SET `Supplier_ID` = @s WHERE `OrderBatch_ID` = @id", cn, tx);
+            zet.Parameters.AddWithValue("@s", (object?)leverancierId ?? DBNull.Value);
+            zet.Parameters.AddWithValue("@id", orderBatchId);
+            await zet.ExecuteNonQueryAsync();
+            blijft = orderBatchId;
+        }
+        await tx.CommitAsync();
+        return blijft;
     }
 
     public async Task<List<OrderBatchRegel>> GetRegelsAsync(int? leverancierId, int? orderId)

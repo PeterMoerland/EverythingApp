@@ -5,6 +5,8 @@
 @inject HuidigeGebruiker Ik
 @inject BatchBel Bel
 @inject OrderBatchBestellen Bestellen
+@inject IArtikelRepository Artikelen
+@inject IRelatieRepository Relaties
 @implements IDisposable
 
 <div class="page">
@@ -132,7 +134,32 @@
                                 </div>
                             </td>
                             <td class="omschrijving" title="@regel.Omschrijving">@regel.Omschrijving</td>
-                            <td>@regel.Leverancier</td>
+                            @* leverancier per regel kiezen uit die van het artikel, of er een toevoegen (wens Peter 22-12-2026) *@
+                            <td>
+                                <div class="batch-lev">
+                                    @{ var levs = _levs.GetValueOrDefault(regel.ArtikelId) ?? new(); }
+                                    @if (levs.Count > 1 || (levs.Count == 1 && regel.LeverancierId != levs[0].LeverancierId))
+                                    {
+                                        <select value="@(regel.LeverancierId?.ToString() ?? "")" disabled="@_levBezig" @onchange="e => KiesLeverancier(regel, e)"
+                                                title="Alleen voor deze regel; de voorkeur bij het artikel verandert niet">
+                                            @if (regel.LeverancierId is null) { <option value="">— kies —</option> }
+                                            else if (!levs.Any(l => l.LeverancierId == regel.LeverancierId)) { <option value="@regel.LeverancierId">@regel.Leverancier (niet bij het artikel)</option> }
+                                            @foreach (var l in levs)
+                                            {
+                                                <option value="@l.LeverancierId">@LevTekst(l)</option>
+                                            }
+                                        </select>
+                                    }
+                                    else
+                                    {
+                                        <span title="@(levs.FirstOrDefault() is { } enige ? LevTekst(enige) : "")">@(regel.Leverancier.Length > 0 ? regel.Leverancier : "—")</span>
+                                    }
+                                    @if (MagArtikelBeheer)
+                                    {
+                                        <button class="klein" title="Een leverancier aan dit artikel toevoegen" @onclick="() => OpenNieuweLeverancier(regel)">+</button>
+                                    }
+                                </div>
+                            </td>
                             <td>
                                 @* klik = deze regel op een andere werkorder zetten (verzoek Stein 26-11-2026) *@
                                 <button class="bestandnaam" title="@((regel.OrderId is int rwo && WerkorderInfo(rwo) is { Length: > 0 } ri ? ri + " — " : "") + "klik om een andere werkorder te kiezen")"
@@ -187,6 +214,48 @@
 </div>
 
 <ArtikelVenster ArtikelId="_bekeken" Sluiten="() => _bekeken = null" />
+
+@* ----- venster: een leverancier aan het artikel toevoegen (wens Peter 22-12-2026) ----- *@
+@if (_nieuwVoor is { } nv)
+{
+    <div class="cmdk-overlay" @onclick="() => _nieuwVoor = null">
+        <div class="fusion-kijker ec-venster batch-levvenster" role="dialog" aria-modal="true" @onclick:stopPropagation="true">
+            <div class="fusion-kijker-kop"><b>Leverancier toevoegen aan @nv.Code</b>
+                <button class="klein" title="Annuleren" @onclick="() => _nieuwVoor = null">✕</button></div>
+            <div class="batch-lev-inhoud">
+                <div class="uitleg">@nv.Omschrijving</div>
+                <label>Leverancier
+                    @if (_nieuwKeuze is { } nk)
+                    {
+                        <span><b>@nk.Naam</b> <button class="klein" @onclick="AndereLeverancier">wijzig</button></span>
+                    }
+                    else
+                    {
+                        <input placeholder="typ een naam…" value="@_nieuwZoek" @oninput="NieuwZoekGetypt" />
+                    }
+                </label>
+                @if (_nieuwKeuze is null && _nieuwTreffers.Count > 0)
+                {
+                    <div class="batch-lev-treffers">
+                        @foreach (var k in _nieuwTreffers)
+                        {
+                            <button class="wn-naam" @onclick="() => { _nieuwKeuze = k; _nieuwTreffers = new(); }">@k.Naam</button>
+                        }
+                    </div>
+                }
+                <label>Artikelnummer leverancier <input maxlength="100" @bind="_nieuwNummer" /></label>
+                <label>Prijs per verpakking <input class="r" @bind="_nieuwPrijs" placeholder="0,00" title="Rekenen kan ook: =12,50/10" /></label>
+                <label>Stuks per verpakking <input class="r" @bind="_nieuwStuks" /></label>
+                <label class="vink"><input type="checkbox" @bind="_nieuwVoorkeur" /> Voorkeursleverancier van dit artikel</label>
+                @if (_nieuwFout is { } nf) { <div class="fout">@nf</div> }
+            </div>
+            <div class="batch-lev-knoppen">
+                <button @onclick="() => _nieuwVoor = null">Annuleren</button>
+                <button class="primair" disabled="@(_nieuwKeuze is null || _levBezig)" @onclick="BewaarNieuweLeverancier">Toevoegen</button>
+            </div>
+        </div>
+    </div>
+}
 
 @* ----- venster: wat gaat er gebeuren (wens Peter 8-12-2026) ----- *@
 @if (_plan is { } plan)
@@ -315,6 +384,7 @@
         {
             _alles = await Repo.GetRegelsAsync(null, null);
             _geladen = true;
+            try { _levs = await Repo.LeveranciersVanAsync(_alles.Select(x => x.ArtikelId)); } catch { _levs = new(); }
             Filter();
 
             // Werkorders die inmiddels gesloten zijn staan niet in de open lijst;
@@ -370,6 +440,96 @@
         _orderId = int.TryParse((string?)e.Value, out var v) ? v : null;
         Filter();
         await BewaarFilters();
+    }
+
+    // ---- leverancier per regel (wens Peter 22-12-2026) ----
+    private Dictionary<int, List<BatchLeverancier>> _levs = new();
+    private bool _levBezig;
+    private bool MagArtikelBeheer => Ik.Mag("Artikelbeheer") || Ik.Mag("Directie");
+    private static readonly System.Globalization.CultureInfo Nl = new("nl-NL");
+
+    private static string LevTekst(BatchLeverancier l)
+        => $"{l.Naam}{(l.Voorkeur ? " ★" : "")}{(l.PrijsPerStuk > 0 ? " · " + l.PrijsPerStuk.ToString("€ 0.00##", Nl) : "")}{(l.StuksPerVe > 1 ? " · per " + l.StuksPerVe.ToString("0.##", Nl) : "")}";
+
+    private async Task KiesLeverancier(OrderBatchRegel regel, ChangeEventArgs e)
+    {
+        if (!int.TryParse((string?)e.Value, out var lev) || lev == regel.LeverancierId) return;
+        _levBezig = true;
+        try
+        {
+            var blijft = await Repo.ZetLeverancierAsync(regel.Id, lev);
+            var naam = _levs.GetValueOrDefault(regel.ArtikelId)?.FirstOrDefault(l => l.LeverancierId == lev)?.Naam ?? "";
+            _melding = blijft != regel.Id
+                ? $"{regel.Code} staat nu bij {naam}; samengevoegd met de regel die daar al stond."
+                : $"{regel.Code} staat nu bij {naam}.";
+            _fout = false;
+            await Laad();
+        }
+        catch (Exception ex) { _melding = "Leverancier wijzigen mislukt: " + ex.Message; _fout = true; await Laad(); }
+        finally { _levBezig = false; }
+    }
+
+    private OrderBatchRegel? _nieuwVoor;
+    private Keuze? _nieuwKeuze;
+    private string _nieuwZoek = "", _nieuwNummer = "", _nieuwPrijs = "", _nieuwStuks = "1";
+    private bool _nieuwVoorkeur;
+    private string? _nieuwFout;
+    private List<Keuze> _nieuwTreffers = new();
+    private CancellationTokenSource? _nieuwPauze;
+
+    private void AndereLeverancier() { _nieuwKeuze = null; _nieuwZoek = ""; }
+
+    private void OpenNieuweLeverancier(OrderBatchRegel regel)
+    {
+        _nieuwVoor = regel;
+        _nieuwKeuze = null; _nieuwZoek = ""; _nieuwNummer = ""; _nieuwPrijs = ""; _nieuwStuks = "1"; _nieuwFout = null;
+        _nieuwTreffers = new();
+        _nieuwVoorkeur = (_levs.GetValueOrDefault(regel.ArtikelId)?.Count ?? 0) == 0;     // eerste leverancier = voorkeur
+    }
+
+    private async Task NieuwZoekGetypt(ChangeEventArgs e)
+    {
+        _nieuwZoek = (string?)e.Value ?? "";
+        _nieuwPauze?.Cancel();
+        if (_nieuwZoek.Trim().Length < 2) { _nieuwTreffers = new(); return; }
+        var pauze = _nieuwPauze = new CancellationTokenSource();
+        try { await Task.Delay(250, pauze.Token); } catch (TaskCanceledException) { return; }
+        try { _nieuwTreffers = await Relaties.ZoekAsync(_nieuwZoek.Trim(), false, true, 0, 12); } catch { _nieuwTreffers = new(); }
+    }
+
+    private async Task BewaarNieuweLeverancier()
+    {
+        if (_nieuwVoor is not { } regel || _nieuwKeuze is not { } k || !MagArtikelBeheer) return;
+        decimal prijs = 0, stuks = 1;
+        if (_nieuwPrijs.Trim().Length > 0 && Bedragen.Lees(_nieuwPrijs) is not decimal p) { _nieuwFout = "De prijs is geen getal."; return; }
+        else if (_nieuwPrijs.Trim().Length > 0) prijs = Bedragen.Lees(_nieuwPrijs)!.Value;
+        if (_nieuwStuks.Trim().Length > 0)
+        {
+            if (Bedragen.Lees(_nieuwStuks) is not decimal st || st <= 0) { _nieuwFout = "Stuks per verpakking moet een getal groter dan nul zijn."; return; }
+            stuks = st;
+        }
+        _levBezig = true;
+        try
+        {
+            var bestaand = await Artikelen.LeveranciersAsync(regel.ArtikelId);
+            if (bestaand.Any(l => l.LeverancierId == k.Id)) { _nieuwFout = $"{k.Naam} staat al bij dit artikel; kies hem in de lijst."; return; }
+            int ve = 2;                                                           // Access: standaard 2 (stuks)
+            try { ve = (await Artikelen.VerpakkingseenhedenAsync()).FirstOrDefault(v => v.Naam == "st")?.Id ?? 2; } catch { }
+            if (_nieuwVoorkeur)                                                   // er is maar één voorkeursleverancier
+                foreach (var oud in bestaand.Where(l => l.Voorkeur)) { oud.Voorkeur = false; await Artikelen.BewaarLeverancierAsync(oud); }
+            await Artikelen.BewaarLeverancierAsync(new ArtikelLeverancier
+            {
+                ArtikelId = regel.ArtikelId, LeverancierId = k.Id, Leverancier = k.Naam, Artikelnummer = _nieuwNummer.Trim(),
+                VeId = ve, StuksPerVe = stuks, PrijsPerVe = prijs, Korting = 0, Voorkeur = _nieuwVoorkeur,
+            });
+            var blijft = await Repo.ZetLeverancierAsync(regel.Id, k.Id);
+            _nieuwVoor = null;
+            _melding = $"{k.Naam} toegevoegd aan {regel.Code}{(_nieuwVoorkeur ? " als voorkeursleverancier" : "")}; de regel staat nu bij {k.Naam}{(blijft != regel.Id ? " (samengevoegd met de regel die daar al stond)" : "")}.";
+            _fout = false;
+            await Laad();
+        }
+        catch (Exception ex) { _nieuwFout = "Toevoegen mislukt: " + ex.Message; }
+        finally { _levBezig = false; }
     }
 
     // ---- filters onthouden in deze browser (wens Peter 22-12-2026) ----

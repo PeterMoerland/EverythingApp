@@ -6654,6 +6654,16 @@ html[data-thema="donker"] .onderhoud-balk.bijna, html[data-thema="donker"] .onde
 .mat-aantal-inhoud input { width: 8rem; }
 .mat-aantal-inhoud .fout { color: #c00000; }
 .mat-aantal-keuze { display: flex; flex-direction: column; gap: .3rem; }
+/* orderbatch: leverancier per regel kiezen of toevoegen (22-12-2026) */
+.batch-lev { display: flex; align-items: center; gap: .3rem; }
+.batch-lev select { max-width: 13rem; font-size: .92em; }
+.batch-levvenster { width: min(30rem, 94vw); height: auto; }
+.batch-lev-inhoud { padding: .8rem 1rem; display: flex; flex-direction: column; gap: .45rem; }
+.batch-lev-inhoud > label { display: grid; grid-template-columns: 11rem 1fr; align-items: center; gap: .5rem; font-weight: 600; }
+.batch-lev-inhoud > label.vink { display: flex; font-weight: 400; }
+.batch-lev-inhoud .fout { color: #c00000; }
+.batch-lev-treffers { display: flex; flex-direction: column; align-items: flex-start; margin-left: 11.5rem; max-height: 12rem; overflow-y: auto; }
+.batch-lev-knoppen { display: flex; justify-content: flex-end; gap: .5rem; padding: 0 1rem .8rem; }
 .mat-aantal-keuze label { font-weight: 400; }
 .mat-aantal-keuze .uitleg { font-size: .88em; line-height: 1.4; }
 .mat-aantal-knoppen { display: flex; justify-content: flex-end; gap: .5rem; padding: 0 1rem .8rem; }
