@@ -7,6 +7,7 @@ Opbouw van een regel: `- **Onderdeel** — Nieuw/Verbeterd/Opgelost: wat er vera
 
 ## 22-12-2026
 
+- **Orderbatch** — Verbeterd: de keuzes in de filters Leverancier en Werkorder blijven bewaard in deze browser, met een knop "Wis filters" om ze terug te zetten; "Wis alle zichtbare regels" staat nu onderaan naast Inkooporders aanmaken (verzoek van Peter).
 - **Orderbatch** — Nieuw: in het filter Leverancier staat de keuze "Geen leverancier" (met het aantal), om de regels te zien die nog geen leverancier hebben (verzoek van Peter).
 - **Orderbatch** — Opgelost: een regel zonder leverancier krijgt de leverancier alsnog zodra die bij het artikel is ingevuld; de leverancier werd alleen bij het toevoegen aan de batch bepaald (melding van Peter).
 - **Werkorder ▸ Materiaallijst** — Nieuw: heeft het gekozen artikel een stuklijst, dan kies je in het venster Aantal tussen alleen het artikel en alle onderdelen uit de stuklijst (aantallen vermenigvuldigd). Het uitklappen stopt bij halffabricaten (typen uit de Productieplanning), die als één regel komen. Bij een project van MPR staan alle onderdelen standaard aan. De stuklijst komt als import "Stuklijst" op de lijst en is in één keer in te trekken (verzoek van Peter).

@@ -55,8 +55,8 @@
             </label>
 
             <div class="btngroup">
-                <button class="klein rood" disabled="@(_regels.Count == 0)"
-                        @onclick="WisZichtbaar">Wis alle zichtbare regels</button>
+                <button class="klein" disabled="@(_leverancierId is null && _orderId is null)" @onclick="WisFilters"
+                        title="Leverancier en werkorder weer op Alle">Wis filters</button>
             </div>
 
             @* de gekozen werkorder voluit: project, omschrijving en klant (wens Peter 10-12-2026) *@
@@ -176,6 +176,9 @@
                 Het totaal rekent met de vastgestelde kostprijs; de werkelijke
                 inkoopprijs volgt op de inkooporder.
             </span>
+            @* hierheen verplaatst van de filters (wens Peter 22-12-2026): niet naast Wis filters *@
+            <button class="klein rood" disabled="@(_regels.Count == 0 || _maakBezig)"
+                    @onclick="WisZichtbaar">Wis alle zichtbare regels</button>
             <button class="primair" disabled="@(Gekozen.Count == 0 || _maakBezig)" @onclick="Aanmaken">
                 @(_maakBezig ? "Bezig…" : $"Inkooporders aanmaken ({Gekozen.Count})…")
             </button>
@@ -311,6 +314,7 @@
         try
         {
             _alles = await Repo.GetRegelsAsync(null, null);
+            _geladen = true;
             Filter();
 
             // Werkorders die inmiddels gesloten zijn staan niet in de open lijst;
@@ -354,16 +358,63 @@
                  .Select(g => (g.Key, Werkorder(g.Key)))
                  .OrderBy(x => x.Item2);
 
-    private void LeverancierGewijzigd(ChangeEventArgs e)
+    private async Task LeverancierGewijzigd(ChangeEventArgs e)
     {
         _leverancierId = int.TryParse((string?)e.Value, out var v) ? v : null;
         Filter();
+        await BewaarFilters();
     }
 
-    private void OrderGewijzigd(ChangeEventArgs e)
+    private async Task OrderGewijzigd(ChangeEventArgs e)
     {
         _orderId = int.TryParse((string?)e.Value, out var v) ? v : null;
         Filter();
+        await BewaarFilters();
+    }
+
+    // ---- filters onthouden in deze browser (wens Peter 22-12-2026) ----
+    private const string FilterSleutel = "orderbatch-filter";
+
+    private async Task WisFilters()
+    {
+        _leverancierId = null; _orderId = null;
+        Filter();
+        await BewaarFilters();
+    }
+
+    private async Task BewaarFilters()
+    {
+        try { await JS.InvokeVoidAsync("mdeOpslag.schrijf", FilterSleutel, $"{_leverancierId}|{_orderId}"); } catch { }
+    }
+
+    private bool _filterGelezen, _filterToegepast, _geladen;
+    private string? _bewaardFilter;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_filterToegepast || !Repo.Beschikbaar) return;
+        if (!_filterGelezen)
+        {
+            _filterGelezen = true;
+            try { _bewaardFilter = await JS.InvokeAsync<string?>("mdeOpslag.lees", FilterSleutel); } catch { }
+        }
+        if (!_geladen) return;          // de batch is er nog niet: bij een volgende render
+        _filterToegepast = true;
+        // intussen zelf al een filter gekozen: dat gaat voor
+        if (_leverancierId is not null || _orderId is not null) return;
+        var waarde = _bewaardFilter;
+        if (string.IsNullOrEmpty(waarde)) return;
+        var delen = waarde.Split('|');
+        int? lev = delen.Length > 0 && int.TryParse(delen[0], out var l) ? l : null;
+        int? wo = delen.Length > 1 && int.TryParse(delen[1], out var w) ? w : null;
+        // alleen wat er nog in de batch zit; anders zou de lijst leeg zijn zonder dat de keuze in het filter staat
+        if (lev == 0 && !_alles.Any(x => x.LeverancierId is null)) lev = null;
+        if (lev is > 0 && !_alles.Any(x => x.LeverancierId == lev)) lev = null;
+        if (wo is not null && !_alles.Any(x => x.OrderId == wo)) wo = null;
+        if (lev is null && wo is null) return;
+        _leverancierId = lev; _orderId = wo;
+        Filter();
+        StateHasChanged();
     }
 
     // ---- wijzigen ----
