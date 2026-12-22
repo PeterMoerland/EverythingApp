@@ -31,6 +31,11 @@
                 <span>Leverancier</span>
                 <select value="@(_leverancierId?.ToString() ?? "")" @onchange="LeverancierGewijzigd">
                     <option value="">Alle</option>
+                    @* regels zonder leverancier (wens Peter 22-12-2026); 0 = geen leverancier *@
+                    @if (_alles.Count(x => x.LeverancierId is null) is > 0 and var zonder)
+                    {
+                        <option value="0">Geen leverancier (@zonder)</option>
+                    }
                     @foreach (var l in Leveranciers())
                     {
                         <option value="@l.Id">@l.Naam</option>
@@ -327,7 +332,7 @@
 
     private void Filter()
         => _regels = _alles
-            .Where(x => _leverancierId is null || x.LeverancierId == _leverancierId)
+            .Where(x => _leverancierId is null || (_leverancierId == 0 ? x.LeverancierId is null : x.LeverancierId == _leverancierId))
             .Where(x => _orderId is null || x.OrderId == _orderId)
             .ToList();
 

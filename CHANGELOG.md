@@ -7,6 +7,7 @@ Opbouw van een regel: `- **Onderdeel** — Nieuw/Verbeterd/Opgelost: wat er vera
 
 ## 22-12-2026
 
+- **Orderbatch** — Nieuw: in het filter Leverancier staat de keuze "Geen leverancier" (met het aantal), om de regels te zien die nog geen leverancier hebben (verzoek van Peter).
 - **Orderbatch** — Opgelost: een regel zonder leverancier krijgt de leverancier alsnog zodra die bij het artikel is ingevuld; de leverancier werd alleen bij het toevoegen aan de batch bepaald (melding van Peter).
 - **Werkorder ▸ Materiaallijst** — Nieuw: heeft het gekozen artikel een stuklijst, dan kies je in het venster Aantal tussen alleen het artikel en alle onderdelen uit de stuklijst (aantallen vermenigvuldigd). Het uitklappen stopt bij halffabricaten (typen uit de Productieplanning), die als één regel komen. Bij een project van MPR staan alle onderdelen standaard aan. De stuklijst komt als import "Stuklijst" op de lijst en is in één keer in te trekken (verzoek van Peter).
 - **Werkorder ▸ Materiaallijst** — Nieuw: na het kiezen van een artikel vraagt de app hoeveel erbij moeten (eerder altijd 1); Enter voegt toe, een som zoals =3*10 kan ook. Staat het artikel er al handmatig op, dan komt het aantal erbij (verzoek van Peter).
