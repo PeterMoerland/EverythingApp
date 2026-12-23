@@ -7,6 +7,9 @@ Opbouw van een regel: `- **Onderdeel** — Nieuw/Verbeterd/Opgelost: wat er vera
 
 ## 23-12-2026
 
+- **Artikelen** — Nieuw: knop **+ Zoals geselecteerd** naast + Artikel. Het venster opent met de omschrijving, het merk, de fabrikantcode en de groepen van het geselecteerde artikel al ingevuld; de artikelcode moet je aanpassen voordat OK kan. Met Toepassen blijft alles staan voor het volgende artikel (verzoek van Peter).
+- **Orderbatch** — Verbeterd: de orderbatch houdt nu per stuk bij wat er nodig is. Afronden op hele verpakkingen gebeurt pas bij het aanmaken van de inkooporder, per artikel over alle werkorders samen en voor de leverancier die er dan staat. Elke werkorder krijgt wat hij vroeg; wat over is komt als eigen regel op de voorraadorder (de grijpvoorraad). In de batch staat onder het aantal wat het op de inkooporder wordt (→ 100), en het venster Inkooporders aanmaken laat per artikel zien wat er afgerond wordt. Eerder rondde elke regel in de batch apart af, waardoor de materiaallijst "te veel" meldde (verzoek van Peter).
+- **Bestellingen ▸ Ontvangst** — Verbeterd: de voorraadmutatie bij het aftekenen komt op de werkorder van de bestelregel; eerder altijd op de werkorder van de kop, ook als de regel op een andere werkorder stond.
 - **Producten ▸ Techniek** — Nieuw: het recht Producttechniek (Werknemers ▸ Rechten). Wie het heeft, mag de tab Techniek van een producttype wijzigen; eerder kon dat alleen Directie (verzoek van Peter).
 - **Orderbatch** — Opgelost: na "Wis alle zichtbare regels" met een filter aan stond het filter op Alle, maar bleef de lijst leeg; nu gaat een filter dat niet meer bestaat terug naar Alle en toont de lijst de rest (melding van Peter).
 - **Artikelen ▸ Leveranciers** — Opgelost: overnemen of toevoegen uit een eerdere bestelling zet nu 1 per verpakking met de prijs per stuk. Eerder werd het aantal van die bestelling de verpakking, waardoor de orderbatch bijvoorbeeld 30 naar 36 afrondde (melding van Peter).

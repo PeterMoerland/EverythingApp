@@ -150,6 +150,11 @@
                             <td class="r">
                                 <input class="aantal" inputmode="numeric" value="@regel.Aantal"
                                        @onchange="e => ZetAantal(regel, e)" />
+                                @* vooruitblik: op de inkooporder wordt afgerond op hele verpakkingen (wens Peter 23-12-2026) *@
+                                @if (VeHint(regel) is { } hint)
+                                {
+                                    <div class="batch-ve" title="@hint.Uitleg">→ @hint.Besteld</div>
+                                }
                             </td>
                             <td>
                                 @* miniatuur van het artikel, groter als de muis erop staat (wens Peter 11-12-2026) *@
@@ -333,9 +338,32 @@
                 <ul>
                     <li>Elke bestelling krijgt de standaardwaarden van de leverancier en blijft in de status <b>Aanmaken</b>: je kijkt hem na en zet hem door in Bestellingen.</li>
                     <li>Per regel: het bestelnummer, de prijs per stuk en de korting van deze leverancier; staat er geen prijs, dan de kostprijs als schatting. Elke regel houdt zijn eigen werkorder.</li>
+                    <li>Aantallen worden per artikel afgerond op hele verpakkingen van de leverancier. Elke werkorder krijgt wat hij vroeg; wat over is komt als eigen regel op de voorraadorder.</li>
                     <li>Regels die op een bestelling staan verdwijnen uit de orderbatch, voor iedereen.</li>
                     <li>De indicatie rekent met de kostprijs; of een bestelling onder het minimum orderbedrag blijft, staat er na het aanmaken bij.</li>
                 </ul>
+                @{ var afrondingen = PlanGekozen.SelectMany(g => g.Afrondingen.Select(a => (Groep: g, A: a))).ToList(); }
+                @if (afrondingen.Count > 0)
+                {
+                    <p><b>Afgerond op hele verpakkingen</b> (@afrondingen.Count artikel@(afrondingen.Count == 1 ? "" : "en")):</p>
+                    <table class="kiezer-tabel">
+                        <thead><tr><th>Artikel</th><th style="width:9rem">Leverancier</th><th class="r" style="width:4.5rem">Nodig</th><th class="r" style="width:4.5rem">Per</th><th class="r" style="width:5rem">Besteld</th><th style="width:14rem">Wat over is</th></tr></thead>
+                        <tbody>
+                            @foreach (var (g, a) in afrondingen.Take(40))
+                            {
+                                <tr>
+                                    <td title="@a.Omschrijving">@a.Code <span style="color:#666">@a.Omschrijving</span></td>
+                                    <td>@g.Leverancier</td>
+                                    <td class="r">@a.Nodig</td>
+                                    <td class="r">@a.Ve.ToString("0.##", Nl)</td>
+                                    <td class="r"><b>@a.Besteld</b></td>
+                                    <td>@AfrondTekst(a)</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                    @if (afrondingen.Count > 40) { <p>… en nog @(afrondingen.Count - 40)</p> }
+                }
                 @if (plan.Overslaan.Count > 0)
                 {
                     <p class="melding fout" style="position:static"><b>@plan.Overslaan.Count regel@(plan.Overslaan.Count == 1 ? " gaat" : "s gaan") niet mee</b> en @(plan.Overslaan.Count == 1 ? "blijft" : "blijven") in de batch:</p>
@@ -763,6 +791,33 @@
     /// <summary>Regels waarvan het vinkje uit staat; alles wat hier niet in zit gaat mee.</summary>
     private readonly HashSet<int> _uit = new();
     private OrderBatchBestellen.Plan? _plan;
+
+    /// <summary>Waar het overschot van een afgeronde verpakking heen gaat (venster Inkooporders aanmaken).</summary>
+    private string AfrondTekst(OrderBatchBestellen.Afronding a)
+    {
+        if (!a.NaarVoorraad) return $"{a.Over} erbij op de regel met het grootste aantal (geen voorraadorder voor deze BV)";
+        var naam = a.VoorraadNaam.Length > 0 ? a.VoorraadNaam : Werkorder(a.VoorraadWerkorder);
+        return a.OpRegelId is null ? $"{a.Over} naar voorraadorder {naam}" : $"{a.Over} erbij op voorraadorder {naam}";
+    }
+
+    /// <summary>
+    /// Vooruitblik per regel: wat er van dit artikel bij deze leverancier besteld gaat worden als alle regels in de batch
+    /// samen op één inkooporder komen. Null als er niets afgerond wordt. Een aanwijzing: het echte afronden gebeurt per
+    /// inkooporder (leverancier en BV) over de regels die je meeneemt.
+    /// </summary>
+    private (int Besteld, string Uitleg)? VeHint(OrderBatchRegel regel)
+    {
+        if (regel.LeverancierId is not int lev) return null;
+        var ve = _levs.GetValueOrDefault(regel.ArtikelId)?.FirstOrDefault(l => l.LeverancierId == lev)?.StuksPerVe ?? 1;
+        if (ve <= 1) return null;
+        var samen = _alles.Where(x => x.ArtikelId == regel.ArtikelId && x.LeverancierId == lev).ToList();
+        var nodig = samen.Sum(x => x.Aantal);
+        var besteld = OrderBatchBestellen.OpVerpakking(nodig, ve);
+        if (besteld <= nodig) return null;
+        var per = ve.ToString("0.##", Nl);
+        var deel = samen.Count > 1 ? $"Samen met {samen.Count - 1} andere regel{(samen.Count == 2 ? "" : "s")} is er {nodig} nodig. " : "";
+        return (besteld, $"{deel}Verpakking per {per}: op de inkooporder wordt het {besteld}; {besteld - nodig} gaat naar de voorraad.");
+    }
     /// <summary>Leveranciers (met BV) waarvan het vinkje in het venster uit staat (wens Peter 8-12-2026: bv. alleen Farnell bestellen).</summary>
     private readonly HashSet<(int, int)> _planUit = new();
     private List<OrderBatchBestellen.Groep> PlanGekozen

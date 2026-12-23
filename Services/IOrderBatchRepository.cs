@@ -48,7 +48,17 @@ public interface IOrderBatchRepository
 
     /// <summary>Maakdeel, materiaal en bewerkingen van een artikel (venster Leverancier toevoegen, wens Peter 22-12-2026).</summary>
     Task<BatchArtikelInfo?> ArtikelInfoAsync(int artikelId) => Task.FromResult<BatchArtikelInfo?>(null);
+
+    /// <summary>
+    /// De voorraadorders (VoorraadOrders) waarop ingekocht mag worden, met de BV van hun project; de voorraadorder uit
+    /// General_settings eerst, dan de standaard. Hierop komt bij een inkooporder wat door het afronden op hele
+    /// verpakkingen te veel besteld wordt (OrderBatchBestellen, wens Peter 23-12-2026).
+    /// </summary>
+    Task<List<VoorraadWerkorder>> VoorraadWerkordersAsync() => Task.FromResult(new List<VoorraadWerkorder>());
 }
+
+/// <summary>Een voorraadorder als werkorder: de BV van zijn project (0 = onbekend) en de naam uit VoorraadOrders.</summary>
+public record VoorraadWerkorder(int WerkorderId, int Bv, string Naam);
 
 /// <summary>Wat het venster Leverancier toevoegen over het artikel laat zien.</summary>
 public record BatchArtikelInfo(bool Maakdeel, string Materiaal, string Bewerkingen, double? PlaatdikteMm);
@@ -110,6 +120,24 @@ public class MySqlOrderBatchRepository : IOrderBatchRepository
                 if (!r.IsDBNull(1)) aanvullen.Add((r.GetInt32(0), Convert.ToInt32(r.GetValue(1))));
         foreach (var (id, lev) in aanvullen) await ZetLeverancierAsync(id, lev);
         return aanvullen.Count;
+    }
+
+    public async Task<List<VoorraadWerkorder>> VoorraadWerkordersAsync()
+    {
+        var uit = new List<VoorraadWerkorder>();
+        await using var cn = await OpenAsync();
+        await using var cmd = new MySqlCommand(
+            "SELECT v.`OrderID`, COALESCE(p.`Werkmaatschappij`, 0), COALESCE(v.`Omschrijving`, '') " +
+            "  FROM `VoorraadOrders` v " +
+            "  JOIN `Workorders` w ON w.`Werkbon-id` = v.`OrderID` " +
+            "  LEFT JOIN `Projects` p ON p.`Project-Id` = w.`Project-id` " +
+            " WHERE COALESCE(w.`Deleted`, 0) = 0 AND COALESCE(w.`InkoopToegestaan`, 0) <> 0 " +
+            " ORDER BY v.`OrderID` = COALESCE((SELECT `VoorraadOrder` FROM `General_settings` LIMIT 1), 0) DESC, " +
+            "          COALESCE(v.`Default`, 0) <> 0 DESC, v.`VoorraadOrderID`", cn);
+        await using var r = await cmd.ExecuteReaderAsync();
+        while (await r.ReadAsync())
+            uit.Add(new VoorraadWerkorder(Convert.ToInt32(r.GetValue(0)), Convert.ToInt32(r.GetValue(1)), r.GetString(2)));
+        return uit;
     }
 
     public async Task<BatchArtikelInfo?> ArtikelInfoAsync(int artikelId)
@@ -375,11 +403,9 @@ public class MySqlOrderBatchRepository : IOrderBatchRepository
 
         if (!isSamenstelling)
         {
-            // Afronden op hele verpakkingen doet Access alleen bij het hoofdartikel;
-            // onderdelen van een samenstelling gaan onafgerond de batch in.
-            var (_, per) = await VoorkeursleverancierAsync(cn, artikelId);
-            if (per > 1) aantal = (aantal + per - 1) / per * per;
-
+            // De batch houdt bij wat er echt nodig is, per stuk. Afronden op hele verpakkingen gebeurt pas bij het
+            // maken van de inkooporder, over alle werkorders samen en voor de leverancier die er dan staat
+            // (OrderBatchBestellen; wens Peter 23-12-2026). Tot dan rondde dit hier af, zoals Access.
             await VoegRegelToeAsync(cn, artikelId, aantal, orderId, doorWerknemerId, viaScanner, opmerking);
             return 1;
         }

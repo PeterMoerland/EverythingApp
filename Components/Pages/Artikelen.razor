@@ -89,6 +89,8 @@
                 </div>
                 <div class="btngroep-rand">
                     <button class="klein" @onclick="OpenNieuw" title="Nieuw artikel aanmaken (zoals ArtikelNieuw in Access)">+ Artikel</button>
+                    @* een nieuw artikel naar het voorbeeld van het geselecteerde: omschrijving, merk en groepen staan al ingevuld (wens Peter 23-12-2026) *@
+                    <button class="klein" disabled="@(_artikel is null)" @onclick="OpenZoals" title="@ZoalsTitel">+ Zoals geselecteerd</button>
                 </div>
             </aside>
 
@@ -973,15 +975,23 @@
     <div class="cmdk-overlay midden">
         <div class="fusion-kijker ec-venster verplaatsbaar art-nieuw">
             <div class="sleepkop fusion-kijker-kop">
-                <b>Artikel toevoegen</b>
+                <b>@(_nieuwVanCode.Length > 0 ? $"Artikel toevoegen zoals {_nieuwVanCode}" : "Artikel toevoegen")</b>
                 <span style="flex:1"></span>
                 <button class="klein" @onclick="() => _nieuwOpen = false">✕ Sluiten</button>
             </div>
             <div class="fusion-kijker-inhoud">
+                @if (_nieuwVanCode.Length > 0)
+                {
+                    <p class="uitleg">De gegevens van <b>@_nieuwVanCode</b> staan al ingevuld. Pas de artikelcode aan (die mag maar één keer voorkomen) en wat verder anders is.</p>
+                }
                 <div class="wn-velden een-kolom">
                     <div class="wn-veld">
                         <label>Artikelcode MDE *</label>
-                        <input value="@_nieuwCode" maxlength="100" autofocus @oninput="e => _nieuwCode = (string?)e.Value ?? string.Empty" />
+                        <input id="art-nieuw-code" value="@_nieuwCode" maxlength="100" autofocus @oninput="e => _nieuwCode = (string?)e.Value ?? string.Empty" />
+                        @if (NieuwCodeGelijk)
+                        {
+                            <span class="uitleg fout-tekst">Deze code is van het voorbeeld; geef het nieuwe artikel een eigen code.</span>
+                        }
                     </div>
                     <div class="wn-veld">
                         <label>Omschrijving NL</label>
@@ -1006,6 +1016,14 @@
                                 <button class="klein" @onclick="() => _nieuwGroep = null">✕</button>
                             }
                         </div>
+                        @* de overige groepen van het voorbeeld gaan ook mee; met ✕ haal je er een af *@
+                        @foreach (var g in _nieuwGroepenExtra)
+                        {
+                            <div class="prod-artikel" @key="g.Id">
+                                <span class="stand-chip s-blauw">@g.Volledig</span>
+                                <button class="klein" title="Deze groep niet overnemen" @onclick="() => _nieuwGroepenExtra.Remove(g)">✕</button>
+                            </div>
+                        }
                     </div>
                 </div>
                 @if (_nieuwFout is not null)
@@ -1013,8 +1031,8 @@
                     <p class="uitleg fout-tekst">@_nieuwFout</p>
                 }
                 <div class="btngroup">
-                    <button class="primair" disabled="@(_nieuwBezig || _nieuwCode.Trim().Length == 0)" @onclick="() => MaakNieuw(true)">OK</button>
-                    <button class="klein" disabled="@(_nieuwBezig || _nieuwCode.Trim().Length == 0)" @onclick="() => MaakNieuw(false)"
+                    <button class="primair" disabled="@(_nieuwBezig || _nieuwCode.Trim().Length == 0 || NieuwCodeGelijk)" @onclick="() => MaakNieuw(true)">OK</button>
+                    <button class="klein" disabled="@(_nieuwBezig || _nieuwCode.Trim().Length == 0 || NieuwCodeGelijk)" @onclick="() => MaakNieuw(false)"
                             title="Aanmaken en het formulier open laten voor het volgende artikel">Toepassen</button>
                     <button class="klein" @onclick="() => _nieuwOpen = false">Annuleren</button>
                 </div>
@@ -1162,6 +1180,12 @@
     /// <summary>Na het eerste tekenen kijken of er een Dymo aan deze pc hangt.</summary>
     protected override async Task OnAfterRenderAsync(bool eerste)
     {
+        // "zoals geselecteerd": de cursor in de artikelcode, met de oude code geselecteerd
+        if (_nieuwCodeFocus && _nieuwOpen)
+        {
+            _nieuwCodeFocus = false;
+            try { await JS.InvokeVoidAsync("mdeAb.focusEl", "#art-nieuw-code"); } catch { }
+        }
         if (!eerste) return;
         // Ctrl+V op dit scherm: afbeelding van het klembord als artikelfoto (mdeFoto in App.razor)
         _fotoRef = DotNetObjectReference.Create(this);
@@ -1890,7 +1914,38 @@
         _nieuwCode = ""; _nieuwOms = ""; _nieuwFab = ""; _nieuwMerk = null; _nieuwFout = null;
         // Zoek je binnen een groep, dan is dat waarschijnlijk ook de groep van het nieuwe artikel.
         _nieuwGroep = null;
+        _nieuwVanCode = ""; _nieuwGroepenExtra = new();
         _nieuwOpen = true;
+    }
+
+    /// <summary>De code van het voorbeeld (leeg = gewoon nieuw) en de groepen die naast de eerste ook meegaan.</summary>
+    private string _nieuwVanCode = "";
+    private List<ArtikelGroep> _nieuwGroepenExtra = new();
+    private bool _nieuwCodeFocus;
+
+    private string ZoalsTitel => _artikel is null
+        ? "Kies eerst een artikel in de lijst"
+        : $"Nieuw artikel zoals {_artikel.Code}: omschrijving, merk, fabrikantcode en groepen staan al ingevuld; de artikelcode pas je aan";
+
+    /// <summary>De code is nog die van het voorbeeld: zo kan het artikel niet aangemaakt worden.</summary>
+    private bool NieuwCodeGelijk
+        => _nieuwVanCode.Length > 0 && string.Equals(_nieuwCode.Trim(), _nieuwVanCode, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Nieuw artikel naar het voorbeeld van het geselecteerde (wens Peter 23-12-2026): code, omschrijving, merk,
+    /// fabrikantcode en alle groepen staan ingevuld; de code moet anders voordat OK kan.
+    /// </summary>
+    private async Task OpenZoals()
+    {
+        if (_artikel is not { } bron) return;
+        if (_merken.Count == 0) { try { _merken = await Repo.GetMerkenAsync(); } catch { } }
+        _nieuwCode = bron.Code.Trim(); _nieuwOms = bron.OmschrijvingNl; _nieuwFab = bron.CodeFabrikant; _nieuwMerk = bron.MerkId;
+        _nieuwFout = null;
+        _nieuwVanCode = bron.Code.Trim();
+        _nieuwGroep = _groepen.Count > 0 ? new Groepknoop { Id = _groepen[0].Id, Naam = _groepen[0].Naam, Pad = _groepen[0].Volledig } : null;
+        _nieuwGroepenExtra = _groepen.Skip(1).ToList();
+        _nieuwOpen = true;
+        _nieuwCodeFocus = true;
     }
 
     /// <summary>OK = aanmaken en openen; Toepassen = aanmaken en het formulier leeg laten staan.</summary>
@@ -1900,7 +1955,13 @@
         try
         {
             var id = await Repo.NieuwArtikelAsync(_nieuwCode, _nieuwOms, _nieuwMerk, _nieuwFab, _nieuwGroep?.Id, Ik.WerknemerId);
-            Toon($"Artikel #{id} '{_nieuwCode.Trim()}' aangemaakt.", false);
+            // de overige groepen van het voorbeeld; lukt er een niet, dan staat het artikel er wel
+            var groepMis = 0;
+            foreach (var g in _nieuwGroepenExtra.Where(g => g.Id != _nieuwGroep?.Id))
+            {
+                try { await Repo.ZetGroepAsync(id, g.Id, true); } catch { groepMis++; }
+            }
+            Toon($"Artikel #{id} '{_nieuwCode.Trim()}' aangemaakt." + (groepMis > 0 ? $" {groepMis} groep{(groepMis == 1 ? "" : "en")} niet gelukt: kijk de tab Groepen na." : ""), groepMis > 0);
             if (sluiten)
             {
                 _nieuwOpen = false;
@@ -1910,7 +1971,13 @@
             }
             else
             {
-                _nieuwCode = ""; _nieuwOms = ""; _nieuwFab = "";   // merk en groep blijven staan voor het volgende
+                if (_nieuwVanCode.Length > 0)
+                {
+                    // naar een voorbeeld: alles blijft staan voor het volgende (10-polig, 8-polig, ...); de code moet weer anders
+                    _nieuwVanCode = _nieuwCode.Trim();
+                    _nieuwCodeFocus = true;
+                }
+                else { _nieuwCode = ""; _nieuwOms = ""; _nieuwFab = ""; }   // merk en groep blijven staan voor het volgende
             }
         }
         catch (Exception ex) { _nieuwFout = ex.Message; }

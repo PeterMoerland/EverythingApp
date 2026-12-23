@@ -26,7 +26,7 @@ public record GeleverdMailGegevens(int OrderId, string Leverancier, string Klant
 /// <summary>
 /// Materiaal inboeken (Bestellingen ▸ Ontvangst). Vervangt Orders_incoming_goods + _signoff + MateriaalGeleverd uit
 /// Access. Per geleverde regel: OrderItemsDelivered (pakbon, wanneer, door wie, opmerking) en bij een artikel een
-/// voorraadmutatie "geleverd op werkorder" (VoorraadMutaties, event 4, status 1, werkorder van de bestelling, zoals
+/// voorraadmutatie "geleverd op werkorder" (VoorraadMutaties, event 4, status 1, werkorder van de regel en anders die van de bestelling, zoals
 /// Access). Is alles binnen, dan zoals OrderComplete: status Gereed (6), AllesIsGeleverd, Delivered date/by en een regel
 /// in Log_Orderchanges. Toeslag- en correctieregels hoeven niet geleverd te worden (Access telde ze wel mee).
 /// Weggelaten (besluit gebruiker 16-10-2026): projectkrat scannen (nooit gebruikt) en voorraadorders verdelen.
@@ -254,15 +254,18 @@ public class MySqlOntvangstRepository : IOntvangstRepository
 
         foreach (var (regelId, aantal) in mee)
         {
-            int? artikel;
+            // de regel: zijn artikel en zijn eigen werkorder (een regel kan op een andere werkorder staan dan de kop,
+            // bijvoorbeeld het overschot van een verpakking op de voorraadorder; dan hoort de mutatie daar)
+            int? artikel, regelWerkorder;
             await using (var cmd = new MySqlCommand(
-                "SELECT `MDE_ID` FROM `Orderitems` WHERE `Orderitem-id` = @r AND `Order-id` = @o", cn, tx))
+                "SELECT `MDE_ID`, `Workorder-ID` FROM `Orderitems` WHERE `Orderitem-id` = @r AND `Order-id` = @o", cn, tx))
             {
                 cmd.Parameters.AddWithValue("@r", regelId);
                 cmd.Parameters.AddWithValue("@o", orderId);
-                var w = await cmd.ExecuteScalarAsync();
-                if (w is null) throw new InvalidOperationException("Regel hoort niet bij deze bestelling.");
-                artikel = w is DBNull || Convert.ToInt64(w) == 0 ? null : Convert.ToInt32(w);
+                await using var rr = await cmd.ExecuteReaderAsync();
+                if (!await rr.ReadAsync()) throw new InvalidOperationException("Regel hoort niet bij deze bestelling.");
+                artikel = rr.IsDBNull(0) || Convert.ToInt64(rr.GetValue(0)) == 0 ? null : Convert.ToInt32(rr.GetValue(0));
+                regelWerkorder = rr.IsDBNull(1) || Convert.ToInt64(rr.GetValue(1)) == 0 ? null : Convert.ToInt32(rr.GetValue(1));
             }
             await using (var cmd = new MySqlCommand(
                 "INSERT INTO `OrderItemsDelivered` (`OrderItem-id`, `Order-id`, `Quantity delivered`, `Pakbonnummer`, " +
@@ -287,7 +290,7 @@ public class MySqlOntvangstRepository : IOntvangstRepository
                 cmd.Parameters.AddWithValue("@a", a);
                 cmd.Parameters.AddWithValue("@n", aantal);
                 cmd.Parameters.AddWithValue("@d", door);
-                cmd.Parameters.AddWithValue("@w", (object?)werkorder ?? DBNull.Value);
+                cmd.Parameters.AddWithValue("@w", (object?)(regelWerkorder ?? werkorder) ?? DBNull.Value);
                 await cmd.ExecuteNonQueryAsync();
             }
         }

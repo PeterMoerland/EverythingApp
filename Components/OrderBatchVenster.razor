@@ -7,7 +7,7 @@
 
 @* ============================================================================
    Artikelen ▸ 🛒 In orderbatch (verzoek collega Stein, 11-11-2026; zat ook in Access): het artikel in de orderbatch
-   zetten zonder de scanner. Zelfde regels als Scannen: aantal rondt af op hele verpakkingen van de voorkeursleverancier,
+   zetten zonder de scanner. Zelfde regels als Scannen: het aantal is wat je nodig hebt (afronden op hele verpakkingen gebeurt op de inkooporder, sinds 23-12-2026),
    een samenstelling gaat in onderdelen de batch in, en standaard op de standaard-voorraadorder.
    ============================================================================ *@
 
@@ -51,7 +51,7 @@
                                 <button class="klein" @onclick="Meer">＋</button>
                                 @if (_artikel.PerVerpakking > 1 && _aantal % _artikel.PerVerpakking != 0)
                                 {
-                                    <span class="uitleg">wordt @(((_aantal + _artikel.PerVerpakking - 1) / _artikel.PerVerpakking) * _artikel.PerVerpakking)</span>
+                                    <span class="uitleg" title="De orderbatch houdt het aantal dat je nodig hebt. Op de inkooporder wordt afgerond op hele verpakkingen; wat over is gaat naar de voorraad.">op de inkooporder afgerond op @_artikel.PerVerpakking</span>
                                 }
                             </div>
                         </div>

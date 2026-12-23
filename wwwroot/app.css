@@ -7033,3 +7033,6 @@ html[data-thema="donker"] .uo-tabel tr.uo-totaal td { border-color: var(--dt3); 
     .uo-tabel tbody { break-inside: auto; }
     .uo-tabel tr { break-inside: avoid; }
 }
+
+/* orderbatch: vooruitblik op het aantal na afronden op de verpakking */
+.batch-ve { font-size: .78rem; color: #8a5a00; text-align: right; white-space: nowrap; cursor: help; }
