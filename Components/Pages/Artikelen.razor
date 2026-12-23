@@ -10,6 +10,7 @@
 @inject ILokatieRepository Lokaties
 @inject ArtikelFotoService Fotos
 @inject ISamenstellingRepository Samenstellingen
+@inject IKabelRepository Kabels
 @implements IAsyncDisposable
 
 <div class="page">
@@ -594,6 +595,24 @@
                                     </div>
                                 </ZijBlok>
 
+                                @* de kabel(s) uit de kabelconfigurator die naar dit artikel verwijzen (wens Peter 23-12-2026) *@
+                                @if (_kabels.Count > 0)
+                                {
+                                    <ZijBlok Titel="Kabelconfigurator" Aantal="_kabels.Count">
+                                        @foreach (var k in _kabels)
+                                        {
+                                            <div class="zij-regel" @key="k.Id">
+                                                <span class="zij-naam" title="@k.Naam">🔌 @(k.Naam.Length > 0 ? k.Naam : $"Kabel {k.Id}")</span>
+                                                <span class="zij-extra">
+                                                    @if (k.GewijzigdOp is DateTime op) { <span>gewijzigd @op.ToString("d-M-yyyy") · </span> }
+                                                    <button class="bestandnaam" title="De tekening van deze kabel hier bekijken" @onclick="() => ToonKabel(k)">Bekijken</button>
+                                                    · <a href="@($"tools/kabelconfigurator?kabel={k.Id}")" target="_blank" rel="noopener" title="Deze kabel openen in de kabelconfigurator, in een nieuw tabblad">Openen ↗</a>
+                                                </span>
+                                            </div>
+                                        }
+                                    </ZijBlok>
+                                }
+
                                 <ZijBlok Titel="Groepen" Aantal="_groepen.Count"
                                          Leeg="@(_groepen.Count == 0 && !MagBewerken)"
                                          LeegTekst="Nog in geen enkele groep.">
@@ -969,6 +988,23 @@
 @* ===== boom met artikelgroepen =====
    Dezelfde popup voor twee dingen: de zoeklijst filteren, en het artikel dat
    je bekijkt in een groep zetten. *@
+@* ---------- kabel uit de kabelconfigurator bekijken (blokje Kabelconfigurator in Info) ---------- *@
+@if (_kabelToon is { } kt)
+{
+    <div class="cmdk-overlay midden">
+        <div class="factuurvenster" style="width:min(78rem,96vw)" role="dialog" aria-label="Kabel">
+            <header class="bijlagekop">
+                <h2>🔌 @(kt.Naam.Trim().Length > 0 ? kt.Naam.Trim() : $"Kabel {kt.Id}")</h2>
+                <a class="klein" href="@($"tools/kabelconfigurator?kabel={kt.Id}")" target="_blank" rel="noopener" title="Openen in de kabelconfigurator, in een nieuw tabblad">Openen in de configurator ↗</a>
+                <button class="klein" @onclick="() => _kabelToon = null">✕</button>
+            </header>
+            <div class="factuurvenster-inhoud">
+                <div class="kabel-tekening">@((MarkupString)KabelTekening.Maak(kt, Ik.Naam is { Length: > 0 } kn ? kn : "MDE", logo: "logo-mde.png"))</div>
+            </div>
+        </div>
+    </div>
+}
+
 @* ---------- nieuw artikel (popup, naar het voorbeeld van ArtikelNieuw in Access) ---------- *@
 @if (_nieuwOpen)
 {
@@ -1122,6 +1158,19 @@
     private int? _artikelId;
     private Artikel? _artikel;
     private List<ArtikelGroep> _groepen = new();
+    /// <summary>De kabels uit de kabelconfigurator die naar dit artikel verwijzen, en de kabel die in de popup staat.</summary>
+    private List<KabelOverzicht> _kabels = new();
+    private KabelSpec? _kabelToon;
+
+    private async Task ToonKabel(KabelOverzicht k)
+    {
+        try
+        {
+            _kabelToon = await Kabels.GetAsync(k.Id);
+            if (_kabelToon is null) Toon("Deze kabel is niet (meer) te lezen.", true);
+        }
+        catch (Exception ex) { Toon("Kabel ophalen mislukt: " + ex.GetBaseException().Message, true); }
+    }
     private List<(string Alias, string Bron)> _aliassen = new();
     private List<Bestand> _documenten = new();
     private List<Samenstellingregel> _stuklijst = new();
@@ -1325,6 +1374,8 @@
         try { _gewist = await Repo.GewistAsync(a.Id); } catch { _gewist = null; }
 
         try { _groepen = await Repo.GetGroepenAsync(a.Id); } catch { _groepen = new(); }
+        try { _kabels = await Kabels.VoorArtikelAsync(a.Id); } catch { _kabels = new(); }
+        _kabelToon = null;
         try { _aliassen = await Repo.GetAliassenAsync(a.Id); } catch { _aliassen = new(); }
         try { _stuklijst = await Repo.GetSamenstellingAsync(a.Id); } catch { _stuklijst = new(); }
         await LaadLeveranciers(a.Id);
@@ -1346,6 +1397,7 @@
         _artikel = null;
         _artikelId = null;
         _groepen = new();
+        _kabels = new(); _kabelToon = null;
         _aliassen = new();
         _stuklijst = new();
         _documenten = new();

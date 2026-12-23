@@ -432,7 +432,21 @@
         catch (Exception ex) { Toon("Opgeslagen kabels ophalen mislukt: " + ex.Message, true); }
         try { _connectoren = await Repo.ConnectorenAsync(); }
         catch { _connectoren = new(); }        // zonder lijst werkt het scherm met vrije tekst
+
+        // ?kabel=12: meteen die kabel openen (link vanuit Artikelen ▸ Info, blokje Kabelconfigurator)
+        if (_tabel && KabelVraag is int vraag && vraag > 0)
+        {
+            try
+            {
+                if (await Repo.GetAsync(vraag) is { } k) K = k;
+                else Toon($"Kabel {vraag} is niet (meer) te lezen.", true);
+            }
+            catch (Exception ex) { Toon("Kabel ophalen mislukt: " + ex.Message, true); }
+        }
     }
+
+    /// <summary>De kabel uit het adres (tools/kabelconfigurator?kabel=12).</summary>
+    [SupplyParameterFromQuery(Name = "kabel")] public int? KabelVraag { get; set; }
 
     /// <summary>Het type uit de lijst dat bij dit kabeleind hoort (zelfde housing), of 0 = zelf ingevuld.</summary>
     private int GekozenType(KabelEind e) => _connectoren.FirstOrDefault(c => c.PastOp(e))?.Id ?? 0;

@@ -17,6 +17,9 @@ public interface IKabelRepository
     Task<bool> TabelAanwezigAsync();
     Task<List<KabelOverzicht>> LijstAsync();
     Task<KabelSpec?> GetAsync(int id);
+    /// <summary>De kabels uit de configurator die naar dit artikel verwijzen (kolom ArtikelID); leeg zonder tabel
+    /// (blokje Kabelconfigurator in Artikelen ▸ Info, wens Peter 23-12-2026).</summary>
+    Task<List<KabelOverzicht>> VoorArtikelAsync(int artikelId) => Task.FromResult(new List<KabelOverzicht>());
     /// <summary>Nieuw (Id 0) of wijzigen; geeft het Id.</summary>
     Task<int> BewaarAsync(KabelSpec k, int? door, string doorNaam);
     Task VerwijderAsync(int id);
@@ -64,6 +67,21 @@ public class MySqlKabelRepository : IKabelRepository
         await using var cmd = new MySqlCommand(
             "SELECT `KabelID`, COALESCE(`Naam`, ''), COALESCE(`LeveranciersNummer`, ''), COALESCE(`GewijzigdOp`, `GemaaktOp`) " +
             "  FROM `Kabelconfiguraties` ORDER BY `Naam`, `KabelID`", cn);
+        await using var r = await cmd.ExecuteReaderAsync();
+        while (await r.ReadAsync())
+            lijst.Add(new KabelOverzicht(r.GetInt32(0), r.GetString(1), r.GetString(2), r.IsDBNull(3) ? null : r.GetDateTime(3)));
+        return lijst;
+    }
+
+    public async Task<List<KabelOverzicht>> VoorArtikelAsync(int artikelId)
+    {
+        var lijst = new List<KabelOverzicht>();
+        if (artikelId <= 0 || !await TabelAanwezigAsync()) return lijst;
+        await using var cn = await OpenAsync();
+        await using var cmd = new MySqlCommand(
+            "SELECT `KabelID`, COALESCE(`Naam`, ''), COALESCE(`LeveranciersNummer`, ''), COALESCE(`GewijzigdOp`, `GemaaktOp`) " +
+            "  FROM `Kabelconfiguraties` WHERE `ArtikelID` = @a ORDER BY `Naam`, `KabelID`", cn);
+        cmd.Parameters.AddWithValue("@a", artikelId);
         await using var r = await cmd.ExecuteReaderAsync();
         while (await r.ReadAsync())
             lijst.Add(new KabelOverzicht(r.GetInt32(0), r.GetString(1), r.GetString(2), r.IsDBNull(3) ? null : r.GetDateTime(3)));
