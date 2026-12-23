@@ -6,6 +6,7 @@ app staat hij meestal dezelfde of de volgende werkdag. Ideeën of fouten? Gebrui
 Opbouw van een regel: `- **Onderdeel** — Nieuw/Verbeterd/Opgelost: wat er veranderd is (verzoek van …)`.
 
 ## 23-12-2026
+- **Artikelen** — Nieuw: hoort een artikel bij een product (Producten), dan staat dat in het blokje Producten rechts in Info, met het aantal exemplaren; Bekijken toont de serienummers in een venster, Openen ↗ gaat naar Producten in een nieuw tabblad (verzoek van Peter).
 
 - **Producten ▸ Techniek** — Opgelost: de knop "Controllertypen en firmware beheren" staat nu altijd naast + Positie, ook als er nog geen posities zijn. Eerder stond hij er alleen bij bepaalde technieken (melding van Peter).
 - **Verbeterverzoeken** — Nieuw: bij elk verzoek staat bij welke app het hoort (Everything App, Inventor Add-in, Fusion Add-in), met een filter App in het overzicht. Bij + Nieuw verzoek kies je de app; Directie kan hem per verzoek wijzigen. Alle bestaande verzoeken staan op Everything App, behalve wat uit Inventor kwam (verzoek van Peter).

@@ -11,6 +11,8 @@ public interface IProductRepository
 
     /// <summary>Producttypen, eventueel gefilterd op zoektekst en producttype.</summary>
     Task<List<ProductNaam>> ZoekProductnamenAsync(string? zoek, int? productTypeId);
+    /// <summary>De producttypen die naar dit artikel verwijzen, met het aantal exemplaren (blokje Producten in Artikelen).</summary>
+    Task<List<ProductBijArtikel>> VoorArtikelAsync(int artikelId) => Task.FromResult(new List<ProductBijArtikel>());
 
     // --- het producttype zelf (ProductNames) ---
     Task<int> NieuwProductnaamAsync(string naam, string omschrijving, int? productTypeId);
@@ -439,6 +441,27 @@ public class MySqlProductRepository : IProductRepository
                     .ToHashSet(StringComparer.OrdinalIgnoreCase),
             });
         }
+        return lijst;
+    }
+
+    public async Task<List<ProductBijArtikel>> VoorArtikelAsync(int artikelId)
+    {
+        var lijst = new List<ProductBijArtikel>();
+        await using var cn = await OpenAsync();
+        if (!await HeeftExtraAsync(cn)) return lijst;          // zonder de zijtabel is er geen koppeling met een artikel
+        var kolommen = await KolommenAsync();
+        var nietGewist = kolommen.Contains("isDeleted") ? " AND (p.`isDeleted` = 0 OR p.`isDeleted` IS NULL)" : "";
+        await using var cmd = new MySqlCommand(
+            "SELECT n.`ProductNameID`, COALESCE(n.`ProductName`, ''), COALESCE(n.`Omschrijving`, ''), COALESCE(g.`Naam`, ''), " +
+            $"       (SELECT COUNT(*) FROM `Producten` p WHERE p.`ProductNameID` = n.`ProductNameID`{nietGewist}) " +
+            "  FROM `ProductNameExtra` x " +
+            "  JOIN `ProductNames` n ON n.`ProductNameID` = x.`ProductNameID` " +
+            "  LEFT JOIN `ProductGroepen` g ON g.`GroepID` = x.`GroepID` " +
+            " WHERE x.`ArtikelID` = @a ORDER BY n.`ProductName`", cn);
+        cmd.Parameters.AddWithValue("@a", artikelId);
+        await using var r = await cmd.ExecuteReaderAsync();
+        while (await r.ReadAsync())
+            lijst.Add(new ProductBijArtikel(r.GetInt32(0), r.GetString(1), r.GetString(2), r.GetString(3), Convert.ToInt32(r.GetValue(4))));
         return lijst;
     }
 

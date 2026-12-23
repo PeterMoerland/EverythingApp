@@ -17,6 +17,12 @@ public record ProductNaam(int Id, string Naam, string Omschrijving, string TypeC
     public bool ToonStap(string stap) => !VerborgenStappen.Contains(stap);
 }
 
+/// <summary>Een producttype dat naar een artikel verwijst (ProductNameExtra.ArtikelID), voor het blokje Producten in Artikelen.</summary>
+public record ProductBijArtikel(int Id, string Naam, string Omschrijving, string Groep, int Exemplaren)
+{
+    public string Volledig => string.IsNullOrWhiteSpace(Omschrijving) ? Naam : $"{Naam} · {Omschrijving}";
+}
+
 /// <summary>Eén exemplaar uit Producten, zoals het in de serienummerlijst staat.</summary>
 public record ProductRegel(int Id, string Serienummer, string Klant, string StatusKort,
                            string Opmerking, bool Gewist, int? StatusId = null, string Project = "", int? WerkorderId = null);

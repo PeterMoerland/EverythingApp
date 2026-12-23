@@ -11,6 +11,7 @@
 @inject ArtikelFotoService Fotos
 @inject ISamenstellingRepository Samenstellingen
 @inject IKabelRepository Kabels
+@inject IProductRepository Producten
 @implements IAsyncDisposable
 
 <div class="page">
@@ -613,6 +614,25 @@
                                     </ZijBlok>
                                 }
 
+                                @* de producttypen (Producten) die naar dit artikel verwijzen (wens Peter 23-12-2026) *@
+                                @if (_producten.Count > 0)
+                                {
+                                    <ZijBlok Titel="Producten" Aantal="_producten.Count">
+                                        @foreach (var p in _producten)
+                                        {
+                                            <div class="zij-regel" @key="p.Id">
+                                                <span class="zij-naam" title="@p.Volledig">📦 @p.Volledig</span>
+                                                <span class="zij-extra">
+                                                    @if (p.Groep.Length > 0) { <span>@p.Groep · </span> }
+                                                    <span>@p.Exemplaren @(p.Exemplaren == 1 ? "exemplaar" : "exemplaren") · </span>
+                                                    <button class="bestandnaam" title="De exemplaren (serienummers) van dit product hier bekijken" @onclick="() => ToonProduct(p)">Bekijken</button>
+                                                    · <a href="@($"producten?naam={p.Id}")" target="_blank" rel="noopener" title="Dit product openen in Producten, in een nieuw tabblad">Openen ↗</a>
+                                                </span>
+                                            </div>
+                                        }
+                                    </ZijBlok>
+                                }
+
                                 <ZijBlok Titel="Groepen" Aantal="_groepen.Count"
                                          Leeg="@(_groepen.Count == 0 && !MagBewerken)"
                                          LeegTekst="Nog in geen enkele groep.">
@@ -1005,6 +1025,45 @@
     </div>
 }
 
+@* ---------- exemplaren van een product bekijken (blokje Producten in Info) ---------- *@
+@if (_productToon is { } pt)
+{
+    <div class="cmdk-overlay midden">
+        <div class="factuurvenster" style="width:min(60rem,96vw)" role="dialog" aria-label="Product">
+            <header class="bijlagekop">
+                <h2>📦 @pt.Volledig</h2>
+                <a class="klein" href="@($"producten?naam={pt.Id}")" target="_blank" rel="noopener" title="Openen in Producten, in een nieuw tabblad">Openen in Producten ↗</a>
+                <button class="klein" @onclick="() => _productToon = null">✕</button>
+            </header>
+            <div class="factuurvenster-inhoud">
+                @if (_productRegels.Count == 0)
+                {
+                    <p class="hint">Van dit product zijn nog geen exemplaren.</p>
+                }
+                else
+                {
+                    <table class="kiezer-tabel">
+                        <thead><tr><th>Serienummer</th><th>Status</th><th>Klant</th><th>Project</th><th>Opmerking</th><th></th></tr></thead>
+                        <tbody>
+                            @foreach (var e in _productRegels)
+                            {
+                                <tr @key="e.Id">
+                                    <td>@e.Serienummer</td>
+                                    <td>@e.StatusKort</td>
+                                    <td>@e.Klant</td>
+                                    <td>@e.Project</td>
+                                    <td>@e.Opmerking</td>
+                                    <td><a href="@($"producten?naam={pt.Id}&product={e.Id}")" target="_blank" rel="noopener" title="Dit exemplaar openen in Producten, in een nieuw tabblad">Openen ↗</a></td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                }
+            </div>
+        </div>
+    </div>
+}
+
 @* ---------- nieuw artikel (popup, naar het voorbeeld van ArtikelNieuw in Access) ---------- *@
 @if (_nieuwOpen)
 {
@@ -1161,6 +1220,21 @@
     /// <summary>De kabels uit de kabelconfigurator die naar dit artikel verwijzen, en de kabel die in de popup staat.</summary>
     private List<KabelOverzicht> _kabels = new();
     private KabelSpec? _kabelToon;
+
+    // blokje Producten: de producttypen die naar dit artikel verwijzen, en de exemplaren van het type dat bekeken wordt
+    private List<ProductBijArtikel> _producten = new();
+    private ProductBijArtikel? _productToon;
+    private List<ProductRegel> _productRegels = new();
+
+    private async Task ToonProduct(ProductBijArtikel p)
+    {
+        try
+        {
+            _productRegels = await Producten.GetProductenAsync(p.Id, false);
+            _productToon = p;
+        }
+        catch (Exception ex) { Toon("De exemplaren zijn niet te lezen: " + ex.Message, true); }
+    }
 
     private async Task ToonKabel(KabelOverzicht k)
     {
@@ -1376,6 +1450,8 @@
         try { _groepen = await Repo.GetGroepenAsync(a.Id); } catch { _groepen = new(); }
         try { _kabels = await Kabels.VoorArtikelAsync(a.Id); } catch { _kabels = new(); }
         _kabelToon = null;
+        try { _producten = await Producten.VoorArtikelAsync(a.Id); } catch { _producten = new(); }
+        _productToon = null;
         try { _aliassen = await Repo.GetAliassenAsync(a.Id); } catch { _aliassen = new(); }
         try { _stuklijst = await Repo.GetSamenstellingAsync(a.Id); } catch { _stuklijst = new(); }
         await LaadLeveranciers(a.Id);
@@ -1398,6 +1474,7 @@
         _artikelId = null;
         _groepen = new();
         _kabels = new(); _kabelToon = null;
+        _producten = new(); _productToon = null;
         _aliassen = new();
         _stuklijst = new();
         _documenten = new();
