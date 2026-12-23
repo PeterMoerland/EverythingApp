@@ -16,6 +16,8 @@ public class Verbeterverzoek
     public string Status { get; set; } = VerzoekStatus.Nieuw;
     /// <summary>1 = hoog, 2 = gemiddeld, 3 = laag, null = geen (wens gebruiker 24-11-2026; Verbeterverzoeken_Prioriteit_MariaDB.sql).</summary>
     public int? Prioriteit { get; set; }
+    /// <summary>Bij welke app het verzoek hoort (kolom App, Verbeterverzoeken_App_MariaDB.sql; wens Peter 23-12-2026). Nooit leeg: zie <see cref="VerzoekApp.Van"/>.</summary>
+    public string App { get; set; } = VerzoekApp.Everything;
     public string Reactie { get; set; } = "";
     public DateTime? GewijzigdOp { get; set; }
     public string GewijzigdDoor { get; set; } = "";
@@ -37,6 +39,29 @@ public class VerzoekBericht
     public string Tekst { get; set; } = "";
     /// <summary>Meegestuurde plaatjes: FileStore-id's (StoreType 343, MasterID = dit bericht).</summary>
     public List<int> Plaatjes { get; set; } = new();
+}
+
+/// <summary>
+/// De apps waar een verbeterverzoek bij kan horen (kolom Verbeterverzoeken.App, vrije tekst tot 40 tekens). Een add-in
+/// die een verzoek indient, zet hier zijn eigen naam in; een naam die hier niet staat komt vanzelf in het filter.
+/// </summary>
+public static class VerzoekApp
+{
+    public const string Everything = "Everything App", Inventor = "Inventor Add-in", Fusion = "Fusion Add-in";
+    public static readonly string[] Bekend = { Everything, Inventor, Fusion };
+
+    /// <summary>
+    /// De app van een verzoek: wat er in de kolom staat; is die leeg (of bestaat hij nog niet), dan de Inventor add-in
+    /// als de pagina met "Inventor " begint (zo vult de knop Idee hem), anders de MDE-app.
+    /// </summary>
+    public static string Van(string? app, string pagina)
+        => !string.IsNullOrWhiteSpace(app) ? app.Trim()
+         : pagina.StartsWith("Inventor ", StringComparison.OrdinalIgnoreCase) ? Inventor : Everything;
+
+    public static string Kleur(string app) => app switch
+    {
+        Everything => "s-blauw", Inventor => "s-oranje", Fusion => "s-paars", _ => "s-grijs",
+    };
 }
 
 public static class VerzoekStatus
@@ -79,11 +104,13 @@ public interface IVerbeterRepository
     Task<bool> TabelAanwezigAsync();
     /// <summary>Bestaat de kolom Prioriteit (Verbeterverzoeken_Prioriteit_MariaDB.sql)? Zonder: geen prioriteit op de pagina.</summary>
     Task<bool> PrioriteitMogelijkAsync();
+    /// <summary>Bestaat de kolom App (Verbeterverzoeken_App_MariaDB.sql)? Zonder: de app is niet te kiezen of te wijzigen.</summary>
+    Task<bool> AppMogelijkAsync();
     /// <summary>Alle verzoeken, nieuwste eerst.</summary>
     Task<List<Verbeterverzoek>> LijstAsync();
     Task<int> AantalNieuwAsync();
     /// <summary>Een nieuw verzoek; de prioriteit (1-3) gaat mee als de kolom er is.</summary>
-    Task<int> IndienenAsync(string tekst, string pagina, int? door, string werkplek, int? prioriteit = null);
+    Task<int> IndienenAsync(string tekst, string pagina, int? door, string werkplek, int? prioriteit = null, string? app = null);
     /// <summary>Tekst, status en reactie bijwerken (Directie).</summary>
     Task BewaarAsync(Verbeterverzoek v, int? door);
     /// <summary>
@@ -108,9 +135,10 @@ public class GeenVerbeterRepository : IVerbeterRepository
     public bool Beschikbaar => false;
     public Task<bool> TabelAanwezigAsync() => Task.FromResult(false);
     public Task<bool> PrioriteitMogelijkAsync() => Task.FromResult(false);
+    public Task<bool> AppMogelijkAsync() => Task.FromResult(false);
     public Task<List<Verbeterverzoek>> LijstAsync() => Task.FromResult(new List<Verbeterverzoek>());
     public Task<int> AantalNieuwAsync() => Task.FromResult(0);
-    public Task<int> IndienenAsync(string tekst, string pagina, int? door, string werkplek, int? prioriteit = null) => throw new InvalidOperationException("Er is geen database.");
+    public Task<int> IndienenAsync(string tekst, string pagina, int? door, string werkplek, int? prioriteit = null, string? app = null) => throw new InvalidOperationException("Er is geen database.");
     public Task BewaarAsync(Verbeterverzoek v, int? door) => throw new InvalidOperationException("Er is geen database.");
     public Task<bool> TrekInAsync(int verzoekId, int door) => Task.FromResult(false);
     public Task<bool> GesprekMogelijkAsync() => Task.FromResult(false);
@@ -127,14 +155,16 @@ public class GeheugenVerbeterRepository : IVerbeterRepository
     public bool Beschikbaar => true;
     public Task<bool> TabelAanwezigAsync() => Task.FromResult(true);
     public Task<bool> PrioriteitMogelijkAsync() => Task.FromResult(true);
+    public Task<bool> AppMogelijkAsync() => Task.FromResult(true);
     public Task<List<Verbeterverzoek>> LijstAsync() => Task.FromResult(_items.Values.OrderByDescending(v => v.IngediendOp).ToList());
     public Task<int> AantalNieuwAsync() => Task.FromResult(_items.Values.Count(v => v.Status == VerzoekStatus.Nieuw));
 
-    public Task<int> IndienenAsync(string tekst, string pagina, int? door, string werkplek, int? prioriteit = null)
+    public Task<int> IndienenAsync(string tekst, string pagina, int? door, string werkplek, int? prioriteit = null, string? app = null)
     {
         var v = new Verbeterverzoek
         {
             Id = Interlocked.Increment(ref _volgende), Tekst = tekst, Pagina = pagina, IngediendOp = DateTime.Now,
+            App = VerzoekApp.Van(app, pagina),
             Prioriteit = prioriteit is >= 1 and <= 3 ? prioriteit : null,
             IngediendDoorId = door, IngediendDoor = door is null ? "" : $"werknemer {door}", Werkplek = werkplek,
         };
@@ -224,15 +254,32 @@ public class MySqlVerbeterRepository : IVerbeterRepository
         return _prio;
     }
 
+    private bool _app;
+
+    public async Task<bool> AppMogelijkAsync()
+    {
+        if (_app) return true;
+        try
+        {
+            await using var cn = await OpenAsync();
+            await using var cmd = new MySqlCommand(
+                "SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'Verbeterverzoeken' AND COLUMN_NAME = 'App'", cn);
+            _app = Convert.ToInt32(await cmd.ExecuteScalarAsync()) > 0;
+        }
+        catch { }
+        return _app;
+    }
+
     public async Task<List<Verbeterverzoek>> LijstAsync()
     {
         var metPrio = await PrioriteitMogelijkAsync();
+        var metApp = await AppMogelijkAsync();
         await using var cn = await OpenAsync();
         await using var cmd = new MySqlCommand(
             "SELECT v.`VerzoekID`, v.`Tekst`, COALESCE(v.`Pagina`, ''), v.`IngediendOp`, v.`IngediendDoor`, COALESCE(i.`NaamVoluit`, ''), " +
             "       COALESCE(v.`Werkplek`, ''), v.`Status`, COALESCE(v.`Reactie`, ''), v.`GewijzigdOp`, COALESCE(g.`NaamVoluit`, ''), " +
             $"      (SELECT GROUP_CONCAT(f.`FileStoreID` ORDER BY f.`FileStoreID`) FROM `FileStore` f " +
-            $"        WHERE f.`StoreType` = {VerzoekStatus.StoreTypeSchermafdruk} AND f.`MasterID` = v.`VerzoekID`), v.`GewijzigdDoor`, " + (metPrio ? "v.`Prioriteit` " : "NULL ") +
+            $"        WHERE f.`StoreType` = {VerzoekStatus.StoreTypeSchermafdruk} AND f.`MasterID` = v.`VerzoekID`), v.`GewijzigdDoor`, " + (metPrio ? "v.`Prioriteit`, " : "NULL, ") + (metApp ? "v.`App` " : "NULL ") +
             "  FROM `Verbeterverzoeken` v " +
             "  LEFT JOIN `Werknemers` i ON i.`Werknemer-id` = v.`IngediendDoor` " +
             "  LEFT JOIN `Werknemers` g ON g.`Werknemer-id` = v.`GewijzigdDoor` " +
@@ -250,6 +297,7 @@ public class MySqlVerbeterRepository : IVerbeterRepository
                     .Select(s => int.TryParse(s, out var id) ? id : 0).Where(id => id > 0).ToList(),
                 GewijzigdDoorId = r.IsDBNull(12) ? null : r.GetInt32(12),
                 Prioriteit = r.IsDBNull(13) ? null : Convert.ToInt32(r.GetValue(13)) is >= 1 and <= 3 and var pr ? pr : null,
+                App = VerzoekApp.Van(r.IsDBNull(14) ? null : r.GetString(14), r.GetString(2)),
             });
         return lijst;
     }
@@ -261,14 +309,16 @@ public class MySqlVerbeterRepository : IVerbeterRepository
         return Convert.ToInt32(await cmd.ExecuteScalarAsync());
     }
 
-    public async Task<int> IndienenAsync(string tekst, string pagina, int? door, string werkplek, int? prioriteit = null)
+    public async Task<int> IndienenAsync(string tekst, string pagina, int? door, string werkplek, int? prioriteit = null, string? app = null)
     {
         var metPrio = prioriteit is >= 1 and <= 3 && await PrioriteitMogelijkAsync();
+        var metApp = await AppMogelijkAsync();
         await using var cn = await OpenAsync();
         await using var cmd = new MySqlCommand(
-            "INSERT INTO `Verbeterverzoeken` (`Tekst`, `Pagina`, `IngediendOp`, `IngediendDoor`, `Werkplek`, `Status`" + (metPrio ? ", `Prioriteit`" : "") + ") " +
-            "VALUES (@tekst, @pagina, NOW(), @door, @werkplek, 'nieuw'" + (metPrio ? ", @prio" : "") + "); SELECT LAST_INSERT_ID();", cn);
+            "INSERT INTO `Verbeterverzoeken` (`Tekst`, `Pagina`, `IngediendOp`, `IngediendDoor`, `Werkplek`, `Status`" + (metPrio ? ", `Prioriteit`" : "") + (metApp ? ", `App`" : "") + ") " +
+            "VALUES (@tekst, @pagina, NOW(), @door, @werkplek, 'nieuw'" + (metPrio ? ", @prio" : "") + (metApp ? ", @app" : "") + "); SELECT LAST_INSERT_ID();", cn);
         if (metPrio) cmd.Parameters.AddWithValue("@prio", prioriteit);
+        if (metApp) cmd.Parameters.AddWithValue("@app", Kort(string.IsNullOrWhiteSpace(app) ? VerzoekApp.Everything : app.Trim(), 40));
         cmd.Parameters.AddWithValue("@tekst", Kort(tekst, 2000));
         cmd.Parameters.AddWithValue("@pagina", Kort(pagina, 300));
         cmd.Parameters.AddWithValue("@door", (object?)door ?? DBNull.Value);
@@ -279,13 +329,15 @@ public class MySqlVerbeterRepository : IVerbeterRepository
     public async Task BewaarAsync(Verbeterverzoek v, int? door)
     {
         var metPrio = await PrioriteitMogelijkAsync();
+        var metApp = await AppMogelijkAsync();
         await using var cn = await OpenAsync();
         await using var cmd = new MySqlCommand(
-            "UPDATE `Verbeterverzoeken` SET `Tekst` = @tekst, `Status` = @status, `Reactie` = @reactie, " + (metPrio ? "`Prioriteit` = @prio, " : "") +
+            "UPDATE `Verbeterverzoeken` SET `Tekst` = @tekst, `Status` = @status, `Reactie` = @reactie, " + (metPrio ? "`Prioriteit` = @prio, " : "") + (metApp ? "`App` = @app, " : "") +
             "       `GewijzigdOp` = NOW(), `GewijzigdDoor` = @door WHERE `VerzoekID` = @id", cn);
         cmd.Parameters.AddWithValue("@tekst", Kort(v.Tekst, 2000));
         cmd.Parameters.AddWithValue("@status", VerzoekStatus.Alle.Contains(v.Status) ? v.Status : VerzoekStatus.Nieuw);
         if (metPrio) cmd.Parameters.AddWithValue("@prio", v.Prioriteit is >= 1 and <= 3 ? v.Prioriteit : DBNull.Value);
+        if (metApp) cmd.Parameters.AddWithValue("@app", Kort(VerzoekApp.Van(v.App, v.Pagina), 40));
         cmd.Parameters.AddWithValue("@reactie", v.Reactie.Trim().Length == 0 ? DBNull.Value : Kort(v.Reactie, 2000));
         cmd.Parameters.AddWithValue("@door", (object?)door ?? DBNull.Value);
         cmd.Parameters.AddWithValue("@id", v.Id);
