@@ -118,6 +118,8 @@ public static class WerknemerVelden
             // samenstelling, attributen en documenten van een exemplaar corrigeren buiten de fase om (Producten ▸ tab Info);
             // kolom uit ProductOpbouwDeel5_MariaDB.sql
             new Veld("Productcorrectie", VeldType.JaNee, new[] { "Productcorrectie" }),
+            // Producten ▸ tab Techniek van een producttype wijzigen (naast Directie); kolom uit Producttechniek_Recht_MariaDB.sql
+            new Veld("Producttechniek", VeldType.JaNee, new[] { "Producttechniek" }),
             new Veld("Poolmember", VeldType.JaNee, new[] { "Poolmember", "poolmember" }),
             // firmwareversies toevoegen en wijzigen (Controllertypen ▸ Firmware); kolom uit Werknemers_MagFirmware_MariaDB.sql
             new Veld("Mag firmware beheren", VeldType.JaNee, new[] { "MagFirmware" }),

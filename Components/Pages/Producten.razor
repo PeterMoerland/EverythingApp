@@ -1118,7 +1118,7 @@
                     @if (_tab == "Techniek" && _productId is null)
                     {
                         <fieldset class="prod-alleen-lezen" disabled="@(!MagTechniek)">
-                            @if (!MagTechniek) { <div class="melding waarschuwing">Alleen Directie kan de techniek van een type wijzigen; je kijkt alleen.</div> }
+                            @if (!MagTechniek) { <div class="melding waarschuwing">Alleen Directie of wie het recht Producttechniek heeft kan de techniek van een type wijzigen; je kijkt alleen.</div> }
                             <p class="uitleg">
                                 Wat er op deze print zit bepaalt welke stappen Productie ▸ Test PCB aanbiedt:
                                 uitlezen/firmware/parameters/IO-test voor drives, chip programmeren voor ESP32 en STM32.
@@ -3377,8 +3377,9 @@
     // ---- historie opschonen: regels aanvinken en wissen, alleen Directie ----
     private bool MagHistorieWissen => Ik.Mag("Directie");
     private bool MagControllertypen => Ik.Mag("Directie");
-    /// <summary>Tab Techniek (technieken, stappen, posities, parametersets) wijzigen: alleen Directie (besluit 22-10-2026).</summary>
-    private bool MagTechniek => Ik.Mag("Directie");
+    /// <summary>Tab Techniek (technieken, stappen, posities, parametersets) wijzigen: Directie (besluit 22-10-2026) of het
+    /// recht Producttechniek (wens Peter 23-12-2026; Producttechniek_Recht_MariaDB.sql).</summary>
+    private bool MagTechniek => Ik.Mag("Directie") || Ik.Mag("Producttechniek");
     private static string ControllertypeUrl(DriveSoort t) => $"productie/drivetypen?type={t.Id}" + (DriveProtocol.ViaSdo(t.Protocol) ? "&tab=recepten" : "");
     private readonly HashSet<int> _histGekozen = new();
     /// <summary>Aangevinkt én nu zichtbaar: alleen die worden gewist (filter of ander exemplaar laat oude vinkjes vallen).</summary>
@@ -4145,7 +4146,7 @@
     /// <summary>Vinkje 'stap zichtbaar in Half-fabricaten' — kolom Toon… in ProductNameExtra.</summary>
     private async Task ZetStapZichtbaar(string code, ChangeEventArgs e)
     {
-        if (!MagTechniek) { Toon("Alleen Directie kan de techniek van een type wijzigen.", true); _techniekVersie++; return; }
+        if (!MagTechniek) { Toon("Alleen Directie of wie het recht Producttechniek heeft kan de techniek van een type wijzigen.", true); _techniekVersie++; return; }
         if (_naamId is null || _naam is null) return;
         var toon = e.Value is bool b && b;
         if (!toon && !await BevestigUit(ProductStap.Alle.FirstOrDefault(x => x.Code == code).Naam ?? code)) return;
@@ -4163,7 +4164,7 @@
 
     private async Task ZetMetParameters(ChangeEventArgs e)
     {
-        if (!MagTechniek) { Toon("Alleen Directie kan de techniek van een type wijzigen.", true); _techniekVersie++; return; }
+        if (!MagTechniek) { Toon("Alleen Directie of wie het recht Producttechniek heeft kan de techniek van een type wijzigen.", true); _techniekVersie++; return; }
         // "Parametersets laden" uit = de techniek GeenParameters aan
         var metParameters = e.Value is bool b && b;
         if (!metParameters && !await BevestigUit("Parametersets laden")) return;
@@ -4187,7 +4188,7 @@
 
     private async Task ZetTechniek(string code, ChangeEventArgs e, bool bevestigd = false)
     {
-        if (!MagTechniek) { Toon("Alleen Directie kan de techniek van een type wijzigen.", true); _techniekVersie++; return; }
+        if (!MagTechniek) { Toon("Alleen Directie of wie het recht Producttechniek heeft kan de techniek van een type wijzigen.", true); _techniekVersie++; return; }
         if (_naamId is null) return;
         var aan = e.Value is bool b && b;
         var naam = ProductTechniek.Alle.FirstOrDefault(x => x.Code == code).Naam ?? code switch
@@ -4234,7 +4235,7 @@
 
     private async Task NieuwePositie()
     {
-        if (!MagTechniek) { Toon("Alleen Directie kan de techniek van een type wijzigen.", true); return; }
+        if (!MagTechniek) { Toon("Alleen Directie of wie het recht Producttechniek heeft kan de techniek van een type wijzigen.", true); return; }
         if (_naamId is null) return;
         try
         {
@@ -4247,7 +4248,7 @@
 
     private async Task ZetPositie(DrivePositie p, Action wijzig)
     {
-        if (!MagTechniek) { Toon("Alleen Directie kan de techniek van een type wijzigen.", true); return; }
+        if (!MagTechniek) { Toon("Alleen Directie of wie het recht Producttechniek heeft kan de techniek van een type wijzigen.", true); return; }
         wijzig();
         try { await Drives.BewaarPositieAsync(p); if (_naamId is int n) await LaadDrives(n); Toon("Opgeslagen.", false); }
         catch (Exception ex) { Toon("Opslaan mislukt: " + ex.Message, true); }
@@ -4255,7 +4256,7 @@
 
     private async Task VerwijderPositie(DrivePositie p)
     {
-        if (!MagTechniek) { Toon("Alleen Directie kan de techniek van een type wijzigen.", true); return; }
+        if (!MagTechniek) { Toon("Alleen Directie of wie het recht Producttechniek heeft kan de techniek van een type wijzigen.", true); return; }
         if (!await Bevestig($"Positie {p.Positie} ({p.Naam}) verwijderen?")) return;
         try { await Drives.VerwijderPositieAsync(p.Id); if (_naamId is int n) await LaadDrives(n); }
         catch (Exception ex) { Toon("Verwijderen mislukt: " + ex.Message, true); }
@@ -4263,7 +4264,7 @@
 
     private async Task NieuweParam()
     {
-        if (!MagTechniek) { Toon("Alleen Directie kan de techniek van een type wijzigen.", true); return; }
+        if (!MagTechniek) { Toon("Alleen Directie of wie het recht Producttechniek heeft kan de techniek van een type wijzigen.", true); return; }
         if (_naamId is null || _posities.Count == 0 || _alleFirmwares.Count == 0) return;
         try
         {
@@ -4317,7 +4318,7 @@
 
     private async Task ZetParam(DriveParameterset ps, Action wijzig)
     {
-        if (!MagTechniek) { Toon("Alleen Directie kan de techniek van een type wijzigen.", true); return; }
+        if (!MagTechniek) { Toon("Alleen Directie of wie het recht Producttechniek heeft kan de techniek van een type wijzigen.", true); return; }
         wijzig();
         try { await Drives.BewaarParametersetAsync(ps, Ik.WerknemerId); if (_naamId is int n) await LaadDrives(n); Toon("Opgeslagen.", false); }
         catch (Exception ex) { Toon("Opslaan mislukt: " + ex.Message, true); }
@@ -4378,7 +4379,7 @@
 
     private async Task VerwijderParam(DriveParameterset ps)
     {
-        if (!MagTechniek) { Toon("Alleen Directie kan de techniek van een type wijzigen.", true); return; }
+        if (!MagTechniek) { Toon("Alleen Directie of wie het recht Producttechniek heeft kan de techniek van een type wijzigen.", true); return; }
         if (!await Bevestig($"Parameterset '{ps.Omschrijving}' (positie {ps.Positie}, firmware {ps.FirmwareVersie}) verwijderen?")) return;
         try
         {
