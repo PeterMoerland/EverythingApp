@@ -453,11 +453,18 @@
     }
 
     private void Filter()
-        => _regels = _alles
+    {
+        // Een gekozen leverancier of werkorder die niet meer in de batch zit (bv. na Wis alle zichtbare regels) staat niet
+        // meer in de keuzelijst: de lijst toonde dan "Alle" maar bleef leeg (melding Peter 23-12-2026). Dan terug naar Alle.
+        if (_leverancierId == 0 && !_alles.Any(x => x.LeverancierId is null)) _leverancierId = null;
+        if (_leverancierId is > 0 && !_alles.Any(x => x.LeverancierId == _leverancierId)) _leverancierId = null;
+        if (_orderId is not null && !_alles.Any(x => x.OrderId == _orderId)) _orderId = null;
+        _regels = _alles
             .Where(x => _leverancierId is null || (_leverancierId == 0 ? x.LeverancierId is null : x.LeverancierId == _leverancierId))
             .Where(x => _orderId is null || x.OrderId == _orderId)
             .Where(x => _soort == "" || (_soort == "maak") == x.Maakdeel)
             .ToList();
+    }
 
     private string _soort = "";        // "" alle, "maak", "koop"
     private bool _maakView;            // weergave Bewerking en materiaal
@@ -745,6 +752,7 @@
             await Repo.VerwijderAsync(ids);
             _alles.RemoveAll(x => ids.Contains(x.Id));
             Filter();
+            await BewaarFilters();
             Toon($"{ids.Count} regels gewist.", false);
             Bel.Meld();
         }

@@ -7,6 +7,7 @@ Opbouw van een regel: `- **Onderdeel** — Nieuw/Verbeterd/Opgelost: wat er vera
 
 ## 23-12-2026
 
+- **Orderbatch** — Opgelost: na "Wis alle zichtbare regels" met een filter aan stond het filter op Alle, maar bleef de lijst leeg; nu gaat een filter dat niet meer bestaat terug naar Alle en toont de lijst de rest (melding van Peter).
 - **Artikelen ▸ Leveranciers** — Opgelost: overnemen of toevoegen uit een eerdere bestelling zet nu 1 per verpakking met de prijs per stuk. Eerder werd het aantal van die bestelling de verpakking, waardoor de orderbatch bijvoorbeeld 30 naar 36 afrondde (melding van Peter).
 - **Orderbatch** — Nieuw: filter Soort (maakdelen of koopdelen) en een tweede weergave "Bewerking en materiaal" met de kolommen materiaal en bewerking, zonder werkorder, door, opmerking en totaal. Filter en weergave blijven bewaard in deze browser (verzoek van Peter).
 
