@@ -5,6 +5,10 @@ app staat hij meestal dezelfde of de volgende werkdag. Ideeën of fouten? Gebrui
 
 Opbouw van een regel: `- **Onderdeel** — Nieuw/Verbeterd/Opgelost: wat er veranderd is (verzoek van …)`.
 
+## 23-12-2026
+
+- **Orderbatch** — Nieuw: filter Soort (maakdelen of koopdelen) en een tweede weergave "Bewerking en materiaal" met de kolommen materiaal en bewerking, zonder werkorder, door, opmerking en totaal. Filter en weergave blijven bewaard in deze browser (verzoek van Peter).
+
 ## 22-12-2026
 
 - **Artikelen ▸ Samenstelling** — Nieuw: knop "Naar Excel": de getoonde regels met alle niveaus eronder, met de kolommen van het scherm plus bewerking 1-3, materiaal en de Vault-versie uit de laatste Inventor-export (verzoek van Peter).

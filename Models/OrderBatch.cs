@@ -26,6 +26,11 @@ public class OrderBatchRegel
     public decimal? StuksPrijs { get; set; }
 
     public decimal Totaal => Aantal * (StuksPrijs ?? 0);
+
+    /// <summary>Maakdeel (Artikelen.Maakdeel), materiaal en bewerking 1-3 met komma's (weergave Maakdelen, wens Peter 23-12-2026).</summary>
+    public bool Maakdeel { get; set; }
+    public string Materiaal { get; set; } = "";
+    public string Bewerkingen { get; set; } = "";
 }
 
 /// <summary>

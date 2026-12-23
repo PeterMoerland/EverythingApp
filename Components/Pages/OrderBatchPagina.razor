@@ -56,8 +56,28 @@
                 </select>
             </label>
 
+            @* maakdelen of koopdelen (Artikelen.Maakdeel; wens Peter 23-12-2026) *@
+            <label class="bankveld">
+                <span>Soort</span>
+                <select value="@_soort" @onchange="SoortGewijzigd">
+                    <option value="">Alle</option>
+                    <option value="maak">Maakdelen (@_alles.Count(x => x.Maakdeel))</option>
+                    <option value="koop">Koopdelen (@_alles.Count(x => !x.Maakdeel))</option>
+                </select>
+            </label>
+
+            @* tweede weergave: bewerking en materiaal in plaats van werkorder, door, opmerking en totaal (wens Peter 23-12-2026) *@
+            <div class="bankveld">
+                <span>Weergave</span>
+                <span class="wn-tabs batch-weergave">
+                    <button class="@(!_maakView ? "actief" : "")" @onclick="() => ZetWeergave(false)">Standaard</button>
+                    <button class="@(_maakView ? "actief" : "")" @onclick="() => ZetWeergave(true)"
+                            title="Met bewerking en materiaal; zonder werkorder, door, opmerking en totaal">Bewerking en materiaal</button>
+                </span>
+            </div>
+
             <div class="btngroup">
-                <button class="klein" disabled="@(_leverancierId is null && _orderId is null)" @onclick="WisFilters"
+                <button class="klein" disabled="@(_leverancierId is null && _orderId is null && _soort == "")" @onclick="WisFilters"
                         title="Leverancier en werkorder weer op Alle">Wis filters</button>
             </div>
 
@@ -105,11 +125,19 @@
                         <th style="width:5.5rem" class="r">Aantal</th>
                         <th style="width:12rem">Artikel</th>
                         <th>Omschrijving</th>
+                        @if (_maakView)
+                        {
+                            <th style="width:13rem">Materiaal</th>
+                            <th style="width:16rem">Bewerking</th>
+                        }
                         <th style="width:14rem">Leverancier</th>
-                        <th style="width:7rem">Werkorder</th>
-                        <th style="width:11rem">Door</th>
-                        <th style="width:12rem">Opmerking</th>
-                        <th style="width:7rem" class="r">Totaal</th>
+                        @if (!_maakView)
+                        {
+                            <th style="width:7rem">Werkorder</th>
+                            <th style="width:11rem">Door</th>
+                            <th style="width:12rem">Opmerking</th>
+                            <th style="width:7rem" class="r">Totaal</th>
+                        }
                         <th style="width:3rem"></th>
                     </tr>
                 </thead>
@@ -134,6 +162,11 @@
                                 </div>
                             </td>
                             <td class="omschrijving" title="@regel.Omschrijving">@regel.Omschrijving</td>
+                            @if (_maakView)
+                            {
+                                <td title="@regel.Materiaal">@(regel.Materiaal.Length > 0 ? regel.Materiaal : regel.Maakdeel ? "—" : "")</td>
+                                <td title="@regel.Bewerkingen">@(regel.Bewerkingen.Length > 0 ? regel.Bewerkingen : regel.Maakdeel ? "—" : "koopdeel")</td>
+                            }
                             @* leverancier per regel kiezen uit die van het artikel, of er een toevoegen (wens Peter 22-12-2026) *@
                             <td>
                                 <div class="batch-lev">
@@ -160,6 +193,8 @@
                                     }
                                 </div>
                             </td>
+                            @if (!_maakView)
+                            {
                             <td>
                                 @* klik = deze regel op een andere werkorder zetten (verzoek Stein 26-11-2026) *@
                                 <button class="bestandnaam" title="@((regel.OrderId is int rwo && WerkorderInfo(rwo) is { Length: > 0 } ri ? ri + " — " : "") + "klik om een andere werkorder te kiezen")"
@@ -178,6 +213,7 @@
                                        @onchange="e => ZetOpmerking(regel, e)" />
                             </td>
                             <td class="r">@(regel.StuksPrijs is null ? "—" : Bedrag(regel.Totaal))</td>
+                            }
                             <td class="c">
                                 <button class="klein rood" title="Regel wissen"
                                         @onclick="() => Wis(regel)">✕</button>
@@ -186,7 +222,7 @@
                     }
                     @if (_regels.Count == 0)
                     {
-                        <tr><td colspan="10" class="kiezer-info">
+                        <tr><td colspan="@(_maakView ? 8 : 10)" class="kiezer-info">
                             De batch is leeg. Scan artikelen met de telefoon, of voeg ze toe
                             vanuit Access.
                         </td></tr>
@@ -420,7 +456,24 @@
         => _regels = _alles
             .Where(x => _leverancierId is null || (_leverancierId == 0 ? x.LeverancierId is null : x.LeverancierId == _leverancierId))
             .Where(x => _orderId is null || x.OrderId == _orderId)
+            .Where(x => _soort == "" || (_soort == "maak") == x.Maakdeel)
             .ToList();
+
+    private string _soort = "";        // "" alle, "maak", "koop"
+    private bool _maakView;            // weergave Bewerking en materiaal
+
+    private async Task SoortGewijzigd(ChangeEventArgs e)
+    {
+        _soort = (string?)e.Value ?? "";
+        Filter();
+        await BewaarFilters();
+    }
+
+    private async Task ZetWeergave(bool maak)
+    {
+        _maakView = maak;
+        await BewaarFilters();
+    }
 
     private string Werkorder(int? orderId)
         => orderId is int id
@@ -557,14 +610,14 @@
 
     private async Task WisFilters()
     {
-        _leverancierId = null; _orderId = null;
+        _leverancierId = null; _orderId = null; _soort = "";
         Filter();
         await BewaarFilters();
     }
 
     private async Task BewaarFilters()
     {
-        try { await JS.InvokeVoidAsync("mdeOpslag.schrijf", FilterSleutel, $"{_leverancierId}|{_orderId}"); } catch { }
+        try { await JS.InvokeVoidAsync("mdeOpslag.schrijf", FilterSleutel, $"{_leverancierId}|{_orderId}|{_soort}|{(_maakView ? "maak" : "")}"); } catch { }
     }
 
     private bool _filterGelezen, _filterToegepast, _geladen;
@@ -586,17 +639,18 @@
         if (!_geladen) return;          // de batch is er nog niet: bij een volgende render
         _filterToegepast = true;
         // intussen zelf al een filter gekozen: dat gaat voor
-        if (_leverancierId is not null || _orderId is not null) return;
+        if (_leverancierId is not null || _orderId is not null || _soort != "") return;
         var waarde = _bewaardFilter;
         if (string.IsNullOrEmpty(waarde)) return;
         var delen = waarde.Split('|');
+        if (delen.Length > 2 && delen[2] is "maak" or "koop") _soort = delen[2];
+        if (delen.Length > 3 && delen[3] == "maak") _maakView = true;
         int? lev = delen.Length > 0 && int.TryParse(delen[0], out var l) ? l : null;
         int? wo = delen.Length > 1 && int.TryParse(delen[1], out var w) ? w : null;
         // alleen wat er nog in de batch zit; anders zou de lijst leeg zijn zonder dat de keuze in het filter staat
         if (lev == 0 && !_alles.Any(x => x.LeverancierId is null)) lev = null;
         if (lev is > 0 && !_alles.Any(x => x.LeverancierId == lev)) lev = null;
         if (wo is not null && !_alles.Any(x => x.OrderId == wo)) wo = null;
-        if (lev is null && wo is null) return;
         _leverancierId = lev; _orderId = wo;
         Filter();
         StateHasChanged();

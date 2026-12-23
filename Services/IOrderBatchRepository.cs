@@ -237,7 +237,10 @@ public class MySqlOrderBatchRepository : IOrderBatchRepository
             "       COALESCE(b.`Opmerking`, ''), b.`ToegevoegdOp`, COALESCE(b.`ViaScanner`, 0), " +
             "       COALESCE(a.`ArtikelCodeMDE`, ''), COALESCE(a.`OmschrijvingNL`, ''), " +
             "       a.`VastgesteldeKostprijs`, " +
-            "       COALESCE(s.`name`, ''), COALESCE(w.`NaamVoluit`, '') " +
+            "       COALESCE(s.`name`, ''), COALESCE(w.`NaamVoluit`, ''), " +
+            "       COALESCE(a.`Maakdeel`, 0), COALESCE(a.`Material`, ''), " +
+            "       COALESCE((SELECT GROUP_CONCAT(bw.`InventorBewerkingsNaam` ORDER BY FIELD(bw.`InventorBewerkingen_id`, a.`Bewerking1`, a.`Bewerking2`, a.`Bewerking3`) SEPARATOR ', ') " +
+            "                   FROM `InventorBewerkingen` bw WHERE bw.`InventorBewerkingen_id` IN (a.`Bewerking1`, a.`Bewerking2`, a.`Bewerking3`)), '') " +
             "  FROM `OrderBatch` b " +
             "  LEFT JOIN `Artikelen` a ON a.`ArtikelID` = b.`Artikel_ID` " +
             "  LEFT JOIN `Relations` s ON s.`id_supplier` = b.`Supplier_ID` " +
@@ -269,6 +272,9 @@ public class MySqlOrderBatchRepository : IOrderBatchRepository
                 StuksPrijs = r.IsDBNull(10) ? null : Convert.ToDecimal(r.GetValue(10)),
                 Leverancier = S(11),
                 ToegevoegdDoor = S(12),
+                Maakdeel = !r.IsDBNull(13) && Convert.ToInt64(r.GetValue(13)) != 0,
+                Materiaal = S(14),
+                Bewerkingen = S(15),
             };
 
             // Het werkordernummer wordt door het scherm ingevuld via de bestaande
