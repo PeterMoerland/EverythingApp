@@ -1581,7 +1581,7 @@
             {
                 if (opslaan is not null && await Repo.LeverancierStandaardAsync(Convert.ToInt32(opslaan)) is { } st)
                 {
-                    var aflever = st.HeeftAfleveradres && await Bevestig($"Wil je de bestelling laten afleveren bij {st.AfleverTekst}?");
+                    var aflever = st.HeeftAfleveradres && await Kies($"Wil je de bestelling laten afleveren bij {st.AfleverTekst}?", "Ja, daar afleveren", "Nee", "Afleveradres");
                     await Repo.VulStandaardAsync(vanId, st, aflever);
                 }
                 else
@@ -1825,7 +1825,8 @@
                         var vraag = besteller == ik.Id
                             ? "Wil je een e-mail ontvangen als de order gereed is?"
                             : $"Moet {WerknemerNaam(besteller)} (de besteller) een e-mail krijgen als de order gereed is?";
-                        if (await Bevestig(vraag)) await Repo.ZetMeldingBijLeveringAsync(id, besteller);
+                        // een keuze, geen "doorgaan of annuleren": de status gaat hoe dan ook door (melding Reindert 23-12-2026)
+                        if (await Kies(vraag, "Ja, mail bij levering", "Nee, geen mail", "✉ Mail bij levering")) await Repo.ZetMeldingBijLeveringAsync(id, besteller);
                     }
                     await Repo.ZetStatusAsync(id, BestelFlow.InBestelling, BestelFlow.WachtOpLevering, ik.Id);
                     if (info.DirectGeleverd)      // leverancier levert meteen (DirectGeleverdBijBestellen): meteen gereed
@@ -2274,7 +2275,7 @@
         try
         {
             var bestaand = await Pakbonnen.PakbonnenVanPoAsync(orderId);
-            if (bestaand.Count > 0 && await Bevestig($"Van deze bestelling is al pakbon PS-{bestaand[0]} gemaakt.\n\nDie openen? (Annuleren = een nieuwe pakbon maken)"))
+            if (bestaand.Count > 0 && await Kies($"Van deze bestelling is al pakbon PS-{bestaand[0]} gemaakt. Die openen, of een nieuwe pakbon maken?", $"PS-{bestaand[0]} openen", "Nieuwe pakbon", "Pakbon"))
             {
                 _pakbonId = bestaand[0];
             }
@@ -2870,6 +2871,17 @@
     {
         try { return await JS.InvokeAsync<bool>("mdeBevestig", vraag); }
         catch { return true; }
+    }
+
+    /// <summary>
+    /// Een vraag met twee antwoorden waarbij het werk bij allebei doorgaat: de knoppen zeggen wat je kiest, in plaats van
+    /// "Ja, doorgaan" en "Annuleren" (dat laatste leek het doorzetten af te breken; melding Reindert 23-12-2026).
+    /// True = <paramref name="ja"/>; Esc of ernaast klikken = <paramref name="nee"/>.
+    /// </summary>
+    private async Task<bool> Kies(string vraag, string ja, string nee, string kop)
+    {
+        try { return await JS.InvokeAsync<bool>("mdeBevestig", vraag, new { ja, nee, kop }); }
+        catch { return false; }
     }
 
     private void SluitMelding() => _melding = null;
