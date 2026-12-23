@@ -7,6 +7,7 @@ Opbouw van een regel: `- **Onderdeel** — Nieuw/Verbeterd/Opgelost: wat er vera
 
 ## 23-12-2026
 
+- **Artikelen ▸ Leveranciers** — Opgelost: overnemen of toevoegen uit een eerdere bestelling zet nu 1 per verpakking met de prijs per stuk. Eerder werd het aantal van die bestelling de verpakking, waardoor de orderbatch bijvoorbeeld 30 naar 36 afrondde (melding van Peter).
 - **Orderbatch** — Nieuw: filter Soort (maakdelen of koopdelen) en een tweede weergave "Bewerking en materiaal" met de kolommen materiaal en bewerking, zonder werkorder, door, opmerking en totaal. Filter en weergave blijven bewaard in deze browser (verzoek van Peter).
 
 ## 22-12-2026
