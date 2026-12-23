@@ -1268,10 +1268,9 @@
                             </table>
                             <div class="btngroup">
                                 <button class="klein" @onclick="NieuwePositie">+ Positie</button>
-                                @if (HeeftChip && !HeeftDrivesOfServo)
-                                {
-                                    <a class="knopje" href="productie/drivetypen">Controllertypen en firmware beheren ↗</a>
-                                }
+                                @* altijd hier, ook zonder posities: eerder stond de link alleen bij een chip zonder drives, en anders pas
+                                   onder de parametersets, die er zonder die techniek niet zijn (melding Peter 23-12-2026) *@
+                                <a class="knopje" href="productie/drivetypen" title="Controllertypen (drivetypen), hun firmware en testrecepten beheren">Controllertypen en firmware beheren ↗</a>
                             </div>
                         </fieldset>
                     }
@@ -1371,7 +1370,6 @@
                                     <button class="klein" disabled="@(_posities.Count == 0 || _alleFirmwares.Count == 0)" @onclick="NieuweFeetechSet"
                                             title="Een Feetech-parameterset maken uit het sjabloon en meteen bewerken — geen JSON-bestand nodig">+ Feetech-set uit sjabloon…</button>
                                 }
-                                <a class="knopje" href="productie/drivetypen">Drivetypen en firmware beheren ↗</a>
                             </div>
                         </fieldset>
                     }

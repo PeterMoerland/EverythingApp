@@ -7,6 +7,7 @@ Opbouw van een regel: `- **Onderdeel** — Nieuw/Verbeterd/Opgelost: wat er vera
 
 ## 23-12-2026
 
+- **Producten ▸ Techniek** — Opgelost: de knop "Controllertypen en firmware beheren" staat nu altijd naast + Positie, ook als er nog geen posities zijn. Eerder stond hij er alleen bij bepaalde technieken (melding van Peter).
 - **Verbeterverzoeken** — Nieuw: bij elk verzoek staat bij welke app het hoort (Everything App, Inventor Add-in, Fusion Add-in), met een filter App in het overzicht. Bij + Nieuw verzoek kies je de app; Directie kan hem per verzoek wijzigen. Alle bestaande verzoeken staan op Everything App, behalve wat uit Inventor kwam (verzoek van Peter).
 - **Bestellingen** — Verbeterd: de vraag of je een e-mail wilt als de order gereed is heeft nu de knoppen "Ja, mail bij levering" en "Nee, geen mail". Eerder stond er Annuleren, terwijl de bestelling daarna gewoon werd doorgezet. Ook de vraag over het afleveradres en die over een bestaande pakbon hebben knoppen die zeggen wat je kiest (melding van Reindert).
 - **Artikelen ▸ Info** — Nieuw: verwijst een kabel uit de kabelconfigurator naar het artikel, dan staat rechts het blokje Kabelconfigurator. Bekijken toont de tekening in een venster; Openen ↗ opent de kabel in de kabelconfigurator in een nieuw tabblad (verzoek van Peter).
