@@ -514,6 +514,9 @@
                         @* de materiaallijst van deze werkorder (stap 1 van projectmaterialen, 5-12-2026) *@
                         <button class="@(_tabWerkorder == MateriaalTab ? "actief" : "")" @onclick="() => _tabWerkorder = MateriaalTab"
                                 title="Wat er voor deze werkorder nodig is, en wat daarvan besteld en binnen is">@MateriaalTab</button>
+                        @* de leverplanning van deze werkorder: deadline en leveringen op een tijdbalk (wens Peter 24-12-2026) *@
+                        <button class="@(_tabWerkorder == LeverTab ? "actief" : "")" @onclick="() => _tabWerkorder = LeverTab"
+                                title="De deadline en de leveringen van deze werkorder op een tijdbalk">@LeverTab</button>
                         @* dezelfde knoppen als bij het project, voor wat aan deze werkorder hangt (wens Peter 3-12-2026) *@
                         <span class="pr-knoppen">
                             <button class="klein" disabled="@(_planRijenWo.Count == 0)" @onclick="OpenPlanningWo"
@@ -528,6 +531,11 @@
                         <WerkorderMateriaal @key="matWerkorder" WerkorderId="matWerkorder" ProjectId="_projectId" MagOpheffen="MagBudget"
                                             ProjectWerkorders="_werkorders.Select(w => w.Id).ToList()"
                                             WerkorderNamen="_werkorders.ToDictionary(w => w.Id, w => w.Nummer)" />
+                    }
+                    else if (_tabWerkorder == LeverTab && _werkbonId is int leverWerkorder)
+                    {
+                        <WerkorderPlanning @key="leverWerkorder" WerkorderId="leverWerkorder" Deadline="WerkorderDeadline"
+                                           DeadlineChanged="BewaarDeadline" />
                     }
                     else
                     {
@@ -931,6 +939,11 @@
 
     private const string PlanningTab = "Planning";
     private const string MateriaalTab = "Materiaal";      // tab op de werkorder: Components/WerkorderMateriaal.razor
+    private const string LeverTab = "Leverplanning";      // tab op de werkorder: Components/WerkorderPlanning.razor
+    private Task BewaarDeadline(DateOnly? d) => BewaarWerkorder(("Deadline", d is null ? null : d.Value.ToDateTime(TimeOnly.MinValue)));
+    private DateOnly? WerkorderDeadline
+        => _werkorderVelden.TryGetValue("Deadline", out var v) && v is not null
+            ? (v is DateTime dt ? DateOnly.FromDateTime(dt) : DatumHulp.Parse(v.ToString())) : null;
 
     // ---- knoppen Folder en Planning naast de tabs (wens Peter 3-12-2026) ----
     private const string FolderTab = "Folder";

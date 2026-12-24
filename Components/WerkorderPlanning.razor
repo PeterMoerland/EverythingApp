@@ -1,0 +1,364 @@
+@using System.Globalization
+@inject Leverplanning Lever
+@inject IMateriaalLijstRepository Materiaal
+@inject IMateriaalReserveringRepository Reserveringen
+@inject IMateriaalDekkingRepository Dekking
+@inject HuidigeGebruiker Ik
+
+@* Leverplanning van een werkorder (wens Peter 24-12-2026, stap 1): de deadline, en de leveringen als boom
+   Bestelling · leverancier ▸ onderdeel op een tijdbalk in weken. Wat op de materiaallijst staat en nog niet geregeld is
+   staat bovenaan. De leverdatum per regel is hier aan te passen door wie mag bestellen (recht Bestellingen of Directie).
+   Stap 2 (later): werkzaamheden met uren per samenstelling. Gegevens: Services/Leverplanning.cs. *@
+
+@if (!Lever.Database)
+{
+    <p class="kiezer-info">De leverplanning werkt alleen met de live database.</p>
+}
+else if (!_geladen)
+{
+    <p class="uitleg">@(_fout ?? "Laden…")</p>
+}
+else
+{
+    <div class="mat-balk lp-kop">
+        <span class="lp-deadline">
+            <b>Deadline</b>
+            <NlDatum Waarde="Deadline" WaardeChanged="ZetDeadline" Titel="De deadline van deze werkorder (dd-mm-jjjj)" />
+            @if (Deadline is DateOnly dl)
+            {
+                var dagen = Werkdagen(Vandaag, dl);
+                <span class="mat-stand @(dl < Vandaag ? "lp-rood" : dagen <= 5 ? "open" : "aangevraagd")">
+                    @(dl < Vandaag ? $"{Werkdagen(dl, Vandaag)} werkdagen verstreken" : dl == Vandaag ? "vandaag" : $"nog {dagen} werkdag{(dagen == 1 ? "" : "en")}")
+                </span>
+            }
+            else
+            {
+                <span class="uitleg">nog niet ingevuld</span>
+            }
+        </span>
+        <span class="lp-tellers">
+            @if (_regels.Count == 0 && _open.Count == 0) { <span class="uitleg">Er is voor deze werkorder nog niets besteld.</span> }
+            @if (AantalOpen > 0) { <span class="mat-stand besteld">@AantalOpen onderweg</span> }
+            @if (AantalTeLaat > 0) { <span class="mat-stand lp-rood" title="De afgesproken leverdatum is voorbij en de regel is nog niet (helemaal) binnen">@AantalTeLaat te laat</span> }
+            @if (AantalNaDeadline > 0) { <span class="mat-stand lp-rood" title="De afgesproken leverdatum ligt na de deadline van de werkorder">@AantalNaDeadline na de deadline</span> }
+            @if (AantalZonderDatum > 0) { <span class="mat-stand open">@AantalZonderDatum zonder datum</span> }
+            @if (_open.Count > 0) { <span class="mat-stand open" title="Staat op de materiaallijst en is nog niet aangevraagd, besteld, gereserveerd of uit voorraad gehaald">@_open.Count nog niet geregeld</span> }
+        </span>
+        <label class="ib-vink" title="Ook de regels en bestellingen tonen die helemaal binnen zijn">
+            <input type="checkbox" checked="@_ookBinnen" @onchange="e => _ookBinnen = (bool)(e.Value ?? false)" /> Ook wat binnen is
+        </label>
+        <button class="klein" @onclick="Laad" title="Opnieuw ophalen">↻</button>
+    </div>
+    @if (_melding is not null) { <p class="uitleg lp-melding" @onclick="() => _melding = null">@_melding</p> }
+
+    <div class="mat-scroll">
+        <table class="kiezer-tabel mat-tabel lp-tabel">
+            <thead>
+                <tr>
+                    <th>Bestelling · leverancier ▸ onderdeel</th>
+                    <th class="r">Besteld</th>
+                    <th class="r">Binnen</th>
+                    <th title="De afgesproken leverdatum van de regel">Leverdatum</th>
+                    <th></th>
+                    <th class="lp-baankop">
+                        <div class="lp-baan">
+                            @foreach (var w in Weken)
+                            {
+                                <span class="lp-week" style="left:@Pct(w)%" title="Week van @w.ToString("d MMM yyyy", Nl)">@ISOWeek.GetWeekOfYear(w.ToDateTime(TimeOnly.MinValue))</span>
+                            }
+                        </div>
+                    </th>
+                </tr>
+            </thead>
+            <tbody>
+                @if (_open.Count > 0)
+                {
+                    <tr class="lp-groep" @onclick="() => _openDicht = !_openDicht">
+                        <td colspan="4"><span class="lp-pijl">@(_openDicht ? "▸" : "▾")</span> <b>Nog niet geregeld</b> <span class="uitleg">@_open.Count artikel@(_open.Count == 1 ? "" : "en") van de materiaallijst</span></td>
+                        <td><span class="mat-stand open">open</span></td>
+                        <td class="lp-baancel">@Baan(null, null, null)</td>
+                    </tr>
+                    @if (!_openDicht)
+                    {
+                        @foreach (var o in _open)
+                        {
+                            <tr class="lp-regel" @key="@("o" + o.ArtikelId)">
+                                <td class="lp-in"><a href="@($"artikelen?nr={o.ArtikelId}")" target="_blank" rel="noopener">@o.Code</a> @o.Omschrijving</td>
+                                <td class="r" title="Nog te regelen van de @Getal(o.Nodig) die nodig zijn">@Getal(o.Tekort)</td>
+                                <td></td><td></td><td></td>
+                                <td class="lp-baancel">@Baan(null, null, null)</td>
+                            </tr>
+                        }
+                    }
+                }
+                @foreach (var g in Groepen)
+                {
+                    var dicht = _dicht.Contains(g.OrderId);
+                    var (gTekst, gKlasse) = GroepStand(g);
+                    <tr class="lp-groep" @key="@("g" + g.OrderId)" @onclick="() => Klap(g.OrderId)">
+                        <td>
+                            <span class="lp-pijl">@(dicht ? "▸" : "▾")</span>
+                            <a href="@($"bestellingen?order={g.OrderId}")" target="_blank" rel="noopener" @onclick:stopPropagation="true" title="De bestelling openen">PO-@g.OrderId</a>
+                            · <b>@(g.Leverancier.Length > 0 ? g.Leverancier : "(geen leverancier)")</b>
+                            @if (g.Omschrijving.Length > 0) { <span class="uitleg"> @g.Omschrijving</span> }
+                        </td>
+                        <td class="r uitleg">@g.Regels.Count regel@(g.Regels.Count == 1 ? "" : "s")</td>
+                        <td class="r uitleg">@g.Regels.Count(x => x.Binnen) binnen</td>
+                        <td>@(g.Laatste?.ToString("d-M-yyyy"))</td>
+                        <td><span class="mat-stand @gKlasse">@gTekst</span></td>
+                        <td class="lp-baancel">@Baan(g.Eerste, g.Laatste, gKlasse)</td>
+                    </tr>
+                    @if (!dicht)
+                    {
+                        @foreach (var r in g.Regels.Where(x => _ookBinnen || !x.Binnen))
+                        {
+                            var (tekst, klasse) = Stand(r);
+                            <tr class="lp-regel" @key="r.RegelId">
+                                <td class="lp-in">
+                                    @if (r.ArtikelId > 0) { <a href="@($"artikelen?nr={r.ArtikelId}")" target="_blank" rel="noopener">@r.Code</a> } else { <span>@r.Code</span> }
+                                    @r.Omschrijving
+                                </td>
+                                <td class="r">@Getal(r.Besteld)</td>
+                                <td class="r">@Getal(r.Geleverd)</td>
+                                <td>
+                                    @if (MagWijzigen && !r.Binnen)
+                                    {
+                                        <NlDatum Waarde="r.Leverdatum" WaardeChanged="d => ZetLeverdatum(r, d)" Titel="Afgesproken leverdatum van deze regel" />
+                                    }
+                                    else
+                                    {
+                                        @(r.Leverdatum?.ToString("d-M-yyyy"))
+                                    }
+                                </td>
+                                <td><span class="mat-stand @klasse" title="@StandUitleg(r)">@tekst</span></td>
+                                <td class="lp-baancel">@Baan(r.Binnen ? r.LaatstBinnen : (r.BesteldOp ?? r.Leverdatum), r.Binnen ? r.LaatstBinnen : r.Leverdatum, klasse)</td>
+                            </tr>
+                        }
+                    }
+                }
+            </tbody>
+        </table>
+    </div>
+    <p class="uitleg">De tijdbalk toont weeknummers; de streep is vandaag, de rode lijn de deadline. Een balk loopt van de besteldatum tot de afgesproken leverdatum.
+        @(MagWijzigen ? "De leverdatum van een regel is hier aan te passen." : "De leverdatum aanpassen kan wie mag bestellen.")</p>
+}
+
+@code {
+    [Parameter, EditorRequired] public int WerkorderId { get; set; }
+    /// <summary>De deadline van de werkorder (Workorders.Deadline).</summary>
+    [Parameter] public DateOnly? Deadline { get; set; }
+    /// <summary>De deadline is hier gewijzigd; het werkorderscherm slaat hem op.</summary>
+    [Parameter] public EventCallback<DateOnly?> DeadlineChanged { get; set; }
+
+    private static readonly CultureInfo Nl = new("nl-NL");
+    private static DateOnly Vandaag => DateOnly.FromDateTime(DateTime.Today);
+
+    private record Open(int ArtikelId, string Code, string Omschrijving, double Nodig, double Tekort);
+    private record Groep(int OrderId, string Leverancier, string Omschrijving, List<LeverRegel> Regels)
+    {
+        private IEnumerable<LeverRegel> Open => Regels.Where(r => !r.Binnen);
+        public DateOnly? Eerste => Open.Select(r => r.BesteldOp ?? r.Leverdatum).Where(d => d is not null).DefaultIfEmpty().Min();
+        public DateOnly? Laatste => Open.Select(r => r.Leverdatum).Where(d => d is not null).DefaultIfEmpty().Max();
+    }
+
+    private bool _geladen, _ookBinnen, _openDicht;
+    private string? _fout, _melding;
+    private List<LeverRegel> _regels = new();
+    private List<Open> _open = new();
+    private readonly HashSet<int> _dicht = new();
+    private int _voorWerkorder;
+
+    private bool MagWijzigen => Ik.Mag("Bestellingen") || Ik.Mag("Directie");
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_voorWerkorder == WerkorderId) return;
+        _voorWerkorder = WerkorderId;
+        _dicht.Clear();
+        await Laad();
+    }
+
+    private async Task Laad()
+    {
+        if (!Lever.Database) return;
+        try { _regels = await Lever.RegelsAsync(WerkorderId); _fout = null; }
+        catch (Exception ex) { _regels = new(); _fout = "Leveringen ophalen mislukt: " + ex.Message; _geladen = false; return; }
+
+        // wat op de materiaallijst staat en nog niet geregeld is; zonder materiaallijst blijft deze groep weg
+        _open = new();
+        try
+        {
+            var lijst = await Materiaal.LeesAsync(WerkorderId);
+            if (lijst is not null && lijst.Regels.Count > 0)
+            {
+                try { await MateriaalDekking.PasToeAsync(lijst, Materiaal, Dekking); } catch { /* zonder de tabel: geen dekking */ }
+                var res = new Dictionary<int, ReserveringStand>();
+                try
+                {
+                    if (await Reserveringen.AanwezigAsync())
+                        res = await Reserveringen.StandAsync(WerkorderId, lijst.Regels.Select(r => r.ArtikelId).Distinct().ToList());
+                }
+                catch { /* zonder reserveringen */ }
+                foreach (var g in lijst.Regels.GroupBy(r => r.ArtikelId))
+                {
+                    var nodig = g.Sum(r => r.Aantal);
+                    var geregeld = lijst.StandVan(g.Key).Geregeld + res.GetValueOrDefault(g.Key, ReserveringStand.Niets).Gereserveerd;
+                    if (nodig - geregeld > 0.0005)
+                        _open.Add(new Open(g.Key, g.First().Code, g.First().Omschrijving, nodig, nodig - geregeld));
+                }
+                _open = _open.OrderBy(o => o.Code, StringComparer.OrdinalIgnoreCase).ToList();
+            }
+        }
+        catch { _open = new(); }
+        _geladen = true;
+    }
+
+    // ---- groepen en tellers ----
+    private IEnumerable<Groep> Groepen => _regels.GroupBy(r => r.OrderId)
+        .Select(g => new Groep(g.Key, g.First().Leverancier, g.First().OrderOmschrijving, g.ToList()))
+        .Where(g => _ookBinnen || g.Regels.Any(r => !r.Binnen))
+        .OrderBy(g => g.Laatste is null ? 0 : 1).ThenBy(g => g.Laatste).ThenBy(g => g.OrderId);
+
+    private IEnumerable<LeverRegel> OpenRegels => _regels.Where(r => !r.Binnen);
+    private int AantalOpen => OpenRegels.Count(r => r.IsBesteld);
+    private int AantalTeLaat => OpenRegels.Count(TeLaat);
+    private int AantalNaDeadline => OpenRegels.Count(r => !TeLaat(r) && NaDeadline(r));
+    private int AantalZonderDatum => OpenRegels.Count(r => r.Leverdatum is null);
+
+    private static bool TeLaat(LeverRegel r) => !r.Binnen && r.IsBesteld && r.Leverdatum is DateOnly d && d < Vandaag;
+    private bool NaDeadline(LeverRegel r) => !r.Binnen && Deadline is DateOnly dl && r.Leverdatum is DateOnly d && d > dl;
+
+    /// <summary>De stand van een regel in één woord; de klasse geeft de kleur.</summary>
+    private (string Tekst, string Klasse) Stand(LeverRegel r)
+    {
+        if (r.Binnen) return ("binnen", "binnen");
+        if (TeLaat(r)) return ("te laat", "lp-rood");
+        if (NaDeadline(r)) return ("na deadline", "lp-rood");
+        if (r.Leverdatum is null) return ("geen datum", "open");
+        if (!r.IsBesteld) return ("aangevraagd", "aangevraagd");
+        return (r.Geleverd > 0.0005 ? "deels binnen" : "onderweg", "besteld");
+    }
+
+    private string StandUitleg(LeverRegel r)
+        => r.Binnen ? (r.LaatstBinnen is DateOnly b ? $"Binnen op {b:d-M-yyyy}" : "Binnen")
+         : TeLaat(r) ? $"Afgesproken voor {r.Leverdatum:d-M-yyyy}; nog {Getal(r.Open)} te ontvangen"
+         : NaDeadline(r) ? $"Komt op {r.Leverdatum:d-M-yyyy}, na de deadline van {Deadline:d-M-yyyy}"
+         : r.Leverdatum is null ? "Er is geen leverdatum afgesproken"
+         : !r.IsBesteld ? "De bestelling is nog niet besteld"
+         : $"Verwacht op {r.Leverdatum:d-M-yyyy}";
+
+    /// <summary>De slechtste stand van de open regels van een bestelling.</summary>
+    private (string Tekst, string Klasse) GroepStand(Groep g)
+    {
+        var open = g.Regels.Where(r => !r.Binnen).Select(Stand).ToList();
+        if (open.Count == 0) return ("binnen", "binnen");
+        foreach (var t in new[] { "te laat", "na deadline", "geen datum", "aangevraagd", "deels binnen" })
+            if (open.Any(s => s.Tekst == t)) return open.First(s => s.Tekst == t);
+        return open[0];
+    }
+
+    private void Klap(int orderId) { if (!_dicht.Remove(orderId)) _dicht.Add(orderId); }
+
+    // ---- wijzigen ----
+    private async Task ZetDeadline(DateOnly? d)
+    {
+        if (d == Deadline) return;
+        Deadline = d;
+        await DeadlineChanged.InvokeAsync(d);
+    }
+
+    private async Task ZetLeverdatum(LeverRegel r, DateOnly? d)
+    {
+        if (!MagWijzigen || d == r.Leverdatum) return;
+        try
+        {
+            await Lever.ZetLeverdatumAsync(r.RegelId, d);
+            var i = _regels.FindIndex(x => x.RegelId == r.RegelId);
+            if (i >= 0) _regels[i] = r with { Leverdatum = d };
+            _melding = null;
+        }
+        catch (Exception ex) { _melding = "Leverdatum opslaan mislukt: " + ex.Message; }
+    }
+
+    // ---- tijdbalk: van de maandag vóór het begin tot ruim na de laatste datum; een plek is een percentage ----
+    private static DateOnly Maandag(DateOnly d) => d.AddDays(-(((int)d.DayOfWeek + 6) % 7));
+
+    private IEnumerable<DateOnly> Datums => OpenRegels.SelectMany(r => new[] { r.Leverdatum, r.BesteldOp })
+        .Concat(_ookBinnen ? _regels.Where(r => r.Binnen).Select(r => r.LaatstBinnen) : Enumerable.Empty<DateOnly?>())
+        .Append(Deadline).Where(d => d is not null).Select(d => d!.Value);
+
+    /// <summary>Het begin: hooguit zes weken terug, zodat één oude regel de balk niet onleesbaar maakt.</summary>
+    private DateOnly Van
+    {
+        get
+        {
+            var vroegst = Datums.DefaultIfEmpty(Vandaag).Min();
+            var grens = Vandaag.AddDays(-42);
+            return Maandag((vroegst < grens ? grens : vroegst < Vandaag ? vroegst : Vandaag).AddDays(-7));
+        }
+    }
+    private DateOnly Tot
+    {
+        get
+        {
+            var laatst = Datums.DefaultIfEmpty(Vandaag).Max();
+            var minimaal = Vandaag.AddDays(28);
+            return Maandag((laatst > minimaal ? laatst : minimaal).AddDays(14));
+        }
+    }
+    private IEnumerable<DateOnly> Weken
+    {
+        get
+        {
+            var weken = (Tot.DayNumber - Van.DayNumber) / 7;
+            var stap = weken <= 26 ? 1 : weken <= 52 ? 2 : 4;      // bij een lang tijdvak niet elke week een nummer
+            for (var w = Van; w < Tot; w = w.AddDays(7 * stap)) yield return w;
+        }
+    }
+    private string Pct(DateOnly d)
+    {
+        var p = 100.0 * (d.DayNumber - Van.DayNumber) / Math.Max(1, Tot.DayNumber - Van.DayNumber);
+        return Math.Clamp(p, 0, 100).ToString("0.##", CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>De baan van één rij: de lijnen van vandaag en de deadline, en de balk van begin tot eind.</summary>
+    private RenderFragment Baan(DateOnly? begin, DateOnly? eind, string? klasse) => b =>
+    {
+        b.OpenElement(0, "div");
+        b.AddAttribute(1, "class", "lp-baan");
+        b.OpenElement(2, "span");
+        b.AddAttribute(3, "class", "lp-vandaag");
+        b.AddAttribute(4, "style", $"left:{Pct(Vandaag)}%");
+        b.CloseElement();
+        if (Deadline is DateOnly dl)
+        {
+            b.OpenElement(5, "span");
+            b.AddAttribute(6, "class", "lp-lijn-deadline");
+            b.AddAttribute(7, "style", $"left:{Pct(dl)}%");
+            b.AddAttribute(8, "title", $"Deadline {dl:d-M-yyyy}");
+            b.CloseElement();
+        }
+        if (eind is DateOnly e)
+        {
+            var s = begin is DateOnly bg && bg < e ? bg : e;
+            var links = double.Parse(Pct(s), CultureInfo.InvariantCulture);
+            var rechts = double.Parse(Pct(e), CultureInfo.InvariantCulture);
+            b.OpenElement(9, "span");
+            b.AddAttribute(10, "class", "lp-balk " + klasse + (s < Van ? " lp-afgekapt" : ""));
+            b.AddAttribute(11, "style", $"left:{links.ToString("0.##", CultureInfo.InvariantCulture)}%;width:max(8px, {(rechts - links).ToString("0.##", CultureInfo.InvariantCulture)}%)");
+            b.AddAttribute(12, "title", (s < e ? $"{s:d-M-yyyy} – " : "") + $"{e:d-M-yyyy}");
+            b.CloseElement();
+        }
+        b.CloseElement();
+    };
+
+    private static int Werkdagen(DateOnly van, DateOnly tot)
+    {
+        var n = 0;
+        for (var d = van.AddDays(1); d <= tot; d = d.AddDays(1))
+            if (d.DayOfWeek is not (DayOfWeek.Saturday or DayOfWeek.Sunday)) n++;
+        return n;
+    }
+
+    private static string Getal(double n) => Math.Abs(n) < 0.0005 ? "" : n.ToString("0.###", Nl);
+}

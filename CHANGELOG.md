@@ -6,6 +6,8 @@ app staat hij meestal dezelfde of de volgende werkdag. Ideeën of fouten? Gebrui
 Opbouw van een regel: `- **Onderdeel** — Nieuw/Verbeterd/Opgelost: wat er veranderd is (verzoek van …)`.
 
 ## 24-12-2026
+
+- **Werkorders** — Nieuw: tab Leverplanning met de deadline van de werkorder en alle leveringen per bestelling en leverancier op een tijdbalk; te late leveringen en leveringen na de deadline zijn rood, en wie mag bestellen past de leverdatum per regel hier aan (verzoek van Peter).
 - **Artikelen, Artikelsamenstellingen, Materiaallijst** — Nieuw: schakelaar Content Center. Uit = de Content Center-onderdelen uit Inventor (bouten, moeren, ringen) staan niet in de samenstelling, de Excel-export of de materiaallijst van de werkorder; ze blijven wel bestaan en tellen mee in de totalen. De aanduiding komt mee met een nieuwe import uit Inventor (script ArtikelSamenstelling_ContentCenter_MariaDB.sql) (verzoek van Peter).
 
 ## 23-12-2026
