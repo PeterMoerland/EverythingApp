@@ -22,6 +22,7 @@ public class SamenstellingKnoop
     public string Opmerking { get; set; } = "";
     public bool IsSamenstelling { get; set; }
     public bool InventorImport { get; set; }            // vet in Access
+    public bool ContentCenter { get; set; }             // Content Center-onderdeel volgens de laatste import uit Inventor (24-12-2026)
     public decimal? Kostprijs { get; set; }
     public List<SamenstellingKnoop> Kinderen { get; set; } = new();
     public bool Kringloop { get; set; }                 // de samenstelling bevat zichzelf (boom afgebroken)
@@ -50,6 +51,24 @@ public interface ISamenstellingRepository
     /// samenstelling, wens Peter 22-12-2026).</summary>
     Task<Dictionary<int, SamenstellingExtra>> ExtraAsync(IEnumerable<int> artikelIds)
         => Task.FromResult(new Dictionary<int, SamenstellingExtra>());
+
+    /// <summary>De artikelen die in een samenstelling als Content Center-onderdeel staan (24-12-2026); leeg zonder de kolom.</summary>
+    Task<HashSet<int>> ContentCenterArtikelenAsync() => Task.FromResult(new HashSet<int>());
+}
+
+/// <summary>Kolommen van ArtikelSamenstelling die er pas na een script zijn. Alleen "ja" wordt onthouden.</summary>
+public static class SamenstellingKolommen
+{
+    private static bool _contentCenter;
+
+    /// <summary>Staat de kolom ContentCenter er (ArtikelSamenstelling_ContentCenter_MariaDB.sql, 24-12-2026)?</summary>
+    public static async Task<bool> ContentCenterAsync(MySqlConnection cn, MySqlTransaction? tx = null)
+    {
+        if (_contentCenter) return true;
+        await using var cmd = new MySqlCommand(
+            "SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'ArtikelSamenstelling' AND COLUMN_NAME = 'ContentCenter'", cn, tx);
+        return _contentCenter = Convert.ToInt32(await cmd.ExecuteScalarAsync()) > 0;
+    }
 }
 
 public record SamenstellingExtra(string Bewerking1, string Bewerking2, string Bewerking3, string Materiaal, string VaultVersie);
@@ -142,10 +161,11 @@ public class MySqlSamenstellingRepository : ISamenstellingRepository
 
         // Alle samenstellingregels zijn er maar ~1.250: in één keer lezen en de boom in het geheugen opbouwen.
         var regels = new Dictionary<int, List<SamenstellingKnoop>>();
+        var cc = await SamenstellingKolommen.ContentCenterAsync(cn) ? "COALESCE(s.`ContentCenter`, 0)" : "0";
         await using (var cmd = new MySqlCommand(
             "SELECT s.`ArtikelSamenstellingID`, s.`ArtikelParentID`, s.`ArtikelID`, COALESCE(s.`Aantal`, 0), " +
             "       COALESCE(a.`ArtikelCodeMDE`, ''), COALESCE(NULLIF(a.`OmschrijvingNL`, ''), s.`Omschrijving`, ''), " +
-            "       COALESCE(s.`Opmerking`, ''), COALESCE(a.`Samenstelling`, 0), COALESCE(s.`InventorImport`, 0), a.`VastgesteldeKostprijs` " +
+            "       COALESCE(s.`Opmerking`, ''), COALESCE(a.`Samenstelling`, 0), COALESCE(s.`InventorImport`, 0), a.`VastgesteldeKostprijs`, " + cc +
             "  FROM `ArtikelSamenstelling` s LEFT JOIN `Artikelen` a ON a.`ArtikelID` = s.`ArtikelID` " +
             " WHERE s.`ArtikelParentID` IS NOT NULL AND s.`ArtikelID` IS NOT NULL " +
             " ORDER BY a.`ArtikelCodeMDE`, s.`ArtikelSamenstellingID`", cn))
@@ -158,6 +178,7 @@ public class MySqlSamenstellingRepository : ISamenstellingRepository
                     Aantal = Convert.ToDouble(r.GetValue(3)), Code = S(r, 4), Omschrijving = S(r, 5), Opmerking = S(r, 6),
                     IsSamenstelling = B(r, 7), InventorImport = B(r, 8),
                     Kostprijs = r.IsDBNull(9) ? null : Convert.ToDecimal(r.GetValue(9)),
+                    ContentCenter = B(r, 10),
                 };
                 if (!regels.TryGetValue(k.OuderArtikelId, out var lijst)) regels[k.OuderArtikelId] = lijst = new();
                 lijst.Add(k);
@@ -191,6 +212,7 @@ public class MySqlSamenstellingRepository : ISamenstellingRepository
                     RegelId = bron.RegelId, OuderArtikelId = bron.OuderArtikelId, ArtikelId = bron.ArtikelId, Niveau = ouder.Niveau + 1,
                     Aantal = bron.Aantal, Code = bron.Code, Omschrijving = bron.Omschrijving, Opmerking = bron.Opmerking,
                     IsSamenstelling = bron.IsSamenstelling, InventorImport = bron.InventorImport, Kostprijs = bron.Kostprijs,
+                    ContentCenter = bron.ContentCenter,
                 };
                 ouder.Kinderen.Add(kind);
                 if (pad.Contains(kind.ArtikelId) || kind.Niveau >= 12) { kind.Kringloop = regels.ContainsKey(kind.ArtikelId); continue; }
@@ -204,6 +226,18 @@ public class MySqlSamenstellingRepository : ISamenstellingRepository
 
         Bouw(wortel, new HashSet<int> { wortel.ArtikelId });
         return wortel;
+    }
+
+    public async Task<HashSet<int>> ContentCenterArtikelenAsync()
+    {
+        var uit = new HashSet<int>();
+        await using var cn = await OpenAsync();
+        if (!await SamenstellingKolommen.ContentCenterAsync(cn)) return uit;
+        await using var cmd = new MySqlCommand(
+            "SELECT DISTINCT `ArtikelID` FROM `ArtikelSamenstelling` WHERE `ContentCenter` = 1 AND `ArtikelID` IS NOT NULL", cn);
+        await using var r = await cmd.ExecuteReaderAsync();
+        while (await r.ReadAsync()) uit.Add(Convert.ToInt32(r.GetValue(0)));
+        return uit;
     }
 
     public async Task<int> GebruiktInAsync(int artikelId)

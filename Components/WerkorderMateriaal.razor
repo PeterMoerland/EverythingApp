@@ -87,6 +87,14 @@ else
     }
     else
     {
+        @* Content Center-onderdelen (bouten, moeren) uit beeld; ze blijven op de lijst en tellen mee in de totalen (wens Peter 24-12-2026) *@
+        @if (CcOpLijst > 0)
+        {
+            <div class="as-balk">
+                <ContentCenterKeuze @bind-Tonen="_ccTonen" Aantal="CcOpLijst" />
+                @if (!_ccTonen) { <span class="uitleg">@CcOpLijst Content Center-@(CcOpLijst == 1 ? "artikel" : "artikelen") niet getoond; de totalen zijn van de hele lijst.</span> }
+            </div>
+        }
         <div class="mat-scroll"><table class="kiezer-tabel mat-tabel">
             <thead>
                 <tr>
@@ -108,7 +116,7 @@ else
                 </tr>
             </thead>
             <tbody>
-                @foreach (var g in _lijst.Regels.GroupBy(x => x.ArtikelId))
+                @foreach (var g in _lijst.Regels.GroupBy(x => x.ArtikelId).Where(x => _ccTonen || !_cc.Contains(x.Key)))
                 {
                     var r = g.First();
                     var delen = g.ToList();
@@ -403,9 +411,15 @@ else
             _res = _resKan ? await Reserveringen.StandAsync(WerkorderId, _lijst.Regels.Select(r => r.ArtikelId).Distinct().ToList()) : new();
         }
         catch { _resKan = false; _res = new(); }
+        try { _cc = await Samenstellingen.ContentCenterArtikelenAsync(); } catch { _cc = new(); }
         (_kost, _kostBuiten) = MateriaalKosten.VanLijst(_lijst, bedragen, a => Res(a).Gereserveerd);
         _kostLijst = _kost.Values.Aggregate(MateriaalKosten.Niets, (t, k) => t + k);
     }
+
+    // ---- Content Center-onderdelen uit beeld (wens Peter 24-12-2026): de artikelen die in een samenstelling zo staan ----
+    private HashSet<int> _cc = new();
+    private bool _ccTonen = true;
+    private int CcOpLijst => _lijst is null ? 0 : _lijst.Regels.Select(r => r.ArtikelId).Distinct().Count(_cc.Contains);
 
     // ---- kostenoverzicht (stap 5): begroot tegenover wat het wordt ----
     private Dictionary<int, MateriaalKosten> _kost = new();

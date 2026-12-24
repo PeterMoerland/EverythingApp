@@ -199,6 +199,34 @@ public class InventorSamenstellingen
                 vinkjes += await vink.ExecuteNonQueryAsync();
             }
         }
+        // Content Center (24-12-2026): per samenstelling en onderdeel wat de export zegt, op alle Inventor-regels van de
+        // samenstellingen in het plan (ook de ongewijzigde). Onbekend in de export = de regel blijft zoals hij was.
+        if (await SamenstellingKolommen.ContentCenterAsync(cn, tx))
+        {
+            var regels = await _boom.RegelsAsync(exportId);
+            var opNummer = regels.GroupBy(r => r.Volgnummer).ToDictionary(g => g.Key, g => g.First());
+            var inPlan = plan.Samenstellingen.Select(s => s.ArtikelId).ToHashSet();
+            var cc = new Dictionary<(int Ouder, int Kind), bool>();
+            foreach (var r in regels)
+            {
+                if (r.Dummy || r.ContentCenter is not bool is_cc || r.ArtikelId is not int kind) continue;
+                if (r.Ouder is not int o || o == r.Volgnummer || !opNummer.TryGetValue(o, out var boven)) continue;
+                var ouder = alsHoofd is int doel && IsHoofd(boven, regels) ? doel : boven.ArtikelId;
+                if (ouder is not int ouderId || !inPlan.Contains(ouderId)) continue;
+                // twee parts die hetzelfde artikel zijn: alleen Content Center als ze het allebei zijn
+                cc[(ouderId, kind)] = cc.TryGetValue((ouderId, kind), out var al) ? al && is_cc : is_cc;
+            }
+            foreach (var ((ouderId, kind), waarde) in cc)
+            {
+                await using var zet = new MySqlCommand(
+                    "UPDATE `ArtikelSamenstelling` SET `ContentCenter` = @c " +
+                    " WHERE `ArtikelParentID` = @p AND `ArtikelID` = @a AND COALESCE(`InventorImport`, 0) <> 0", cn, tx);
+                zet.Parameters.AddWithValue("@c", waarde ? 1 : 0);
+                zet.Parameters.AddWithValue("@p", ouderId);
+                zet.Parameters.AddWithValue("@a", kind);
+                await zet.ExecuteNonQueryAsync();
+            }
+        }
         await tx.CommitAsync();
         return new InvImpUitkomst(plan.Samenstellingen.Count, nieuw, weg, anders, vinkjes);
     }

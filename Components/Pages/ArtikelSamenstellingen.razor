@@ -73,6 +73,8 @@
                                 <label class="ib-vink" title="Op elke regel de foto van het artikel; muis erop = groot">
                                     <input type="checkbox" checked="@_mini" @onchange="WisselMini" /> Miniaturen
                                 </label>
+                                @* Content Center-onderdelen tonen of verbergen (wens Peter 24-12-2026) *@
+                                <ContentCenterKeuze @bind-Tonen="_ccTonen" />
                                 @if (_treffers > 0) { <span class="uitleg">@_treffers gevonden</span> }
                             </div>
 
@@ -253,6 +255,8 @@
 
     // ---- miniaturen en het artikelvenster (wens Peter 8-12-2026) ----
     private const string SleutelMini = "mde-samenstellingen-mini";
+    /// <summary>Content Center-onderdelen tonen (schakelaar; wens Peter 24-12-2026). Uit = alleen niet in beeld.</summary>
+    private bool _ccTonen = true;
     private bool _mini = true;
     private (int Id, int X, int Y)? _foto;
     private int? _bekeken;
@@ -331,7 +335,7 @@
         var treffer = _boomZoek.Length > 0 && Past(k);
         <div class="stuk-regel @(k.IsSamenstelling ? "assy" : "") @(sleutel == _gekozenSleutel ? "as-gekozen" : "") @(treffer ? "as-treffer" : "") @(k.InventorImport ? "as-inventor" : "")"
              style="@FormattableString.Invariant($"padding-left: {0.2 + k.Niveau * 1.1:0.##}rem")" @onclick="() => Kies(k, sleutel)">
-            @if (k.Kinderen.Count > 0)
+            @if (k.Kinderen.Any(c => _ccTonen || !c.ContentCenter))
             {
                 <button class="stuk-pijl" @onclick="() => Klap(sleutel)" @onclick:stopPropagation>@(open ? "▾" : "▸")</button>
             }
@@ -375,7 +379,7 @@
         </div>
         @if (open)
         {
-            @foreach (var c in k.Kinderen)
+            @foreach (var c in k.Kinderen.Where(c => _ccTonen || !c.ContentCenter))
             {
                 @Knoop(c, sleutel + "/" + c.RegelId)
             }

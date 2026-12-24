@@ -1,0 +1,35 @@
+@* Schakelaar "Content Center": de standaarddelen uit het Content Center van Inventor (bouten, moeren, ringen) tonen of
+   verbergen in een samenstelling of een materiaallijst (wens Peter 24-12-2026). Alleen in beeld: er wordt niets gewist.
+   De keuze geldt voor alle schermen met deze schakelaar en wordt per browser onthouden; de beginstand is tonen. *@
+@inject IJSRuntime JS
+
+<label class="ib-vink" title="Content Center-onderdelen uit Inventor (bouten, moeren, ringen) tonen. Uit = ze staan niet in dit overzicht; er wordt niets gewist.">
+    <input type="checkbox" checked="@Tonen" @onchange="Wissel" /> Content Center@(Aantal is int n ? $" ({n})" : "")
+</label>
+
+@code {
+    [Parameter] public bool Tonen { get; set; } = true;
+    [Parameter] public EventCallback<bool> TonenChanged { get; set; }
+    /// <summary>Hoeveel Content Center-regels er zijn; leeg = geen aantal tonen.</summary>
+    [Parameter] public int? Aantal { get; set; }
+
+    private const string Sleutel = "mde-contentcenter-tonen";
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;       // localStorage kan pas na de eerste tekenbeurt
+        try
+        {
+            if (await JS.InvokeAsync<string?>("localStorage.getItem", Sleutel) == "nee" && Tonen)
+                await TonenChanged.InvokeAsync(false);
+        }
+        catch { }
+    }
+
+    private async Task Wissel(ChangeEventArgs e)
+    {
+        var aan = e.Value is true;
+        await TonenChanged.InvokeAsync(aan);
+        try { await JS.InvokeVoidAsync("localStorage.setItem", Sleutel, aan ? "ja" : "nee"); } catch { }
+    }
+}

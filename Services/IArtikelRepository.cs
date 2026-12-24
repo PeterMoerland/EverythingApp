@@ -967,6 +967,7 @@ public class MySqlArtikelRepository : IArtikelRepository
         var lijst = new List<Samenstellingregel>();
 
         await using var cn = await OpenAsync();
+        var cc = await SamenstellingKolommen.ContentCenterAsync(cn) ? "COALESCE(s.`ContentCenter`, 0)" : "0";
         await using var cmd = new MySqlCommand(
             "SELECT s.`ArtikelSamenstellingID`, s.`ArtikelID`, COALESCE(s.`Aantal`, 0), " +
             "       COALESCE(a.`ArtikelCodeMDE`, ''), " +
@@ -974,7 +975,7 @@ public class MySqlArtikelRepository : IArtikelRepository
             "       COALESCE(s.`Opmerking`, ''), a.`VastgesteldeKostprijs`, " +
             "       (COALESCE(a.`Samenstelling`, 0) <> 0 AND EXISTS (SELECT 1 FROM `ArtikelSamenstelling` o " +
             "                                         WHERE o.`ArtikelParentID` = s.`ArtikelID`)), " +   // alleen uit te klappen als er onderdelen onder staan (22-12-2026)
-            "       COALESCE(s.`InventorImport`, 0) " +
+            "       COALESCE(s.`InventorImport`, 0), " + cc +
             "  FROM `ArtikelSamenstelling` s " +
             "  LEFT JOIN `Artikelen` a ON a.`ArtikelID` = s.`ArtikelID` " +
             " WHERE s.`ArtikelParentID` = @id " +
@@ -1001,6 +1002,7 @@ public class MySqlArtikelRepository : IArtikelRepository
                 Kostprijs = r.IsDBNull(6) ? null : Convert.ToDecimal(r.GetValue(6)),
                 IsSamenstelling = B(7),
                 InventorImport = B(8),
+                ContentCenter = B(9),
             });
         }
         return lijst;

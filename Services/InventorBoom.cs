@@ -34,6 +34,10 @@ public record InventorRegel(int Volgnummer, int? Ouder, int Niveau, int Aantal, 
     /// virtuele component, een bestand dat niet te lezen was, of een oudere export.</summary>
     public string Referentie { get; init; } = "";
 
+    /// <summary>Een Content Center-onderdeel (kolom isContentCenter van de add-in, 24-12-2026). Leeg = onbekend: een
+    /// oudere export, of een bestand dat niet te lezen was.</summary>
+    public bool? ContentCenter { get; init; }
+
     /// <summary>Deze regel is zelf genegeerd (dummy, wens gebruiker 1-12-2026): de regel uit InventorNegeer.</summary>
     public InventorNegeerRegel? Negeer { get; init; }
 
@@ -159,6 +163,8 @@ public class InventorBoom
         await cn.OpenAsync();
         // het bestand uit Inventor (kolom 17), als de kolom er is: daarop wordt een onderdeel genegeerd
         var referentie = await KolomReferentieAsync(cn) ? "COALESCE(t.`InventorReference`, '')" : "''";
+        // Content Center-onderdeel (kolom 19), als de add-in die kolom al vult (24-12-2026)
+        var contentCenter = await KolomContentCenterAsync(cn) ? "t.`isContentCenter`" : "NULL";
         // Een alias per materiaal (AliasMateriaal_MariaDB.sql, 8-12-2026): "am" = de alias met dezelfde naam en hetzelfde
         // materiaal. Die gaat voor op het ArtikelID in de export (de add-in zocht dat op de naam alleen op) en op de
         // alias zonder materiaal ("al"). Zonder de kolom werkt het zoals voorheen.
@@ -176,7 +182,7 @@ public class InventorBoom
             "       COALESCE(t.`Partnumber`, ''), COALESCE(t.`Description`, ''), COALESCE(t.`Material`, ''), t.`inInVault`, t.`VaultVersion`, " +
             "       COALESCE(a.`ArtikelCodeMDE`, ''), COALESCE(a.`OmschrijvingNL`, ''), t.`InventorAssemblyTreeID`, t.`CreatedAt`, t.`last_updated`, " +
             "       (" + (metMateriaal ? "am.`MDE_ID` IS NOT NULL OR " : "") + "(t.`ArtikelID` IS NULL AND al.`MDE_ID` IS NOT NULL)), " + referentie + ", " +
-            (metMateriaal ? "(am.`MDE_ID` IS NOT NULL)" : "0") +
+            (metMateriaal ? "(am.`MDE_ID` IS NOT NULL)" : "0") + ", " + contentCenter +
             "  FROM `InventorAssemblyTree` t " + am +
             "  LEFT JOIN `MDEalias` al ON t.`ArtikelID` IS NULL AND COALESCE(t.`Partnumber`, '') <> '' AND al.`MDETranslatorID` = " +
             "       (SELECT MAX(m.`MDETranslatorID`) FROM `MDEalias` m WHERE m.`Alias` = t.`Partnumber`" + zonderMateriaal + ") " +
@@ -192,7 +198,8 @@ public class InventorBoom
                     r.IsDBNull(9) ? null : Convert.ToInt32(r.GetValue(9)) != 0, r.IsDBNull(10) ? null : r.GetInt32(10), r.GetString(11), r.GetString(12),
                     r.GetInt32(13), r.IsDBNull(14) ? null : r.GetDateTime(14), r.IsDBNull(15) ? null : r.GetDateTime(15))
                     { ViaAlias = Convert.ToInt32(r.GetValue(16)) != 0, Referentie = r.GetString(17).Trim(),
-                      AliasMateriaal = Convert.ToInt32(r.GetValue(18)) != 0 });
+                      AliasMateriaal = Convert.ToInt32(r.GetValue(18)) != 0,
+                      ContentCenter = r.IsDBNull(19) ? null : Convert.ToInt32(r.GetValue(19)) != 0 });
         }
         // wat genegeerd is (dummy): zelf, of doordat de regel onder een genegeerde samenstelling hangt
         return InventorNegeren.Bepaal(lijst, await NegeerLijstAsync(cn));
@@ -209,6 +216,17 @@ public class InventorBoom
         await using var cmd = new MySqlCommand(
             "SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'InventorAssemblyTree' AND COLUMN_NAME = 'InventorReference'", cn);
         return _referentie = Convert.ToInt32(await cmd.ExecuteScalarAsync()) > 0;      // "nee" niet onthouden: het script kan nog gedraaid worden
+    }
+
+    private bool _contentCenter;
+
+    /// <summary>Staat de kolom isContentCenter in InventorAssemblyTree (script van de Inventor-add-in, 24-12-2026)?</summary>
+    private async Task<bool> KolomContentCenterAsync(MySqlConnection cn)
+    {
+        if (_contentCenter) return true;
+        await using var cmd = new MySqlCommand(
+            "SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'InventorAssemblyTree' AND COLUMN_NAME = 'isContentCenter'", cn);
+        return _contentCenter = Convert.ToInt32(await cmd.ExecuteScalarAsync()) > 0;      // "nee" niet onthouden: het script kan nog gedraaid worden
     }
 
     private bool _aliasMateriaal;

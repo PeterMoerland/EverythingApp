@@ -5,6 +5,9 @@ app staat hij meestal dezelfde of de volgende werkdag. Ideeën of fouten? Gebrui
 
 Opbouw van een regel: `- **Onderdeel** — Nieuw/Verbeterd/Opgelost: wat er veranderd is (verzoek van …)`.
 
+## 24-12-2026
+- **Artikelen, Artikelsamenstellingen, Materiaallijst** — Nieuw: schakelaar Content Center. Uit = de Content Center-onderdelen uit Inventor (bouten, moeren, ringen) staan niet in de samenstelling, de Excel-export of de materiaallijst van de werkorder; ze blijven wel bestaan en tellen mee in de totalen. De aanduiding komt mee met een nieuwe import uit Inventor (script ArtikelSamenstelling_ContentCenter_MariaDB.sql) (verzoek van Peter).
+
 ## 23-12-2026
 - **Artikelen** — Nieuw: hoort een artikel bij een product (Producten), dan staat dat in het blokje Producten rechts in Info, met het aantal exemplaren; Bekijken toont de serienummers in een venster, Openen ↗ gaat naar Producten in een nieuw tabblad (verzoek van Peter).
 

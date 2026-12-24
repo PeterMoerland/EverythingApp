@@ -131,6 +131,8 @@
                                     title="Regels uit een import van Inventor (Artikelen ▸ Inventor-boom)">INV (@_stuklijst.Count(r => r.InventorImport))</button>
                             <button class="@(_stukBron == "Hand" ? "actief" : "")" @onclick="@(() => _stukBron = "Hand")"
                                     title="Regels die niet uit Inventor komen: met de hand toegevoegd">Hand (@_stuklijst.Count(r => !r.InventorImport))</button>
+                            @* Content Center-onderdelen tonen of verbergen, ook in de takken en in Excel (wens Peter 24-12-2026) *@
+                            <ContentCenterKeuze @bind-Tonen="_ccTonen" />
                             @* de stuklijst naar Excel, met alle niveaus (wens Peter 22-12-2026) *@
                             <button class="klein" disabled="@(StuklijstGetoond.Count == 0 || _excelBezig)" @onclick="StuklijstNaarExcel"
                                     title="De getoonde regels met alle onderliggende niveaus naar Excel, met bewerkingen, materiaal en Vault-versie">@(_excelBezig ? "Excel maken…" : "Naar Excel")</button>
@@ -170,7 +172,7 @@
                                                   Ouder="_artikel.Id" OpSlaan="BewaarRegel"
                                                   OpVerwijderen="VerwijderRegel" OpPrijs="VraagPrijs"
                                                   OpArtikel="id => _stukBekeken = id"
-                                                  @key="regel.Id" />
+                                                  @key="(regel.Id, _ccTonen)" />
                             }
 
                             @if (_stuklijst.Count == 0)
@@ -179,7 +181,7 @@
                             }
                             else if (StuklijstGetoond.Count == 0)
                             {
-                                <div class="kiezer-info">Geen regels met deze bron.</div>
+                                <div class="kiezer-info">@(_ccTonen ? "Geen regels met deze bron." : "Geen regels om te tonen (Content Center staat uit).")</div>
                             }
                             else
                             {
@@ -2192,7 +2194,7 @@
             var rijen = new List<(int Niveau, double Aantal, int ArtikelId, string Code, string Oms, string Opm, decimal? Prijs, decimal Totaal, bool Inv)>();
             void Onder(SamenstellingKnoop k, int niveau)
             {
-                foreach (var c in k.Kinderen)
+                foreach (var c in k.Kinderen.Where(c => _ccTonen || !c.ContentCenter))
                 {
                     rijen.Add((niveau, c.Aantal, c.ArtikelId, c.Code, c.Omschrijving, c.Opmerking, c.Kostprijs, c.Totaal, c.InventorImport));
                     if (!c.Kringloop) Onder(c, niveau + 1);
@@ -2238,16 +2240,22 @@
         finally { _excelBezig = false; }
     }
 
-    private List<Samenstellingregel> StuklijstGetoond => _stukBron switch
+    private List<Samenstellingregel> StuklijstGetoond => (_stukBron switch
     {
-        "INV" => _stuklijst.Where(r => r.InventorImport).ToList(),
-        "Hand" => _stuklijst.Where(r => !r.InventorImport).ToList(),
+        "INV" => _stuklijst.Where(r => r.InventorImport),
+        "Hand" => _stuklijst.Where(r => !r.InventorImport),
         _ => _stuklijst,
-    };
+    }).Where(r => _ccTonen || !r.ContentCenter).ToList();
+
+    /// <summary>Content Center-onderdelen tonen (schakelaar; wens Peter 24-12-2026). Uit = alleen niet in beeld.</summary>
+    private bool _ccTonen = true;
 
     /// <summary>Wordt door de boom gebruikt om een tak uit te klappen.</summary>
-    private Task<List<Samenstellingregel>> Onderdelen(int artikelId)
-        => Repo.GetSamenstellingAsync(artikelId);
+    private async Task<List<Samenstellingregel>> Onderdelen(int artikelId)
+    {
+        var regels = await Repo.GetSamenstellingAsync(artikelId);
+        return _ccTonen ? regels : regels.Where(r => !r.ContentCenter).ToList();
+    }
 
     // ---- stuklijst wijzigen ----
     private async Task BewaarRegel((int Ouder, Samenstellingregel Regel) wijziging)

@@ -93,6 +93,9 @@ public class Samenstellingregel
     /// </summary>
     public bool InventorImport { get; set; }
 
+    /// <summary>Een Content Center-onderdeel volgens de laatste import uit Inventor (24-12-2026).</summary>
+    public bool ContentCenter { get; set; }
+
     public decimal Totaal => (decimal)Aantal * (Kostprijs ?? 0);
 }
 
